@@ -54,7 +54,7 @@ main { padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
 .select { width: auto; }
 .input:focus, .select:focus { border-color: var(--acc2); }
 .page > .input { margin-bottom: 10px; }
-.chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.chips { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 .chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 32px; padding: 0 11px; border-radius: 999px;
   background: var(--panel); border: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .chip.on { background: rgba(246,229,28,.14); border-color: var(--acc); color: var(--acc); }
@@ -180,3 +180,16 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 /* Claude advisor */
 .share-text { min-height: 180px; margin: 10px 0 4px; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; resize: vertical; }
 .ask-claude { width: 100%; margin: 2px 0 10px; justify-content: center; }
+
+/* what a card does */
+.rules { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; line-height: 1.45; }
+.rules p { margin: 0 0 6px; } .rules p:last-child { margin: 0; }
+.kw-list .rules { display: inline; background: none; border: 0; padding: 0; } .kw-list .rules p { display: inline; }
+.kw-list { margin-top: 8px; display: grid; gap: 6px; font-size: 13px; color: var(--muted); } .kw b { color: var(--text, #eee); }
+.sym { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; border-radius: 9px;
+  background: #3a3d44; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.sym-W { background: #f3ecd0; color: #222; } .sym-U { background: #2f78c4; } .sym-B { background: #4a4048; } .sym-R { background: #d2483c; } .sym-G { background: #2f8a4f; }
+.ask-q { min-height: 64px; margin: 8px 0; font: inherit; }
+.ask-btn { width: 100%; justify-content: center; }
+.cam-mode { position: absolute; right: 8px; top: 8px; z-index: 3; width: auto; }
+.cam-mode button { min-height: 32px; padding: 0 10px; font-size: 12.5px; }

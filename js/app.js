@@ -2,8 +2,9 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
   preferredMember, imageUrl, CM_SEARCH, GAMES, hasGame, gameOf,
-  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate,
+  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts,
 } from './data.js';
+import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt } from './rules.js';
 import { store } from './store.js';
 import { sync, initSync, signIn, signOutUser } from './sync.js';
 import { Scanner } from './scanner.js';
@@ -208,7 +209,32 @@ function CardPriceGraph({ pid, game }) {
     <${LineChart} dates=${h?.dates} values=${vals} label=${foil && hasFoil ? 'Foil trend' : 'Trend'} />`;
 }
 
-function CardSheet({ cardId, focus, onClose }) {
+// ---------------------------------------------------------------- what a card does + ask Claude
+function CardRules({ c }) {
+  const game = c.game || 'cyberpunk';
+  const [texts, setTexts] = useState(db.texts[game]);
+  const [q, setQ] = useState('');
+  const [asked, setAsked] = useState(false);
+  useEffect(() => { let on = true; loadTexts(game).then(t => on && setTexts(t)); return () => { on = false; }; }, [game]);
+  if (texts === undefined) return html`<h4>What it does</h4><div class="spinner" />`;
+  const text = texts?.[c.id] || '';
+  const kws = game === 'mtg' ? keywordsIn(text) : [];
+  const prompt = askPrompt(c, text, q);
+  const ask = () => {
+    navigator.clipboard?.writeText(prompt).catch(() => {});
+    setAsked(true);
+  };
+  return html`<h4>What it does</h4>
+    ${text ? html`<${RulesText} text=${text} />` : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
+    ${kws.length > 0 && html`<div class="kw-list">${kws.map(k => html`<div class="kw"><b>${k}</b> — <${RulesText} text=${MTG_KEYWORDS[k]} /></div>`)}</div>`}
+    <h4>Ask Claude</h4>
+    <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
+    <textarea class="input ask-q" placeholder="Your question about this card…" value=${q} onInput=${e => setQ(e.target.value)} />
+    <a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${ask}>Ask Claude <${Icon} name="ext" size="14" /></a>
+    <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (uses your Claude account, no extra cost).'}</p>`;
+}
+
+function CardSheet({ cardId, focus, onClose, onAdd }) {
   const s = useStore();
   const c = db.cardById.get(cardId);
   const prs = db.prByCard.get(cardId) || [];
@@ -225,8 +251,10 @@ function CardSheet({ cardId, focus, onClose }) {
         <div class="muted small">${c.tags.join(' · ')}</div>
         <div class="big-num">${eur(price(sel))}</div>
         <a class="btn small" href=${cmLink(sel)} target="_blank" rel="noopener">Cardmarket <${Icon} name="ext" size="14" /></a>
+        ${onAdd && html`<button class="btn small primary" onClick=${() => onAdd(sel)}><${Icon} name="plus" size="14" /> Add to collection</button>`}
       </div>
     </div>
+    <${CardRules} c=${c} />
     <${CardPriceGraph} pid=${sel} game=${c.game || 'cyberpunk'} />
     <h4>Versions</h4>
     <div class="list">
@@ -274,6 +302,10 @@ function ScanView() {
   const [manual, setManual] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [mode, setMode] = useState('add');   // 'add' to the collection, or 'look' = just show what the card does
+  const [look, setLook] = useState(null);
+  const modeRef = useRef('add');
+  modeRef.current = mode;
   const game = useGame(s);
   const entryRef = useRef(null); // current game's matcher, thresholds and artwork groups
 
@@ -303,7 +335,13 @@ function ScanView() {
           const sens = store.state.settings.sensitivity;
           return { accept: t.accept, margin: Math.max(0.02, t.margin - sens * 0.01), release: t.release, slack: sens * 0.04 };
         },
-        onAdd: top => addPid(preferredMember(entryRef.current.groupMembers.get(top.g), store.state.settings.preferSet), 'scan'),
+        onAdd: top => {
+          const pid = preferredMember(entryRef.current.groupMembers.get(top.g), store.state.settings.preferSet);
+          if (modeRef.current !== 'look') return addPid(pid, 'scan');
+          if (scRef.current) scRef.current.paused = true;   // hold the camera while the card is shown
+          if (store.state.settings.vibrate) navigator.vibrate?.(30);
+          setLook(pid);
+        },
         onState: (state, info) => setSt({ state, info }),
       });
       scRef.current = sc;
@@ -347,6 +385,9 @@ function ScanView() {
     .reduce((a, [pid, e]) => a + (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0), 0), [s.coll, game]);
 
   return html`<div class="scan">
+    ${look && html`<${CardSheet} cardId=${cardOf(look).id} focus=${look}
+      onAdd=${pid => { addPid(pid, 'lookup'); toast('Added to your collection'); }}
+      onClose=${() => { setLook(null); if (scRef.current) { scRef.current.paused = paused; scRef.current.reset(); } }} />`}
     <div class="hud">
       <div><div class="label">This session</div><div class="total">${eur(total)}</div><div class="small muted">${session.length} card${session.length === 1 ? '' : 's'}</div></div>
       <div class="right"><div class="label">${GAMES[game].name} collection</div><div class="sub-total">${eur(collTotal)}</div>
@@ -356,10 +397,11 @@ function ScanView() {
     <div class="cam" ref=${rootRef}>
       <video ref=${videoRef} playsinline muted></video>
       <div class="cam-game"><${GameSwitch} value=${game} onChange=${setGame} small /></div>
+      <div class="cam-mode seg small"><button class=${cx(mode === 'add' && 'on')} onClick=${() => setMode('add')}>Add</button><button class=${cx(mode === 'look' && 'on')} onClick=${() => setMode('look')}>Look up</button></div>
       <div ref=${guideRef} class=${cx('guide', `st-${st.state}`, cam !== 'on' && 'dim')}>
         ${flash > 0 && html`<i class="flash" key=${'f' + flash}></i>`}
         <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
-        ${cam === 'on' && html`<div class="guide-hint">${paused ? 'Paused' : st.state === 'locked' ? 'Added ✓ — next card' : st.state === 'tracking' ? 'Hold still…' : 'Fit one card in the frame'}</div>`}
+        ${cam === 'on' && html`<div class="guide-hint">${paused ? 'Paused' : st.state === 'locked' ? (mode === 'look' ? 'Found ✓' : 'Added ✓ — next card') : st.state === 'tracking' ? 'Hold still…' : mode === 'look' ? 'Fit a card to see what it does' : 'Fit one card in the frame'}</div>`}
       </div>
       ${cam !== 'on' && html`<div class="cam-cta">
         ${cam === 'starting' ? html`<div class="spinner"></div><p>Starting camera…</p>`

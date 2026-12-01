@@ -18,6 +18,7 @@ export const db = {
   games: {},     // game -> { loaded, setOrder, pricesAt }
   matchers: {},  // game -> { matcher, fpIds, thresholds, groupMembers }
   history: {},   // game -> { dates, n, f } (daily prices in cents) or null
+  texts: {},     // game -> { cardId: rules text } or null
 };
 
 const bust = () => Math.floor(Date.now() / 36e5); // hourly cache-buster; the service worker also refreshes data files
@@ -258,3 +259,13 @@ export function priceChanges({ h, period, mine, coll, game }) {
 }
 
 export const shortDate = d => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+// ---------------------------------------------------------------- rules text (built daily: data/cards-text.json, data/mtg/cards-text.json)
+export async function loadTexts(game) {
+  if (db.texts[game] !== undefined) return db.texts[game];
+  try {
+    const r = await fetch(`${GAMES[game].dir}/cards-text.json`);
+    db.texts[game] = r.ok ? await r.json() : null;
+  } catch { db.texts[game] = null; }
+  return db.texts[game];
+}

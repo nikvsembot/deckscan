@@ -130,6 +130,21 @@ def main():
         dur = card_video(os.path.join(TMP, 'cards.y4m'), rect, [os.path.join(IMG_DIR, f'{r}.png') for r in pick_refs])
         b = launch(p, os.path.join(TMP, 'cards.y4m'))
         page, logs = open_scan(b)  # fresh browser context: empty collection
+        if PHASE == 'look':
+            page.get_by_role('button', name='Look up').click()
+            page.wait_for_selector('.sheet h4:has-text("What it does")', timeout=int(dur * 1000))
+            page.wait_for_timeout(600)
+            title = page.locator('.sheet h3, .sheet .sheet-title').first.inner_text() if page.locator('.sheet h3, .sheet .sheet-title').count() else '?'
+            rules = page.locator('.sheet .rules').first.inner_text() if page.locator('.sheet .rules').count() else ''
+            href = page.locator('.sheet a.ask-btn').get_attribute('href')
+            page.screenshot(path=os.path.join(TMP, 'look.png'), full_page=True)
+            added = page.evaluate("() => (JSON.parse(localStorage.getItem('deckscan.v1')).session || []).length")
+            page.get_by_role('button', name='Add to collection').click()
+            added2 = page.evaluate("() => JSON.parse(localStorage.getItem('deckscan.v1')).session.length")
+            print('LOOK: first card', picks[0], '| sheet:', title, '| rules:', rules[:120].replace('\n', ' / '), '| session before/after add:', added, added2)
+            print('ask link:', href[:160])
+            print('\n'.join(l for l in logs if 'error' in l.lower())[:1500])
+            b.close(); return
         t0 = time.time()
         shots = 0
         while time.time() - t0 < dur * 0.97:
