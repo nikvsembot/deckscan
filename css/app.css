@@ -193,3 +193,12 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .ask-btn { width: 100%; justify-content: center; }
 .cam-mode { position: absolute; right: 8px; top: 8px; z-index: 3; width: auto; }
 .cam-mode button { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
+
+.explain { margin-top: 8px; padding: 10px 12px; border-left: 3px solid var(--acc2); background: rgba(0,0,0,.18); border-radius: 0 10px 10px 0; line-height: 1.45; font-size: 14px; }
+.ai-thread { display: grid; gap: 8px; margin-bottom: 10px; }
+.ai-msg { padding: 9px 12px; border-radius: 12px; line-height: 1.45; font-size: 14px; }
+.ai-msg p { margin: 0 0 6px; } .ai-msg p:last-child { margin: 0; }
+.ai-msg.user { justify-self: end; max-width: 85%; background: rgba(246,229,28,.12); border: 1px solid rgba(246,229,28,.35); }
+.ai-msg.assistant { background: var(--panel); border: 1px solid var(--line); }
+.bad-text { color: var(--bad); }
+.spinner.small { width: 18px; height: 18px; }

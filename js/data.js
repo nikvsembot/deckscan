@@ -19,6 +19,7 @@ export const db = {
   matchers: {},  // game -> { matcher, fpIds, thresholds, groupMembers }
   history: {},   // game -> { dates, n, f } (daily prices in cents) or null
   texts: {},     // game -> { cardId: rules text } or null
+  explain: {},   // game -> { cardId: plain-English explanation } or null
 };
 
 const bust = () => Math.floor(Date.now() / 36e5); // hourly cache-buster; the service worker also refreshes data files
@@ -268,4 +269,14 @@ export async function loadTexts(game) {
     db.texts[game] = r.ok ? await r.json() : null;
   } catch { db.texts[game] = null; }
   return db.texts[game];
+}
+
+// Plain-English explanations written for every card (explain/cyberpunk.json, explain/mtg.json).
+export async function loadExplain(game) {
+  if (db.explain[game] !== undefined) return db.explain[game];
+  try {
+    const r = await fetch(`explain/${game}.json`);
+    db.explain[game] = r.ok ? await r.json() : null;
+  } catch { db.explain[game] = null; }
+  return db.explain[game];
 }

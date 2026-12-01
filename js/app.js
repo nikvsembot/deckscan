@@ -2,9 +2,10 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
   preferredMember, imageUrl, CM_SEARCH, GAMES, hasGame, gameOf,
-  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts,
+  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain,
 } from './data.js';
-import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt } from './rules.js';
+import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
+import { askClaude, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
 import { store } from './store.js';
 import { sync, initSync, signIn, signOutUser } from './sync.js';
 import { Scanner } from './scanner.js';
@@ -213,25 +214,50 @@ function CardPriceGraph({ pid, game }) {
 function CardRules({ c }) {
   const game = c.game || 'cyberpunk';
   const [texts, setTexts] = useState(db.texts[game]);
+  const [expl, setExpl] = useState(db.explain[game]);
   const [q, setQ] = useState('');
   const [asked, setAsked] = useState(false);
-  useEffect(() => { let on = true; loadTexts(game).then(t => on && setTexts(t)); return () => { on = false; }; }, [game]);
+  const [thread, setThread] = useState([]);   // in-app answers: [{role, content}]
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let on = true;
+    loadTexts(game).then(t => on && setTexts(t));
+    loadExplain(game).then(x => on && setExpl(x));
+    return () => { on = false; };
+  }, [game]);
   if (texts === undefined) return html`<h4>What it does</h4><div class="spinner" />`;
   const text = texts?.[c.id] || '';
+  const plain = expl?.[c.id];
   const kws = game === 'mtg' ? keywordsIn(text) : [];
   const prompt = askPrompt(c, text, q);
-  const ask = () => {
-    navigator.clipboard?.writeText(prompt).catch(() => {});
-    setAsked(true);
+  const hasKey = !!aiKey();
+  const askInApp = async () => {
+    const question = q.trim() || 'What does this card do, and when should I play it?';
+    const msgs = [...thread, { role: 'user', content: question }];
+    setThread(msgs); setQ(''); setBusy(true); setErr('');
+    try {
+      const ctx = `Game: ${GAMES[game].name === 'Cyberpunk' ? 'Cyberpunk TCG' : 'Magic: The Gathering'}\nCard: ${fullName(c)} — ${cardFacts(c)}\nRules text:\n${text || '(not available)'}${plain ? `\nShort explanation: ${plain}` : ''}`;
+      const ans = await askClaude(ctx, msgs);
+      setThread([...msgs, { role: 'assistant', content: ans }]);
+    } catch (e) { setErr(e.message); setThread(thread); setQ(question); }
+    setBusy(false);
   };
   return html`<h4>What it does</h4>
     ${text ? html`<${RulesText} text=${text} />` : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
+    ${plain && html`<div class="explain"><b>In plain words:</b> ${plain}</div>`}
     ${kws.length > 0 && html`<div class="kw-list">${kws.map(k => html`<div class="kw"><b>${k}</b> — <${RulesText} text=${MTG_KEYWORDS[k]} /></div>`)}</div>`}
     <h4>Ask Claude</h4>
+    ${thread.length > 0 && html`<div class="ai-thread">${thread.map(m => html`<div class=${cx('ai-msg', m.role)}>${m.content.split(/\n+/).map(l => html`<p>${l.replace(/\*\*/g, '')}</p>`)}</div>`)}
+      ${busy && html`<div class="ai-msg assistant"><div class="spinner small" /></div>`}</div>`}
+    ${err && html`<p class="small bad-text">${err}</p>`}
     <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
-    <textarea class="input ask-q" placeholder="Your question about this card…" value=${q} onInput=${e => setQ(e.target.value)} />
-    <a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${ask}>Ask Claude <${Icon} name="ext" size="14" /></a>
-    <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (uses your Claude account, no extra cost).'}</p>`;
+    <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'Your question about this card…'} value=${q} onInput=${e => setQ(e.target.value)} />
+    ${hasKey
+      ? html`<button class="btn primary ask-btn" disabled=${busy} onClick=${askInApp}>${busy ? 'Thinking…' : 'Ask'}</button>
+        <p class="small muted">Answered here by Claude with your API key (about a cent or less per question).</p>`
+      : html`<a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${() => { navigator.clipboard?.writeText(prompt).catch(() => {}); setAsked(true); }}>Ask Claude <${Icon} name="ext" size="14" /></a>
+        <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
 
 function CardSheet({ cardId, focus, onClose, onAdd }) {
@@ -774,6 +800,24 @@ function PricesView() {
   </div>`;
 }
 
+function AiSettings() {
+  const [key, setKey] = useState(aiKey());
+  const [model, setModel] = useState(aiModel());
+  const [test, setTest] = useState('');
+  const save = v => { setKey(v); setAiKey(v); setTest(''); };
+  const check = async () => {
+    setTest('Testing…');
+    try { await askClaude('Game: test', [{ role: 'user', content: 'Reply with just: OK' }]); setTest('✓ Works'); }
+    catch (e) { setTest(e.message); }
+  };
+  return html`<section><h4>Claude answers in the app (optional)</h4>
+    <p class="small muted">Paste a Claude API key from console.anthropic.com (API keys → Create key) to get answers to card questions right inside the app. It's paid per use from your Console credit — about a cent or less per question. The key stays on this device only. Without a key, "Ask Claude" opens the Claude app instead (free).</p>
+    <input class="input" type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onChange=${e => save(e.target.value)} />
+    <label class="field">Model <select class="select" value=${model} onChange=${e => { setModel(e.target.value); setAiModel(e.target.value); }}>${AI_MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label>
+    <div class="row gap">${key && html`<button class="btn" onClick=${check}>Test key</button><button class="btn" onClick=${() => save('')}>Remove key</button>`}<span class="small muted">${test}</span></div>
+  </section>`;
+}
+
 function SettingsView({ installEvt }) {
   const s = useStore();
   const sy = useSync();
@@ -819,6 +863,7 @@ function SettingsView({ installEvt }) {
       <label class="switch"><input type="checkbox" checked=${st.debug} onChange=${e => store.set({ debug: e.target.checked })} /> Show match scores while scanning</label>
     </section>
 
+    <${AiSettings} />
     <section><h4>Prices</h4>
       <p class="small muted">Cardmarket “price trend” in euros, from Cardmarket’s daily price guides (Cyberpunk updated ${pricesDate('cyberpunk')}${hasGame('mtg') ? `, Magic updated ${pricesDate('mtg')}` : ''}). Foil-only versions (Epic, Iconic, Secret, Nova) use the foil trend; versions too new to have a trend use the lowest listing. A few promo versions aren’t sold on Cardmarket yet and show “–”. Magic cards are matched to Cardmarket by Scryfall’s product ids.</p>
     </section>
