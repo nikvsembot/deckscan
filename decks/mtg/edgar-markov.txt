@@ -1,6 +1,6 @@
 # Edgar Markov – Vampire Swarm (Edgar Markov)
 Commander: Edgar Markov
-// Creatures
+// Creatures (34)
 1 Anowon, the Ruin Sage
 1 Blood Artist
 1 Bloodline Keeper
@@ -28,29 +28,17 @@ Commander: Edgar Markov
 1 Stromkirk Captain
 1 Twilight Prophet
 1 Vampire Nighthawk
-1 Diabolic Intent
 1 Vampire of the Dire Moon
 1 Vengeful Bloodwitch
 1 Viscera Seer
 1 Vito, Thorn of the Dusk Rose
 1 Welcoming Vampire
 1 Yahenni, Undying Partisan
-// Instants
-1 Anguished Unmaking
-1 Crackling Doom
-1 Dark Ritual
-1 Mortify
-1 Path to Exile
-1 Swords to Plowshares
-1 Village Rites
-// Sorceries
-1 Boros Charm
-1 New Blood
-1 Olivia's Wrath
-1 Demonic Tutor
 1 Orcish Bowmasters
+// Planeswalkers (1)
+1 Sorin, Imperious Bloodlord
+// Artifacts (9)
 1 Bolas's Citadel
-// Artifacts
 1 Arcane Signet
 1 Blade of the Bloodchief
 1 Boros Signet
@@ -59,7 +47,7 @@ Commander: Edgar Markov
 1 Skullclamp
 1 Sol Ring
 1 Talisman of Hierarchy
-// Enchantments
+// Enchantments (7)
 1 Etchings of the Chosen
 1 Phyrexian Arena
 1 Sanguine Bond
@@ -67,9 +55,21 @@ Commander: Edgar Markov
 1 Bastion of Remembrance
 1 Shared Animosity
 1 Necropotence
-// Planeswalkers
-1 Sorin, Imperious Bloodlord
-// Lands
+// Instants (8)
+1 Anguished Unmaking
+1 Crackling Doom
+1 Dark Ritual
+1 Mortify
+1 Path to Exile
+1 Swords to Plowshares
+1 Village Rites
+1 Boros Charm
+// Sorceries (4)
+1 Diabolic Intent
+1 New Blood
+1 Olivia's Wrath
+1 Demonic Tutor
+// Lands (36)
 1 Blood Crypt
 1 Bojuka Bog
 1 Caves of Koilos

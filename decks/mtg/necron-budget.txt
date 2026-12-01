@@ -1,6 +1,6 @@
 # Necron Dynasties – Trazyn Budget (Trazyn the Infinite)
 Commander: Trazyn the Infinite
-// Creatures
+// Creatures (19)
 1 Szarekh, the Silent King
 1 Walking Ballista
 1 Putrid Imp
@@ -20,7 +20,9 @@ Commander: Trazyn the Infinite
 1 Triarch Praetorian
 1 Technomancer
 1 Canoptek Spyder
-// Artifacts
+// Planeswalkers (1)
+1 Liliana of the Veil
+// Artifacts (19)
 1 Staff of Domination
 1 Gilded Lotus
 1 Sceptre of Eternal Glory
@@ -40,16 +42,14 @@ Commander: Trazyn the Infinite
 1 Skullclamp
 1 Bontu's Monument
 1 Everflowing Chalice
-// Enchantments
+// Enchantments (6)
 1 Exquisite Blood
 1 Sanguine Bond
 1 Necropotence
 1 Phyrexian Arena
 1 Animate Dead
 1 The War in Heaven
-// Planeswalker
-1 Liliana of the Veil
-// Instants
+// Instants (11)
 1 Entomb
 1 Deadly Dispute
 1 Dark Ritual
@@ -59,7 +59,9 @@ Commander: Trazyn the Infinite
 1 Go for the Throat
 1 Bitter Triumph
 1 Bile Blight
-// Sorceries
+1 Culling the Weak
+1 Vampiric Tutor
+// Sorceries (11)
 1 Grim Tutor
 1 Beseech the Mirror
 1 Buried Alive
@@ -68,12 +70,10 @@ Commander: Trazyn the Infinite
 1 Toxic Deluge
 1 Damnation
 1 Feed the Swarm
-1 Culling the Weak
-1 Vampiric Tutor
 1 Reanimate
 1 Demonic Tutor
 1 Living Death
-// Lands
+// Lands (32)
 1 Cabal Coffers
 1 Crypt of Agadeem
 1 Bojuka Bog
