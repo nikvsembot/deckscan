@@ -44,10 +44,10 @@ const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 
 const SET_ORDER = ['sos', 'soa', 'spg', 'psos', '40k'];
 // Suggested decks (decks/mtg/*.txt) are shown in the app's Decks tab. Every card they use that isn't in the sets
 // above is added too, with all its English paper printings (so prices and "cheapest version" work). Their printings
-// get set labels "x:<scryfall set code>". To keep the scanner sharp, only the newest EXTRA_REFS printings of each
-// such card get a scan reference; older printings can still be added by name.
+// get set labels "x:<scryfall set code>". To keep the scanner sharp they get no scan references by default
+// (6 per card took the self-test from 66% to 52% auto-add); MTG_EXTRA_REFS=N scans the newest N printings of each.
 const DECKS_DIR = process.env.DECKSCAN_MTG_DECKS || path.join(ROOT, 'decks', 'mtg');
-const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 2);
+const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 0);
 const SKIP_SET_TYPES = new Set(['token', 'memorabilia', 'minigame', 'alchemy']);
 
 const COLOR = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
