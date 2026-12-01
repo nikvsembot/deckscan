@@ -206,8 +206,12 @@ async function loadPrices(printings) {
   let cm = 0, scry = 0, none = 0;
   for (const p of printings) {
     const g = p.cm ? byId.get(p.cm) : null;
+    // a trend under half the cheapest offer comes from a few odd sales (e.g. a prerelease Breeding Pool at
+    // €0.39 when the cheapest copy is €10): use the 30-day average (or the cheapest offer) instead
+    const fixTrend = (t, low, avg) => (t != null && low != null && t < 0.5 * low ? Math.max(avg || 0, low) : t);
     const row = g
-      ? [p.cm, r2(g.trend), r2(g.low), r2(g.avg30), r2(g['trend-foil']), r2(g['low-foil']), r2(g['avg30-foil'])]
+      ? [p.cm, r2(fixTrend(g.trend, g.low, g.avg30)), r2(g.low), r2(g.avg30),
+        r2(fixTrend(g['trend-foil'], g['low-foil'], g['avg30-foil'])), r2(g['low-foil']), r2(g['avg30-foil'])]
       : [p.cm, null, null, null, null, null, null];
     // Scryfall's € prices also come from Cardmarket; use them only where the price guide has nothing
     if (row.slice(1).every(x => x == null) && (p.eur || p.eurf)) { row[1] = r2(p.eur); row[4] = r2(p.eurf); scry++; }
