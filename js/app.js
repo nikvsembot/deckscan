@@ -2,7 +2,7 @@ import { html, render, useState, useEffect, useMemo, useRef, useCallback } from 
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
   preferredMember, imageUrl, CM_SEARCH, GAMES, hasGame, gameOf,
-  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain,
+  loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain, loadSuggested,
 } from './data.js';
 import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
@@ -503,7 +503,7 @@ function LibraryView() {
 
   const rows = useMemo(() => {
     const ids = new Set(filterCards({ q, colors, types, game }).map(c => c.id));
-    let list = db.printings.filter(p => ids.has(p.c) && (!setF || p.set === setF));
+    let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
     const val = p => { const e = s.coll[p.id] || {}; return (e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0); };
     const by = {
@@ -530,7 +530,8 @@ function LibraryView() {
     <div class="row gap wrap">
       <button class=${cx('chip', owned && 'on')} onClick=${() => setOwned(!owned)}>${owned ? 'My cards' : 'All cards'}</button>
       <select class="select" value=${setF} onChange=${e => setSetF(e.target.value)} aria-label="Set">
-        <option value="">All sets</option>${(db.games[game]?.setOrder || []).map(k => html`<option value=${k}>${setName(k)}</option>`)}
+        <option value="">All sets</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra).map(k => html`<option value=${k}>${setName(k)}</option>`)}
+        ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
       </select>
       <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
         <option value="value">Sort: value</option><option value="price">Sort: price</option><option value="name">Sort: name</option><option value="number">Sort: set & number</option><option value="recent">Sort: recently added</option>
@@ -601,6 +602,32 @@ function ImportDeck({ game, onDone, onClose }) {
   <//>`;
 }
 
+/** Decks shipped with the app (decks/mtg/*.txt in the repo): one tap saves a copy to your decks. */
+function SuggestedDecks({ game, decks, onOpen }) {
+  const [list, setList] = useState([]);
+  useEffect(() => { let live = true; loadSuggested(game).then(l => live && setList(l)); return () => { live = false; }; }, [game]);
+  if (!list.length) return null;
+  const save = sd => {
+    const existing = decks.find(d => d.suggested === sd.id);
+    if (existing) return onOpen(existing.id);
+    const p = parseDeck(sd.text, game);
+    const count = Object.values(p.main).reduce((a, n) => a + n, 0);
+    const d = { id: uid(), game, name: p.name || sd.name, legends: p.legends, main: p.main, created: Date.now(), suggested: sd.id,
+      ...(game === 'mtg' ? { format: p.commander || count === 100 ? 'commander' : count >= 60 ? 'constructed' : 'limited', commander: p.commander } : {}) };
+    store.saveDeck(d);
+    onOpen(d.id);
+  };
+  return html`<h3>Suggested decks</h3>
+    <div class="list">${list.map(sd => {
+      const saved = decks.some(d => d.suggested === sd.id);
+      return html`<button class="deck-row" onClick=${() => save(sd)}>
+        <div class="grow left"><div class="name">${sd.name}</div><div class="small muted">${saved ? 'In your decks — tap to open' : 'Tap to save a copy to your decks'}</div></div>
+        <span class=${saved ? 'ok-badge' : 'chip'}>${saved ? html`<${Icon} name="check" size="14" /> Saved` : 'Save'}</span>
+      </button>`;
+    })}</div>
+    <h3>Your decks</h3>`;
+}
+
 function DecksView() {
   const s = useStore();
   const [edit, setEdit] = useState(null);
@@ -618,6 +645,7 @@ function DecksView() {
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
+    <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
     <div class="list">${decks.map(d => {
       const chk = checkDeck(d), need = deckNeeds(d, s.coll);

@@ -90,6 +90,7 @@ export const setName = code => db.sets[code]?.name || code;
 const MTG_SHORT = { sos: 'SOS', soa: 'Archive', spg: 'Guest', psos: 'Promo', '40k': '40K' };
 export function setShort(code) {
   if (MTG_SHORT[code]) return MTG_SHORT[code];
+  if (db.sets[code]?.short) return db.sets[code].short; // Magic sets added for suggested decks ("CMM", "2XM", …)
   const n = setName(code);
   if (/Welcome to Night City/.test(n)) return /Beta/.test(n) ? 'WNC Beta' : 'WNC Retail';
   return n.replace(/ Starter Deck/, ' SD').replace(/Edgerunner Open S 1/, 'Edgerunner Open').replace(/ – /g, ' ');
@@ -269,6 +270,17 @@ export async function loadTexts(game) {
     db.texts[game] = r.ok ? await r.json() : null;
   } catch { db.texts[game] = null; }
   return db.texts[game];
+}
+
+// Suggested decks shipped with the app (built from decks/<game>/*.txt): [{ id, name, text }]
+export async function loadSuggested(game) {
+  db.suggested = db.suggested || {};
+  if (db.suggested[game]) return db.suggested[game];
+  try {
+    const r = await fetch(`${GAMES[game].dir}/suggested.json?v=${bust()}`);
+    db.suggested[game] = r.ok ? (await r.json()).decks || [] : [];
+  } catch { db.suggested[game] = []; }
+  return db.suggested[game];
 }
 
 // Plain-English explanations written for every card (explain/cyberpunk.json, explain/mtg.json).

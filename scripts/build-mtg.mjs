@@ -42,6 +42,13 @@ const SETS = [
 ];
 const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', '40k': 'Warhammer 40,000 Commander' };
 const SET_ORDER = ['sos', 'soa', 'spg', 'psos', '40k'];
+// Suggested decks (decks/mtg/*.txt) are shown in the app's Decks tab. Every card they use that isn't in the sets
+// above is added too, with all its English paper printings (so prices and "cheapest version" work). Their printings
+// get set labels "x:<scryfall set code>". To keep the scanner sharp, only the newest EXTRA_REFS printings of each
+// such card get a scan reference; older printings can still be added by name.
+const DECKS_DIR = process.env.DECKSCAN_MTG_DECKS || path.join(ROOT, 'decks', 'mtg');
+const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 6);
+const SKIP_SET_TYPES = new Set(['token', 'memorabilia', 'minigame', 'alchemy']);
 
 const COLOR = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const TYPES = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land'];
@@ -86,6 +93,38 @@ function variantLabel(c) {
   return '';
 }
 
+/** Suggested decks: "# Name" first line, "Commander: X", "<count> <card>"; "//" lines are comments. */
+async function loadSuggested() {
+  let files = [];
+  try { files = (await fs.readdir(DECKS_DIR)).filter(f => f.endsWith('.txt')).sort(); } catch { return { decks: [], names: [] }; }
+  const decks = [], names = new Set();
+  for (const f of files) {
+    const lines = (await fs.readFile(path.join(DECKS_DIR, f), 'utf8')).split(/\r?\n/).filter(l => !l.trim().startsWith('//'));
+    for (const l of lines) {
+      const m = l.trim().match(/^(?:commander\s*:\s*|\d+\s+)(.+)$/i);
+      if (m) names.add(m[1].trim());
+    }
+    const title = (lines.find(l => /^#\s/.test(l)) || f).replace(/^#\s*/, '').trim();
+    decks.push({ id: f.replace(/\.txt$/, ''), name: title, text: lines.join('\n').trim() + '\n' });
+  }
+  log(`suggested decks: ${decks.length} (${names.size} different cards)`);
+  return { decks, names: [...names] };
+}
+
+/** Every English paper printing of the named cards (exact names), a dozen names per Scryfall query. */
+async function loadExtras(want) {
+  const all = [];
+  for (let i = 0; i < want.length; i += 12) {
+    const chunk = want.slice(i, i + 12);
+    all.push(...await search(`(${chunk.map(n => `!"${n.replace(/"/g, '')}"`).join(' or ')}) game:paper`));
+  }
+  const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && c.border_color !== 'gold');
+  const found = new Set(list.flatMap(c => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
+  const missing = want.filter(n => !found.has(n.toLowerCase()));
+  if (missing.length) log(`WARNING suggested-deck cards not found on Scryfall: ${missing.join(', ')}`);
+  return { list, missing };
+}
+
 async function loadCards() {
   const sos = await getJSON(`${SCRY}/sets/${MAIN_SET}`);
   const raw = [];
@@ -96,6 +135,27 @@ async function loadCards() {
     log(`${q}: ${list.length} printings`);
     raw.push(...list.map(c => ({ c, label })));
   }
+  // cards used by the suggested decks that the sets above don't have
+  const suggested = await loadSuggested();
+  const have = new Set(raw.flatMap(({ c }) => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
+  const want = suggested.names.filter(n => !have.has(n.toLowerCase()) && !/^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(n));
+  const extra = want.length ? await loadExtras(want) : { list: [], missing: [] };
+  const extraSets = {}, extraRef = new Set();
+  const byOracle = new Map();
+  for (const c of extra.list) {
+    const label = 'x:' + c.set;
+    extraSets[label] = extraSets[label] || { name: c.set_name, short: c.set.toUpperCase(), at: c.released_at, extra: true };
+    raw.push({ c, label });
+    const k = c.oracle_id || c.name;
+    if (!byOracle.has(k)) byOracle.set(k, []);
+    byOracle.get(k).push(c);
+  }
+  // scan references: the newest few printings of each extra card (plain versions first on the same date)
+  for (const prints of byOracle.values()) {
+    prints.sort((a, b) => String(b.released_at).localeCompare(String(a.released_at)) || (variantLabel(a) ? 1 : 0) - (variantLabel(b) ? 1 : 0));
+    for (const c of prints.slice(0, EXTRA_REFS)) extraRef.add(c.id);
+  }
+  log(`suggested-deck extras: ${byOracle.size} cards, ${extra.list.length} printings, ${extraRef.size} with scan references`);
   const cards = new Map(), printings = [], refs = [], imgUrl = new Map(), texts = {};
   for (const { c, label } of raw) {
     const cid = 'mtg:' + (c.oracle_id || face(c).oracle_id || c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -118,13 +178,15 @@ async function loadCards() {
       cm: c.cardmarket_id || null, eur: c.prices?.eur ? +c.prices.eur : null, eurf: c.prices?.eur_foil ? +c.prices.eur_foil : null,
     });
     // one scan reference per printed face (double-faced cards can be scanned either side up)
+    if (label.startsWith('x:') && !extraRef.has(c.id)) continue;
     if (front?.normal) { refs.push({ id: c.id, pid: c.id, c: cid, set: label, no: c.collector_number }); imgUrl.set(c.id, { url: front.normal, key: front.normal.split('?')[0] }); }
     if (back?.normal) { const rid = c.id + '#b'; refs.push({ id: rid, pid: c.id, c: cid, set: label, no: c.collector_number }); imgUrl.set(rid, { url: back.normal, key: back.normal.split('?')[0] }); }
   }
   const sets = {};
-  for (const p of printings) { sets[p.set] = sets[p.set] || { name: SET_NAMES[p.set] || p.set.toUpperCase(), n: 0 }; sets[p.set].n++; }
+  for (const p of printings) { sets[p.set] = sets[p.set] || { ...(extraSets[p.set] || { name: SET_NAMES[p.set] || p.set.toUpperCase() }), n: 0 }; sets[p.set].n++; }
   log(`cards ${cards.size}, printings ${printings.length}, scan references ${refs.length}`);
-  return { cards: [...cards.values()], printings, refs, imgUrl, sets, texts };
+  const extraReport = { cards: byOracle.size, printings: extra.list.length, scanReferences: extraRef.size, notFound: extra.missing };
+  return { cards: [...cards.values()], printings, refs, imgUrl, sets, texts, suggested: suggested.decks, extraReport };
 }
 
 async function loadPrices(printings) {
@@ -157,7 +219,7 @@ async function loadPrices(printings) {
 async function main() {
   const t0 = Date.now();
   await fs.mkdir(OUT, { recursive: true });
-  const { cards, printings, refs, imgUrl, sets, texts } = await loadCards();
+  const { cards, printings, refs, imgUrl, sets, texts, suggested, extraReport } = await loadCards();
   if (!printings.length) throw new Error('Scryfall returned no cards');
   const pr = await loadPrices(printings);
   const fp = await buildFingerprints(refs, imgUrl, SELFTEST_ROUNDS > 0 || EXPERIMENT, {
@@ -180,7 +242,13 @@ async function main() {
 
   // the app doesn't need these per-printing helper fields
   const slim = printings.map(({ eur, eurf, cm, ...p }) => p);
-  const setOrder = Object.keys(sets).sort((a, b) => (SET_ORDER.indexOf(a) + 99) % 99 - (SET_ORDER.indexOf(b) + 99) % 99);
+  // the main sets first, then the suggested-deck extras newest first
+  const setOrder = Object.keys(sets).sort((a, b) => {
+    const ia = SET_ORDER.indexOf(a), ib = SET_ORDER.indexOf(b);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    return String(sets[b].at || '').localeCompare(String(sets[a].at || ''));
+  });
+  await fs.writeFile(path.join(OUT, 'suggested.json'), JSON.stringify({ decks: suggested }));
   await fs.writeFile(path.join(OUT, 'cards-text.json'), JSON.stringify(texts));   // rules text, for the Claude deck advisor
   await fs.writeFile(path.join(OUT, 'cards.json'), JSON.stringify({ updatedAt: new Date().toISOString(), source: 'Scryfall', game: 'mtg', sets, setOrder, cards, printings: slim }));
   await fs.writeFile(path.join(OUT, 'prices.json'), JSON.stringify(pr.prices));
@@ -188,7 +256,7 @@ async function main() {
   await fs.writeFile(path.join(OUT, 'meta.json'), JSON.stringify({
     builtAt: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000),
     cards: cards.length, printings: printings.length, scanReferences: index.list.length, artGroups: index.nGroups,
-    imageFailures: fp.failed.slice(0, 20), lowContrastSkipped: index.lowContrast, prices: pr.report, selftest: st,
+    imageFailures: fp.failed.slice(0, 20), lowContrastSkipped: index.lowContrast, prices: pr.report, extras: extraReport, selftest: st,
     tuning: { refBlur: REF_BLUR, hubLambda: HUB_LAMBDA, artFocus: ART_FOCUS, topK: TOPK, aug: AUG }, experiment: exp,
   }, null, 1));
   log(`done in ${Math.round((Date.now() - t0) / 1000)}s`);

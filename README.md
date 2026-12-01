@@ -54,3 +54,7 @@ service cloud.firestore {
 Supports **Cyberpunk TCG** and **Magic: The Gathering** (Secrets of Strixhaven: main set, Mystical Archive, Special Guests, promos — add more Magic sets in `scripts/build-mtg.mjs`).
 
 Unofficial fan tool for personal use; not affiliated with WeirdCo, CD PROJEKT RED or Cardmarket.
+
+## Suggested decks (Magic)
+Deck lists in `decks/mtg/*.txt` (first line `# Name`, `Commander: Name`, then `1 Card Name`; `//` lines are comments) appear in the app under **Decks → Suggested decks**, where one tap saves a copy to your decks. Any card they use that isn't in the scanned sets is added automatically with all its English paper printings and Cardmarket prices (set labels `x:<set>`); only its newest 6 printings get scan references (`MTG_EXTRA_REFS`).
+
