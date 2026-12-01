@@ -112,7 +112,7 @@ async function loadSuggested() {
 }
 
 /** Every English paper printing of the named cards (exact names), a dozen names per Scryfall query. */
-async function loadExtras(want) {
+async function loadExtras(want, known = new Set()) {
   const all = [];
   for (let i = 0; i < want.length; i += 12) {
     const chunk = want.slice(i, i + 12);
@@ -120,7 +120,7 @@ async function loadExtras(want) {
   }
   const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && c.border_color !== 'gold');
   const found = new Set(list.flatMap(c => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
-  const missing = want.filter(n => !found.has(n.toLowerCase()));
+  const missing = want.filter(n => !found.has(n.toLowerCase()) && !known.has(n.toLowerCase()));
   if (missing.length) log(`WARNING suggested-deck cards not found on Scryfall: ${missing.join(', ')}`);
   return { list, missing };
 }
@@ -135,14 +135,19 @@ async function loadCards() {
     log(`${q}: ${list.length} printings`);
     raw.push(...list.map(c => ({ c, label })));
   }
-  // cards used by the suggested decks that the sets above don't have
+  // cards used by the suggested decks: all printings of each one that isn't in the Warhammer decks (those you own anyway);
+  // cards already here from Strixhaven (Mystical Archive, Special Guests) get their other printings too
   const suggested = await loadSuggested();
-  const have = new Set(raw.flatMap(({ c }) => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
-  const want = suggested.names.filter(n => !have.has(n.toLowerCase()) && !/^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(n));
-  const extra = want.length ? await loadExtras(want) : { list: [], missing: [] };
+  const precon = new Set(raw.filter(r => r.label === '40k').flatMap(({ c }) => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
+  const want = suggested.names.filter(n => !precon.has(n.toLowerCase()) && !/^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i.test(n));
+  const seen = new Set(raw.map(({ c }) => c.id));
+  const known = new Set(raw.flatMap(({ c }) => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
+  const extra = want.length ? await loadExtras(want, known) : { list: [], missing: [] };
   const extraSets = {}, extraRef = new Set();
   const byOracle = new Map();
   for (const c of extra.list) {
+    if (seen.has(c.id)) continue; // already in a set above (e.g. a Mystical Archive version)
+    seen.add(c.id);
     const label = 'x:' + c.set;
     extraSets[label] = extraSets[label] || { name: c.set_name, short: c.set.toUpperCase(), at: c.released_at, extra: true };
     raw.push({ c, label });
@@ -155,7 +160,8 @@ async function loadCards() {
     prints.sort((a, b) => String(b.released_at).localeCompare(String(a.released_at)) || (variantLabel(a) ? 1 : 0) - (variantLabel(b) ? 1 : 0));
     for (const c of prints.slice(0, EXTRA_REFS)) extraRef.add(c.id);
   }
-  log(`suggested-deck extras: ${byOracle.size} cards, ${extra.list.length} printings, ${extraRef.size} with scan references`);
+  const nExtra = [...byOracle.values()].reduce((a, l) => a + l.length, 0);
+  log(`suggested-deck extras: ${byOracle.size} cards, ${nExtra} printings, ${extraRef.size} with scan references`);
   const cards = new Map(), printings = [], refs = [], imgUrl = new Map(), texts = {};
   for (const { c, label } of raw) {
     const cid = 'mtg:' + (c.oracle_id || face(c).oracle_id || c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
@@ -185,7 +191,7 @@ async function loadCards() {
   const sets = {};
   for (const p of printings) { sets[p.set] = sets[p.set] || { ...(extraSets[p.set] || { name: SET_NAMES[p.set] || p.set.toUpperCase() }), n: 0 }; sets[p.set].n++; }
   log(`cards ${cards.size}, printings ${printings.length}, scan references ${refs.length}`);
-  const extraReport = { cards: byOracle.size, printings: extra.list.length, scanReferences: extraRef.size, notFound: extra.missing };
+  const extraReport = { cards: byOracle.size, printings: nExtra, scanReferences: extraRef.size, notFound: extra.missing };
   return { cards: [...cards.values()], printings, refs, imgUrl, sets, texts, suggested: suggested.decks, extraReport };
 }
 

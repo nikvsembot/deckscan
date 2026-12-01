@@ -97,9 +97,11 @@ async function main() {
   for (let i = 0; i < 8; i++) ex.push({ ...(await make('cmm', { oracle: 'or-extra-a' })), name: 'Extra Card A', released_at: `20${10 + i}-01-01`, set: i % 2 ? 'cmm' : '2xm', set_name: i % 2 ? 'Commander Masters' : 'Double Masters', set_type: 'masters' });
   ex.push({ ...(await make('m21')), name: 'Extra Card B', set_name: 'Core Set 2021', set_type: 'core' });
   ex.push({ ...(await make('ptok')), name: 'Extra Card B', set_name: 'Tokens', set_type: 'token' }); // must be skipped
-  urls[q('(!"Extra Card A" or !"Extra Card B" or !"Missing Card") game:paper')] = await write('extras.json', page(ex, false));
+  ex.push(soa[0]); // a card already in an included set: its other printings are added, this one isn't duplicated
+  // names are queried in deck order: the commander (an SOS card) and the Archive card get their other printings looked up too
+  urls[q(`(!"${sos[0].name}" or !"Extra Card A" or !"Extra Card B" or !"Missing Card" or !"${soa[0].name}") game:paper`)] = await write('extras.json', page(ex, false));
   await fs.mkdir(path.join(DIR, 'decks'), { recursive: true });
-  await fs.writeFile(path.join(DIR, 'decks', 'test-deck.txt'), `# Test Deck (commander)\nCommander: ${sos[0].name}\n// Creatures\n1 Extra Card A\n1 Extra Card B\n1 Missing Card\n3 Island\n`);
+  await fs.writeFile(path.join(DIR, 'decks', 'test-deck.txt'), `# Test Deck (commander)\nCommander: ${sos[0].name}\n// Creatures\n1 Extra Card A\n1 Extra Card B\n1 Missing Card\n1 ${soa[0].name}\n3 Island\n`);
   urls['https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json'] = await write('pg1.json', { version: 1, createdAt: '2026-11-22T03:00:00+0100', priceGuides: guides.concat([{ idProduct: 1, trend: 99 }]) });
   await fs.writeFile(path.join(DIR, 'urls.json'), JSON.stringify(urls, null, 1));
   console.log(`mtg fixture: ${sos.length} SOS, ${soa.length} SOA, ${spg.length} SPG`);
