@@ -47,7 +47,7 @@ const SET_ORDER = ['sos', 'soa', 'spg', 'psos', '40k'];
 // get set labels "x:<scryfall set code>". To keep the scanner sharp, only the newest EXTRA_REFS printings of each
 // such card get a scan reference; older printings can still be added by name.
 const DECKS_DIR = process.env.DECKSCAN_MTG_DECKS || path.join(ROOT, 'decks', 'mtg');
-const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 6);
+const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 2);
 const SKIP_SET_TYPES = new Set(['token', 'memorabilia', 'minigame', 'alchemy']);
 
 const COLOR = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
