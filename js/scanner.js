@@ -2,12 +2,10 @@
 // and fires onAdd once per card when the same match holds steady for a few frames.
 // A card is "locked" after it is added until it leaves the guide, so one card = one add;
 // lift it out (or slide the next card in) to scan the next one, even another copy.
-import { integral, dot } from '../lib/fp.js';
+import { dot, scanFrame } from '../lib/fp.js';
 
-const W = 216, H = 302;              // working size of the sampled region
-const EXPAND = 1.08;                 // sample a bit beyond the guide: card may be held slightly close
-const SCAN_SCALES = [1.0, 0.93, 0.86, 0.8, 0.74];   // card at 108% … 80% of the guide
-const BASE_SCALE = 1 / EXPAND;
+const W = 240, H = 336;              // working size of the sampled region
+const EXPAND = 1.2;                  // sample 20% beyond the guide: the card may be held close or off-centre
 const NEED = 3;                      // consecutive agreeing frames before adding
 const INTERVAL = 110;                // ms between reads
 
@@ -88,9 +86,21 @@ export class Scanner {
   step() {
     const r = this.guideInVideo();
     if (!r || !this.o.matcher) return;
-    this.ctx.drawImage(this.o.video, r.x, r.y, r.w, r.h, 0, 0, W, H);
-    const { data } = this.ctx.getImageData(0, 0, W, H);
-    const res = this.o.matcher.match(integral(data, W, H), { x: 0, y: 0, w: W, h: H }, { scales: SCAN_SCALES, baseScale: BASE_SCALE });
+    const v = this.o.video, vw = v.videoWidth, vh = v.videoHeight;
+    // The sampled area (guide + margin) can reach past the camera image: draw only the part that exists and
+    // stretch its outermost row/column into the rest, so no fake edges appear.
+    const x0 = Math.max(0, r.x), y0 = Math.max(0, r.y), x1 = Math.min(vw, r.x + r.w), y1 = Math.min(vh, r.y + r.h);
+    const sx = W / r.w, sy = H / r.h;
+    const dx0 = Math.round((x0 - r.x) * sx), dy0 = Math.round((y0 - r.y) * sy), dx1 = Math.round((x1 - r.x) * sx), dy1 = Math.round((y1 - r.y) * sy);
+    const c = this.ctx;
+    c.drawImage(v, x0, y0, x1 - x0, y1 - y0, dx0, dy0, dx1 - dx0, dy1 - dy0);
+    if (dy0 > 0) c.drawImage(c.canvas, 0, dy0, W, 1, 0, 0, W, dy0);
+    if (dy1 < H) c.drawImage(c.canvas, 0, dy1 - 1, W, 1, 0, dy1, W, H - dy1);
+    if (dx0 > 0) c.drawImage(c.canvas, dx0, 0, 1, H, 0, 0, dx0, H);
+    if (dx1 < W) c.drawImage(c.canvas, dx1 - 1, 0, 1, H, dx1, 0, W - dx1, H);
+    const { data } = c.getImageData(0, 0, W, H);
+    const guide = { x: (W - W / EXPAND) / 2, y: (H - H / EXPAND) / 2, w: W / EXPAND, h: H / EXPAND };
+    const res = scanFrame(this.o.matcher, data, W, H, guide);
     this.decide(res);
   }
 

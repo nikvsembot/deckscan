@@ -48,13 +48,15 @@ def card_video(path, rect, cards):
     timeline = []
     for img_path in cards:
         card = Image.open(img_path).convert('RGB')
-        s = random.uniform(0.84, 0.92)  # card a bit smaller than the (expanded) sampled region
+        lo, hi = map(float, os.environ.get('E2E_SIZE', '0.72,0.86').split(','))  # card size as a fraction of the sampled region (guide = 1/1.2 of it)
+        s = random.uniform(lo, hi)
         cw, ch = int(gw * s), int(gh * s)
         card = card.resize((cw, ch))
         card = ImageEnhance.Brightness(card).enhance(random.uniform(0.75, 1.1))
         card = card.rotate(random.uniform(-3, 3), expand=True, fillcolor=(58, 42, 32))
-        tx = int(gx + (gw - card.width) / 2 + random.uniform(-0.02, 0.02) * gw)
-        ty = int(gy + (gh - card.height) / 2 + random.uniform(-0.02, 0.02) * gh)
+        jx, jy = max(0.02, (1 - s) / 2 * 0.8), max(0.02, (1 - s) / 2 * 0.8)   # anywhere inside the sampled region
+        tx = int(gx + (gw - card.width) / 2 + random.uniform(-jx, jx) * gw)
+        ty = int(gy + (gh - card.height) / 2 + random.uniform(-jy, jy) * gh)
         steps = [('in', 5), ('hold', 15), ('out', 5), ('empty', 6)]
         for kind, k in steps:
             for i in range(k):

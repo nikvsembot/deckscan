@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { integral, fingerprint, quantize, center, boxWeights, DIM, GW, GH, Matcher } from '../lib/fp.js';
+import { integral, fingerprint, quantize, center, boxWeights, scanFrame, DIM, GW, GH, Matcher } from '../lib/fp.js';
 export { boxWeights };
 
 export const UA = 'deckscan-data-job/1.0 (personal collection app; daily)';
@@ -69,7 +69,7 @@ export async function refFingerprint(png, { refBlur = 0, weights = null, aug = 0
   if (!aug) return base;
   const R = rng(seed), acc = Float32Array.from(base.v);
   for (let k = 0; k < aug; k++) {
-    const shot = await simulateShot(png, R);
+    const shot = await simulateShot(png, R, 'fill');
     const f = fingerprint(integral(shot.data, shot.w, shot.h), { x: 0, y: 0, w: shot.w, h: shot.h }, weights).v;
     for (let i = 0; i < DIM; i++) acc[i] += f[i];
   }
@@ -158,25 +158,42 @@ export function buildIndex(printings, cache) {
 }
 
 // ---------- 4. self-test on simulated camera shots ----------
-function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const OUT_W = 240, OUT_H = 336;
 
-async function simulateShot(png, R) {
-  const s = 0.86 + R() * 0.14;                  // card fills 86–100% of the guide
+// The live scanner samples the guide plus 20% around it (EXPAND in js/scanner.js); the guide is the middle of that.
+export const FRAME_EXPAND = 1.2;
+export const frameGuide = (w, h) => ({ x: (w - w / FRAME_EXPAND) / 2, y: (h - h / FRAME_EXPAND) / 2, w: w / FRAME_EXPAND, h: h / FRAME_EXPAND });
+
+/**
+ * A fake camera frame. mode 'frame': like the live scanner sees it — the card at 45–108% of the guide, anywhere in
+ * the frame, on a plain or busy background. mode 'fill': the card fills the frame (used to augment references).
+ */
+export async function simulateShot(png, R, mode = 'frame') {
+  const s = mode === 'fill' ? 0.86 + R() * 0.14 : (0.45 + R() * 0.63) / FRAME_EXPAND;
   const cw = Math.round(OUT_W * s), ch = Math.round(OUT_H * s);
   const angle = (R() - 0.5) * 7;                // ±3.5°
   const bgs = [[40, 30, 25], [20, 20, 22], [90, 70, 50], [200, 200, 195], [60, 80, 90]];
   const bg = bgs[Math.floor(R() * bgs.length)];
   const background = { r: bg[0], g: bg[1], b: bg[2], alpha: 1 };
-  const card = await sharp(png).resize(cw, ch, { fit: 'fill' }).rotate(angle, { background }).png().toBuffer();
+  const card = await sharp(png).resize(cw, ch, { fit: 'fill' }).rotate(angle, { background: { ...background, alpha: 0 } }).png().toBuffer();
   const meta = await sharp(card).metadata();
   const PAD = 80, CW = OUT_W + PAD * 2, CH = OUT_H + PAD * 2;
-  const left = Math.round(PAD + (OUT_W - meta.width) / 2 + (R() - 0.5) * 0.07 * OUT_W);
-  const top = Math.round(PAD + (OUT_H - meta.height) / 2 + (R() - 0.5) * 0.06 * OUT_H);
+  const slackX = mode === 'fill' ? 0.07 * OUT_W : Math.max(0, OUT_W - meta.width) * 0.9 + 0.05 * OUT_W;
+  const slackY = mode === 'fill' ? 0.06 * OUT_H : Math.max(0, OUT_H - meta.height) * 0.9 + 0.05 * OUT_H;
+  const left = Math.round(PAD + (OUT_W - meta.width) / 2 + (R() - 0.5) * slackX);
+  const top = Math.round(PAD + (OUT_H - meta.height) / 2 + (R() - 0.5) * slackY);
+  // busy backgrounds (wood grain / cloth / clutter) for a third of the frames
+  const busy = mode === 'frame' && R() < 0.35;
+  const base = busy
+    ? sharp({ create: { width: CW, height: CH, channels: 3, noise: { type: 'gaussian', mean: 90 + R() * 60, sigma: 25 + R() * 30 } } })
+      .blur(0.8 + R() * 2.5).recomb([[0.9 + R() * 0.4, 0, 0], [0, 0.7 + R() * 0.3, 0], [0, 0, 0.5 + R() * 0.4]])
+    : sharp({ create: { width: CW, height: CH, channels: 3, background } });
+  const baseBuf = await base.png().toBuffer();
   const gx = Math.round(R() * OUT_W), gy = Math.round(R() * OUT_H), gr = Math.round(40 + R() * 90), go = (0.12 + R() * 0.35).toFixed(2);
   const glare = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${CH}"><defs><radialGradient id="g"><stop offset="0" stop-color="#fff" stop-opacity="${go}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><ellipse cx="${gx + PAD}" cy="${gy + PAD}" rx="${gr}" ry="${Math.round(gr * 0.6)}" fill="url(#g)"/></svg>`);
   const tint = [0.85 + R() * 0.3, 0.9 + R() * 0.2, 0.8 + R() * 0.35];
-  const composed = await sharp({ create: { width: CW, height: CH, channels: 3, background } })
+  const composed = await sharp(baseBuf)
     .composite([{ input: card, left, top }, { input: glare, left: 0, top: 0 }])
     .png().toBuffer();
   const jpg = await sharp(composed)
@@ -186,7 +203,7 @@ async function simulateShot(png, R) {
     .blur(0.3 + R() * 1.3)
     .jpeg({ quality: Math.round(35 + R() * 35) })
     .toBuffer();
-  return rawRGBA(jpg);
+  return { ...(await rawRGBA(jpg)), size: +(s * (mode === 'fill' ? 1 : FRAME_EXPAND)).toFixed(2), busy, truth: { x: left - PAD + (meta.width - cw) / 2, y: top - PAD + (meta.height - ch) / 2, w: cw, h: ch } };
 }
 
 export const pct = (arr, p) => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.floor(p * (s.length - 1))))]; };
@@ -207,7 +224,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   const R = rng(12345);
   const pos = new Map(list.map((p, i) => [p.id, i]));
   const correctTop = [], margins = [], wrongTop = [], otherCard = [], fails = [];
-  let n = 0, ok = 0;
+  let n = 0, ok = 0, detected = 0;
   const jobs = shots || [];
   if (!shots) for (let i = 0; i < list.length; i++) {
     const png = images.get(list[i].id);
@@ -219,7 +236,9 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
     if (i == null) continue;
     {
       const { data, w, h } = shot;
-      const res = m.match(integral(data, w, h), { x: 0, y: 0, w, h }).results;
+      const out = scanFrame(m, data, w, h, frameGuide(w, h));
+      const res = out.results;
+      if (out.detected) detected++;
       n++;
       const top = res[0], second = res[1] || { s: 0 };
       const firstOther = res.find(r => list[r.i].c !== list[i].c);
@@ -237,7 +256,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   const accept = Math.max(0.25, Math.min(0.75, (pct(otherCard, 0.995) ?? 0.5) + 0.02));
   const margin = Math.max(0.03, Math.min(0.06, (pct(margins, 0.1) ?? 0.05) / 3));
   const stats = {
-    shots: n, accuracy: acc && +acc.toFixed(4),
+    shots: n, accuracy: acc && +acc.toFixed(4), detected: n ? +(detected / n).toFixed(3) : null,
     correctTop: { p5: pct(correctTop, 0.05), p50: pct(correctTop, 0.5) },
     wrongTop: { p50: pct(wrongTop, 0.5), p99: pct(wrongTop, 0.99) },
     otherCard: { p50: pct(otherCard, 0.5), p99: pct(otherCard, 0.99), p995: pct(otherCard, 0.995), max: pct(otherCard, 1) },
@@ -249,7 +268,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   // what the scanner would actually do with these thresholds
   stats.wouldAdd.correct = correctTop.filter((s, k) => s >= accept && margins[k] >= margin).length;
   stats.recall = n ? +(stats.wouldAdd.correct / n).toFixed(4) : null;
-  if (!quiet) log(`self-test: ${ok}/${n} correct (${(100 * acc).toFixed(1)}%), would add ${(100 * stats.recall).toFixed(1)}%, thresholds ${JSON.stringify(stats.thresholds)}`);
+  if (!quiet) log(`self-test: ${ok}/${n} correct (${(100 * acc).toFixed(1)}%), would add ${(100 * stats.recall).toFixed(1)}%, card edges found ${(100 * stats.detected).toFixed(0)}%, thresholds ${JSON.stringify(stats.thresholds)}`);
   return stats;
 }
 

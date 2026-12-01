@@ -427,7 +427,7 @@ function ScanView() {
       <div ref=${guideRef} class=${cx('guide', `st-${st.state}`, cam !== 'on' && 'dim')}>
         ${flash > 0 && html`<i class="flash" key=${'f' + flash}></i>`}
         <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
-        ${cam === 'on' && html`<div class="guide-hint">${paused ? 'Paused' : st.state === 'locked' ? (mode === 'look' ? 'Found ✓' : 'Added ✓ — next card') : st.state === 'tracking' ? 'Hold still…' : mode === 'look' ? 'Fit a card to see what it does' : 'Fit one card in the frame'}</div>`}
+        ${cam === 'on' && html`<div class="guide-hint">${paused ? 'Paused' : st.state === 'locked' ? (mode === 'look' ? 'Found ✓' : 'Added ✓ — next card') : st.state === 'tracking' ? 'Hold still…' : mode === 'look' ? 'Hold a card inside the frame to see what it does' : 'Hold one card inside the frame'}</div>`}
       </div>
       ${cam !== 'on' && html`<div class="cam-cta">
         ${cam === 'starting' ? html`<div class="spinner"></div><p>Starting camera…</p>`
