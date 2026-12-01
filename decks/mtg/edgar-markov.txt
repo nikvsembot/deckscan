@@ -47,8 +47,8 @@ Commander: Edgar Markov
 1 Boros Charm
 1 New Blood
 1 Olivia's Wrath
-1 Pact of the Serpent
-1 Read the Bones
+1 Demonic Tutor
+1 Orcish Bowmasters
 1 Bolas's Citadel
 // Artifacts
 1 Arcane Signet
