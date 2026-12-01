@@ -31,6 +31,11 @@ export async function getBuffer(url, tries = 3, accept = '*/*') {
   for (let t = 0; t < tries; t++) {
     try {
       const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept } });
+      if (r.status === 429 && t < tries + 3) { // rate limited (Scryfall): wait as asked, and allow a few extra tries
+        const wait = Math.min(60, Number(r.headers.get('retry-after')) || 10 * (t + 1));
+        last = new Error(`HTTP 429 for ${url.split('?')[0]}`); tries = Math.max(tries, 6);
+        await sleep(wait * 1000); continue;
+      }
       if (!r.ok) throw new Error(`HTTP ${r.status} for ${url.split('?')[0]}`);
       return Buffer.from(await r.arrayBuffer());
     } catch (e) { last = e; await sleep(1500 * (t + 1)); }

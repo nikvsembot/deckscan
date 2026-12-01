@@ -63,7 +63,7 @@ async function search(q) {
     catch (e) { if (/HTTP 404|fixture: no file/.test(e.message)) break; throw e; } // no cards for this query (yet)
     out.push(...j.data);
     url = j.has_more ? j.next_page : null;
-    await sleep(120); // Scryfall asks for ≤10 requests/second
+    await sleep(550); // Scryfall allows about 2 searches per second (HTTP 429 when faster)
   }
   return out;
 }
@@ -111,11 +111,11 @@ async function loadSuggested() {
   return { decks, names: [...names] };
 }
 
-/** Every English paper printing of the named cards (exact names), a dozen names per Scryfall query. */
+/** Every English paper printing of the named cards (exact names), 20 names per Scryfall query. */
 async function loadExtras(want, known = new Set()) {
   const all = [];
-  for (let i = 0; i < want.length; i += 12) {
-    const chunk = want.slice(i, i + 12);
+  for (let i = 0; i < want.length; i += 20) {
+    const chunk = want.slice(i, i + 20);
     all.push(...await search(`(${chunk.map(n => `!"${n.replace(/"/g, '')}"`).join(' or ')}) game:paper`));
   }
   const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && c.border_color !== 'gold');
