@@ -48,7 +48,10 @@ const SET_ORDER = ['sos', 'soa', 'spg', 'psos', '40k'];
 // (6 per card took the self-test from 66% to 52% auto-add); MTG_EXTRA_REFS=N scans the newest N printings of each.
 const DECKS_DIR = process.env.DECKSCAN_MTG_DECKS || path.join(ROOT, 'decks', 'mtg');
 const EXTRA_REFS = Number(process.env.MTG_EXTRA_REFS ?? 0);
-const SKIP_SET_TYPES = new Set(['token', 'memorabilia', 'minigame', 'alchemy']);
+// tokens, art cards etc. aren't playable cards; World Championship / Collectors' Edition cards (memorabilia, not
+// tournament legal) are kept: they play the same at a casual table and can cost far less (gold-border Gaea's Cradle)
+const SKIP_SET_TYPES = new Set(['token', 'minigame', 'alchemy']);
+const SKIP_LAYOUTS = new Set(['art_series', 'token', 'double_faced_token', 'emblem', 'planar', 'scheme', 'vanguard']);
 
 const COLOR = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const TYPES = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land'];
@@ -78,8 +81,12 @@ function colorName(c) {
   if (!cols.length) return mainType(c.type_line) === 'Land' ? 'Land' : 'Colorless';
   return cols.length > 1 ? 'Multi' : COLOR[cols[0]];
 }
+// Collectors'/International Edition and 30th Anniversary have non-standard backs; World Championship decks have gold borders
+const NOT_LEGAL_SETS = new Set(['ced', 'cei', '30a']);
 function variantLabel(c) {
   const fx = c.frame_effects || [], pt = c.promo_types || [];
+  if (c.border_color === 'gold') return 'Gold border · not tournament legal';
+  if (NOT_LEGAL_SETS.has(c.set)) return 'Not tournament legal';
   if (pt.includes('bundle')) return 'Bundle promo';
   if (pt.includes('prerelease')) return 'Prerelease';
   if (pt.includes('serialized')) return 'Serialized';
@@ -118,7 +125,7 @@ async function loadExtras(want, known = new Set()) {
     const chunk = want.slice(i, i + 20);
     all.push(...await search(`(${chunk.map(n => `!"${n.replace(/"/g, '')}"`).join(' or ')}) game:paper`));
   }
-  const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && c.border_color !== 'gold');
+  const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && !SKIP_LAYOUTS.has(c.layout));
   const found = new Set(list.flatMap(c => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
   const missing = want.filter(n => !found.has(n.toLowerCase()) && !known.has(n.toLowerCase()));
   if (missing.length) log(`WARNING suggested-deck cards not found on Scryfall: ${missing.join(', ')}`);

@@ -1,0 +1,88 @@
+# Necron Dynasties – Trazyn Max (Trazyn the Infinite)
+Commander: Trazyn the Infinite
+// Creatures (14)
+1 Szarekh, the Silent King
+1 Walking Ballista
+1 Putrid Imp
+1 Dark Confidant
+1 Orcish Bowmasters
+1 Opposition Agent
+1 Dauthi Voidwalker
+1 Vito, Thorn of the Dusk Rose
+1 Gray Merchant of Asphodel
+1 Necron Deathmark
+1 Illuminor Szeras
+1 Sheoldred, the Apocalypse
+1 Archon of Cruelty
+1 Pitiless Plunderer
+// Artifacts (25)
+1 Staff of Domination
+1 Gilded Lotus
+1 Sceptre of Eternal Glory
+1 Hedron Archive
+1 Grim Monolith
+1 Basalt Monolith
+1 Thran Dynamo
+1 Mana Vault
+1 Sol Ring
+1 Arcane Signet
+1 Mind Stone
+1 Jet Medallion
+1 Mox Opal
+1 Chrome Mox
+1 Lotus Petal
+1 Lightning Greaves
+1 Swiftfoot Boots
+1 Krark-Clan Ironworks
+1 Ashnod's Altar
+1 Mystic Forge
+1 Sensei's Divining Top
+1 The One Ring
+1 Bolas's Citadel
+1 Skullclamp
+1 Bontu's Monument
+// Enchantments (5)
+1 Exquisite Blood
+1 Sanguine Bond
+1 Necropotence
+1 Phyrexian Arena
+1 Animate Dead
+// Planeswalker (1)
+1 Liliana of the Veil
+// Instants (9)
+1 Vampiric Tutor
+1 Entomb
+1 Deadly Dispute
+1 Dark Ritual
+1 Snuff Out
+1 Deadly Rollick
+1 Infernal Grasp
+1 Go for the Throat
+1 Bitter Triumph
+// Sorceries (14)
+1 Demonic Tutor
+1 Imperial Seal
+1 Grim Tutor
+1 Buried Alive
+1 Final Parting
+1 Unmarked Grave
+1 Beseech the Mirror
+1 Toxic Deluge
+1 Damnation
+1 Feed the Swarm
+1 Bloodchief's Thirst
+1 Reanimate
+1 Night's Whisper
+1 Torment of Hailfire
+// Lands (31)
+1 Ancient Tomb
+1 Cabal Coffers
+1 Urborg, Tomb of Yawgmoth
+1 Crypt of Agadeem
+1 Nykthos, Shrine to Nyx
+1 Urza's Saga
+1 Phyrexian Tower
+1 Bojuka Bog
+1 Vault of Whispers
+1 Takenuma, Abandoned Mire
+21 Swamp

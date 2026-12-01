@@ -1,0 +1,99 @@
+# Tyranid Swarm – Hive Mind Max (Magus Lucea Kane)
+Commander: Magus Lucea Kane
+// Creatures (20)
+1 Birds of Paradise
+1 Llanowar Elves
+1 Elvish Mystic
+1 Fyndhorn Elves
+1 Arbor Elf
+1 Delighted Halfling
+1 Bloom Tender
+1 Incubation Druid
+1 Kami of Whispered Hopes
+1 Biophagus
+1 Eternal Witness
+1 Walking Ballista
+1 Hydroid Krasis
+1 Craterhoof Behemoth
+1 Mawloc
+1 Zoanthrope
+1 Exocrine
+1 Sporocyst
+1 Tyrant Guard
+1 Broodlord
+// Artifacts (10)
+1 Sol Ring
+1 Mana Vault
+1 Grim Monolith
+1 Basalt Monolith
+1 Arcane Signet
+1 Chrome Mox
+1 Mox Diamond
+1 Lotus Petal
+1 Isochron Scepter
+1 The One Ring
+// Enchantments (11)
+1 Freed from the Real
+1 Pemmin's Aura
+1 Power Artifact
+1 Rhystic Study
+1 Mystic Remora
+1 Sylvan Library
+1 Guardian Project
+1 Unbound Flourishing
+1 Survival of the Fittest
+1 Utopia Sprawl
+1 Hardened Scales
+// Instants (21)
+1 Dramatic Reversal
+1 Worldly Tutor
+1 Mystical Tutor
+1 Chord of Calling
+1 Whir of Invention
+1 Pull from Tomorrow
+1 Counterspell
+1 Mana Drain
+1 Fierce Guardianship
+1 Force of Will
+1 Swan Song
+1 Deflecting Swat
+1 An Offer You Can't Refuse
+1 Cyclonic Rift
+1 Beast Within
+1 Chaos Warp
+1 Rapid Hybridization
+1 Pongify
+1 Heroic Intervention
+1 Nature's Claim
+1 Veil of Summer
+// Sorceries (5)
+1 Green Sun's Zenith
+1 Finale of Devastation
+1 Natural Order
+1 Eldritch Evolution
+1 Fabricate
+// Lands (32)
+1 Command Tower
+1 Gaea's Cradle
+1 Ancient Tomb
+1 Kessig Wolf Run
+1 Boseiju, Who Endures
+1 Otawara, Soaring City
+1 Ketria Triome
+1 Breeding Pool
+1 Steam Vents
+1 Stomping Ground
+1 Tropical Island
+1 Volcanic Island
+1 Taiga
+1 Misty Rainforest
+1 Scalding Tarn
+1 Wooded Foothills
+1 Flooded Strand
+1 Windswept Heath
+1 Bloodstained Mire
+1 Verdant Catacombs
+1 Mana Confluence
+6 Forest
+3 Island
+2 Mountain
