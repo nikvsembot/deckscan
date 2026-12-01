@@ -99,7 +99,7 @@ async function main() {
   ex.push({ ...(await make('ptok')), name: 'Extra Card B', set_name: 'Tokens', set_type: 'token' }); // must be skipped
   ex.push(soa[0]); // a card already in an included set: its other printings are added, this one isn't duplicated
   // names are queried in deck order: the commander (an SOS card) and the Archive card get their other printings looked up too
-  urls[q(`(!"${sos[0].name}" or !"Extra Card A" or !"Extra Card B" or !"Missing Card" or !"${soa[0].name}") game:paper`)] = await write('extras.json', page(ex, false));
+  urls[q(`(!"${sos[0].name}" or !"Extra Card A" or !"Extra Card B" or !"Missing Card" or !"${soa[0].name}") game:paper include:extras`)] = await write('extras.json', page(ex, false));
   await fs.mkdir(path.join(DIR, 'decks'), { recursive: true });
   await fs.writeFile(path.join(DIR, 'decks', 'test-deck.txt'), `# Test Deck (commander)\nCommander: ${sos[0].name}\n// Creatures\n1 Extra Card A\n1 Extra Card B\n1 Missing Card\n1 ${soa[0].name}\n3 Island\n`);
   urls['https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_1.json'] = await write('pg1.json', { version: 1, createdAt: '2026-11-22T03:00:00+0100', priceGuides: guides.concat([{ idProduct: 1, trend: 99 }]) });

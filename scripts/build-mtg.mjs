@@ -123,7 +123,8 @@ async function loadExtras(want, known = new Set()) {
   const all = [];
   for (let i = 0; i < want.length; i += 20) {
     const chunk = want.slice(i, i + 20);
-    all.push(...await search(`(${chunk.map(n => `!"${n.replace(/"/g, '')}"`).join(' or ')}) game:paper`));
+    // include:extras — Scryfall leaves gold-border / Collectors' Edition printings out of searches without it
+    all.push(...await search(`(${chunk.map(n => `!"${n.replace(/"/g, '')}"`).join(' or ')}) game:paper include:extras`));
   }
   const list = all.filter(c => (c.lang || 'en') === 'en' && !c.digital && !c.oversized && !SKIP_SET_TYPES.has(c.set_type) && !SKIP_LAYOUTS.has(c.layout));
   const found = new Set(list.flatMap(c => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
