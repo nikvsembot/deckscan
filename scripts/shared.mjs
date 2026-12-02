@@ -223,7 +223,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   const m = new Matcher(refs, scales, groups, mean, { hub, lambda, weights, topK });
   const R = rng(12345);
   const pos = new Map(list.map((p, i) => [p.id, i]));
-  const correctTop = [], margins = [], wrongTop = [], otherCard = [], fails = [];
+  const correctTop = [], margins = [], wrongTop = [], otherCard = [], fails = [], wrongShots = [];
   let n = 0, ok = 0, detected = 0;
   const diag = {};
   const jobs = shots || [];
@@ -258,7 +258,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
       if (firstOther) otherCard.push(firstOther.s);
       if (top.g === groups[i]) { ok++; correctTop.push(top.s); margins.push(top.s - second.s); wrongTop.push(second.s); }
       else {
-        wrongTop.push(top.s);
+        wrongTop.push(top.s); wrongShots.push([top.s, top.s - second.s]);
         const truth = res.find(r => r.g === groups[i]);
         fails.push(`${list[i].c} ${list[i].set} ${list[i].no} -> ${list[top.i].c} ${list[top.i].no} (${top.s.toFixed(3)} vs ${truth ? truth.s.toFixed(3) : '?'})`);
       }
@@ -267,7 +267,8 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   const acc = n ? ok / n : null;
   if (!quiet) for (const [k, b] of Object.entries(diag).sort()) log(`self-test ${k.padEnd(13)} n=${b.n} correct ${(100 * b.ok / b.n).toFixed(1)}%  edges right ${(100 * b.detOk / b.n).toFixed(0)}% (then correct ${(100 * b.okWhenDetOk / Math.max(1, b.detOk)).toFixed(1)}%)  edges too small ${(100 * b.detSmall / b.n).toFixed(0)}%  too big ${(100 * b.detBig / b.n).toFixed(0)}%`);
   // Accept a match only above almost every wrong best-score, with a clear margin over the runner-up.
-  const accept = Math.max(0.25, Math.min(0.75, (pct(otherCard, 0.995) ?? 0.5) + 0.02));
+  // (The scanner also needs 3 agreeing frames in a row, so a single-frame false match rarely becomes an add.)
+  const accept = Math.max(0.25, Math.min(0.75, (pct(otherCard, 0.98) ?? 0.5) + 0.01));
   const margin = Math.max(0.03, Math.min(0.06, (pct(margins, 0.1) ?? 0.05) / 3));
   const stats = {
     diag, shots: n, accuracy: acc && +acc.toFixed(4), detected: n ? +(detected / n).toFixed(3) : null,
@@ -281,8 +282,10 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   };
   // what the scanner would actually do with these thresholds
   stats.wouldAdd.correct = correctTop.filter((s, k) => s >= accept && margins[k] >= margin).length;
+  const wrongAccepted = wrongShots.filter(([s, mg]) => s >= accept && mg >= margin).length;
   stats.recall = n ? +(stats.wouldAdd.correct / n).toFixed(4) : null;
-  if (!quiet) log(`self-test: ${ok}/${n} correct (${(100 * acc).toFixed(1)}%), would add ${(100 * stats.recall).toFixed(1)}%, card edges found ${(100 * stats.detected).toFixed(0)}%, thresholds ${JSON.stringify(stats.thresholds)}`);
+  stats.wrongFrame = n ? +(wrongAccepted / n).toFixed(4) : null;   // single frames that would count toward a wrong add
+  if (!quiet) log(`self-test: ${ok}/${n} correct (${(100 * acc).toFixed(1)}%), would add ${(100 * stats.recall).toFixed(1)}% (wrong-card frames ${(100 * stats.wrongFrame).toFixed(1)}%), card edges found ${(100 * stats.detected).toFixed(0)}%, thresholds ${JSON.stringify(stats.thresholds)}`);
   return stats;
 }
 
