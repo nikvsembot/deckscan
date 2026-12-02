@@ -328,7 +328,10 @@ function ScanView() {
   const [manual, setManual] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [mode, setMode] = useState('add');   // 'add' to the collection, or 'look' = just show what the card does
+  const [mode, setMode] = useState('add');
+  const [foilMode, setFoilMode] = useState(false);
+  const foilRef = useRef(false);
+  foilRef.current = foilMode;   // 'add' to the collection, or 'look' = just show what the card does
   const [look, setLook] = useState(null);
   const modeRef = useRef('add');
   modeRef.current = mode;
@@ -340,8 +343,9 @@ function ScanView() {
   const last = session[0];
 
   const addPid = useCallback((pid, how) => {
-    store.add(pid, 1, false);
-    const entry = { id: uid(), pid, foil: false, t: Date.now(), how };
+    const foil = (how === 'scan' || how === 'manual') && foilRef.current;   // "All foil" switch: every card added here counts as foil
+    store.add(pid, 1, foil);
+    const entry = { id: uid(), pid, foil, t: Date.now(), how };
     store.sessionAdd(entry);
     const st = store.state.settings;
     if (st.sound) beep();
@@ -424,6 +428,7 @@ function ScanView() {
       <video ref=${videoRef} playsinline muted></video>
       <div class="cam-game"><${GameSwitch} value=${game} onChange=${setGame} small /></div>
       <div class="cam-mode seg small"><button class=${cx(mode === 'add' && 'on')} onClick=${() => setMode('add')}>Add</button><button class=${cx(mode === 'look' && 'on')} onClick=${() => setMode('look')}>Look up</button></div>
+      ${mode === 'add' && html`<button class=${cx('cam-foil', foilMode && 'on')} onClick=${() => setFoilMode(!foilMode)} aria-pressed=${foilMode}><${Icon} name="star" size="14" /> ${foilMode ? 'All foil: ON' : 'All foil'}</button>`}
       <div ref=${guideRef} class=${cx('guide', `st-${st.state}`, cam !== 'on' && 'dim')}>
         ${flash > 0 && html`<i class="flash" key=${'f' + flash}></i>`}
         <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
