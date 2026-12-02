@@ -251,7 +251,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
         const b = diag[key] ||= { n: 0, ok: 0, detOk: 0, okWhenDetOk: 0, detSmall: 0, detBig: 0 };
         b.n++; if (okShot) b.ok++;
         if (io > 0.8) { b.detOk++; if (okShot) b.okWhenDetOk++; }
-        else if (d && d.w * d.h < T.w * T.h) b.detSmall++; else b.detBig++;
+        else if (d && d.w * d.h < T.w * T.h) { b.detSmall++; (b.smallInfo ||= []).push([d.w / T.w, d.h / T.h, (d.x + d.w / 2 - T.x - T.w / 2) / T.w, (d.y + d.h / 2 - T.y - T.h / 2) / T.h]); } else b.detBig++;
       }
       const top = res[0], second = res[1] || { s: 0 };
       const firstOther = res.find(r => list[r.i].c !== list[i].c);
@@ -265,6 +265,10 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
     }
   }
   const acc = n ? ok / n : null;
+  if (!quiet) for (const [k, b] of Object.entries(diag).sort()) if (b.smallInfo?.length) {
+    const med = j => pct(b.smallInfo.map(x => x[j]), 0.5).toFixed(2), q = (j, p) => pct(b.smallInfo.map(x => x[j]), p).toFixed(2);
+    log(`self-test ${k} edges-too-small: width ${med(0)} (p25 ${q(0, 0.25)}, p75 ${q(0, 0.75)}) height ${med(1)} (p25 ${q(1, 0.25)}, p75 ${q(1, 0.75)}) of the card; centre offset x ${med(2)} y ${med(3)} (p25 ${q(3, 0.25)}, p75 ${q(3, 0.75)})`);
+  }
   if (!quiet) for (const [k, b] of Object.entries(diag).sort()) log(`self-test ${k.padEnd(13)} n=${b.n} correct ${(100 * b.ok / b.n).toFixed(1)}%  edges right ${(100 * b.detOk / b.n).toFixed(0)}% (then correct ${(100 * b.okWhenDetOk / Math.max(1, b.detOk)).toFixed(1)}%)  edges too small ${(100 * b.detSmall / b.n).toFixed(0)}%  too big ${(100 * b.detBig / b.n).toFixed(0)}%`);
   // Accept a match only above almost every wrong best-score, with a clear margin over the runner-up.
   // (The scanner also needs 3 agreeing frames in a row, so a single-frame false match rarely becomes an add.)
