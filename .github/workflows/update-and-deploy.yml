@@ -14,6 +14,10 @@ on:
         description: 'Also compare recognition settings (slower; results in the log and meta.json)'
         type: boolean
         default: false
+      testset:
+        description: 'Save a small sample of card images as a 1-day artifact (for tuning the scanner)'
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -69,6 +73,20 @@ jobs:
             echo "::warning::Magic data build failed; using the last good Magic data"
             rm -rf data/mtg && (cp -r .cache/mtg-last data/mtg || true)
           fi
+
+      - name: Card image sample for scanner tuning (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && inputs.testset
+        run: |
+          mkdir -p testset/cyberpunk testset/mtg
+          ls .cache/img | shuf -n 80 --random-source=<(yes) | while read f; do cp ".cache/img/$f" testset/cyberpunk/; done
+          ls .cache/mtg-img | shuf -n 120 --random-source=<(yes) | while read f; do cp ".cache/mtg-img/$f" testset/mtg/; done
+          cp data/fp.json data/fp.bin testset/cyberpunk/ && cp data/mtg/fp.json data/mtg/fp.bin testset/mtg/
+      - if: github.event_name == 'workflow_dispatch' && inputs.testset
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner-testset
+          path: testset
+          retention-days: 1
 
       - name: Show data report
         run: |
