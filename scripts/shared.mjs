@@ -225,6 +225,7 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
   const pos = new Map(list.map((p, i) => [p.id, i]));
   const correctTop = [], margins = [], wrongTop = [], otherCard = [], fails = [];
   let n = 0, ok = 0, detected = 0;
+  const diag = {};
   const jobs = shots || [];
   if (!shots) for (let i = 0; i < list.length; i++) {
     const png = images.get(list[i].id);
@@ -240,6 +241,18 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
       const res = out.results;
       if (out.detected) detected++;
       n++;
+      // diagnostics by card size / background / how well the card's edges were found
+      if (shot.truth) {
+        const T = shot.truth, d = out.det;
+        const io = d ? (() => { const x1 = Math.max(d.x, T.x), y1 = Math.max(d.y, T.y), x2 = Math.min(d.x + d.w, T.x + T.w), y2 = Math.min(d.y + d.h, T.y + T.h);
+          const I = Math.max(0, x2 - x1) * Math.max(0, y2 - y1); return I / (d.w * d.h + T.w * T.h - I); })() : 0;
+        const okShot = res[0] && res[0].g === groups[i];
+        const key = `${shot.size < 0.65 ? 'small' : shot.size < 0.85 ? 'medium' : 'large'}${shot.busy ? '+busy' : ''}`;
+        const b = diag[key] ||= { n: 0, ok: 0, detOk: 0, okWhenDetOk: 0, detSmall: 0, detBig: 0 };
+        b.n++; if (okShot) b.ok++;
+        if (io > 0.8) { b.detOk++; if (okShot) b.okWhenDetOk++; }
+        else if (d && d.w * d.h < T.w * T.h) b.detSmall++; else b.detBig++;
+      }
       const top = res[0], second = res[1] || { s: 0 };
       const firstOther = res.find(r => list[r.i].c !== list[i].c);
       if (firstOther) otherCard.push(firstOther.s);
@@ -252,11 +265,12 @@ export async function selfTest(index, images, rounds, { lambda = 0, shots = null
     }
   }
   const acc = n ? ok / n : null;
+  if (!quiet) for (const [k, b] of Object.entries(diag).sort()) log(`self-test ${k.padEnd(13)} n=${b.n} correct ${(100 * b.ok / b.n).toFixed(1)}%  edges right ${(100 * b.detOk / b.n).toFixed(0)}% (then correct ${(100 * b.okWhenDetOk / Math.max(1, b.detOk)).toFixed(1)}%)  edges too small ${(100 * b.detSmall / b.n).toFixed(0)}%  too big ${(100 * b.detBig / b.n).toFixed(0)}%`);
   // Accept a match only above almost every wrong best-score, with a clear margin over the runner-up.
   const accept = Math.max(0.25, Math.min(0.75, (pct(otherCard, 0.995) ?? 0.5) + 0.02));
   const margin = Math.max(0.03, Math.min(0.06, (pct(margins, 0.1) ?? 0.05) / 3));
   const stats = {
-    shots: n, accuracy: acc && +acc.toFixed(4), detected: n ? +(detected / n).toFixed(3) : null,
+    diag, shots: n, accuracy: acc && +acc.toFixed(4), detected: n ? +(detected / n).toFixed(3) : null,
     correctTop: { p5: pct(correctTop, 0.05), p50: pct(correctTop, 0.5) },
     wrongTop: { p50: pct(wrongTop, 0.5), p99: pct(wrongTop, 0.99) },
     otherCard: { p50: pct(otherCard, 0.5), p99: pct(otherCard, 0.99), p995: pct(otherCard, 0.995), max: pct(otherCard, 1) },
