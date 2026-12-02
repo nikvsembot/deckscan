@@ -52,7 +52,7 @@ for (const [game, dir] of GAMES) {
   await fs.writeFile(path.join(dir, 'history.json'), JSON.stringify({ dates: h.dates.slice(from), n: cut(h.n), f: cut(h.f) }));
   // Reference copy for the Claude deck advisor (read from the branch): card list, rules text, today's prices.
   await fs.mkdir(path.join(HIST, 'ref'), { recursive: true });
-  for (const f of ['cards.json', 'cards-text.json', 'prices.json'])
+  for (const f of ['cards.json', 'cards-text.json', 'prices.json', 'fp.json', 'fp.bin'])
     await fs.copyFile(path.join(dir, f), path.join(HIST, 'ref', `${game}-${f}`)).catch(() => {});
   console.log(`${game}: ${L} day(s) of prices (${h.dates[0]} … ${h.dates.at(-1)}), ${Object.keys(h.n).length} printings`);
 }

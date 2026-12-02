@@ -40,9 +40,10 @@ const SETS = [
   ['e:psos', 'psos'],
   ['e:soc', 'soc'],          // Secrets of Strixhaven Commander decks (5 precons + Codex Bundle promos)
   ['e:40k', '40k'],          // Warhammer 40,000 Commander decks (regular + Collector's Edition surge foils)
+  ['e:tsos', 'tsos'],        // Secrets of Strixhaven tokens (Inkling, Pest, Elemental, Spirit, Fractal, Treasure …)
 ];
-const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander' };
-const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k'];
+const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander', tsos: 'SOS Tokens' };
+const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k', 'tsos'];
 // Suggested decks (decks/mtg/*.txt) are shown in the app's Decks tab. Every card they use that isn't in the sets
 // above is added too, with all its English paper printings (so prices and "cheapest version" work). Their printings
 // get set labels "x:<scryfall set code>". To keep the scanner sharp they get no scan references by default
@@ -60,7 +61,8 @@ const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 async function search(q) {
   const out = [];
-  let url = `${SCRY}/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=set`;
+  // include_extras: tokens are "extras" on Scryfall and are left out of searches otherwise
+  let url = `${SCRY}/cards/search?q=${encodeURIComponent(q)}&unique=prints&order=set${/\be:t/.test(q) ? '&include_extras=true' : ''}`;
   while (url) {
     let j;
     try { j = await getJSON(url); }

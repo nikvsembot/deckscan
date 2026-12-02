@@ -87,7 +87,7 @@ export const cardOf = pid => db.cardById.get(db.prById.get(pid)?.c);
 export const gameOf = pid => cardOf(pid)?.game || 'cyberpunk';
 export const fullName = c => (c ? (c.s ? `${c.n} — ${c.s}` : c.n) : '?');
 export const setName = code => db.sets[code]?.name || code;
-const MTG_SHORT = { sos: 'SOS', soa: 'Archive', spg: 'Guest', psos: 'Promo', soc: 'SOC', '40k': '40K' };
+const MTG_SHORT = { sos: 'SOS', soa: 'Archive', spg: 'Guest', psos: 'Promo', soc: 'SOC', '40k': '40K', tsos: 'Token' };
 export function setShort(code) {
   if (MTG_SHORT[code]) return MTG_SHORT[code];
   if (db.sets[code]?.short) return db.sets[code].short; // Magic sets added for suggested decks ("CMM", "2XM", …)
