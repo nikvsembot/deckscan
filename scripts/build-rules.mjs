@@ -7,10 +7,12 @@ import { getBuffer, log, setLogPrefix } from './shared.mjs';
 
 setLogPrefix('rules');
 const OUT = 'data/rules';
+// The official site (cyberpunktcg.com) loads these from the netdeck API, same as the card database.
+const API = 'https://api.netdeck.gg/api';
 const SOURCES = [
-  ['comp', 'Comprehensive Rules', 'https://cyberpunktcg.com/comprehensive-rules'],
-  ['faq', 'Rules FAQ', 'https://cyberpunktcg.com/rules-faq'],
-  ['errata', 'Card errata', 'https://cyberpunktcg.com/errata'],
+  ['comp', 'Comprehensive Rules', [`${API}/cyberpunk/comprehensive-rules`]],
+  ['faq', 'Rules FAQ', [`${API}/faqs/cyberpunk`]],
+  ['errata', 'Card errata', [`${API}/errata/cyberpunk`, `${API}/cyberpunk/errata`]],
 ];
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', bull: '•', times: '×' };
@@ -43,6 +45,26 @@ function nextDataLines(html) {
   return out;
 }
 
+// Markdown-ish strings → plain text
+const md = t => decode(String(t)).replace(/<[^>]+>/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]{1,3}([^*_`]+)[*_`]{1,3}/g, '$1').replace(/\s+/g, ' ').trim();
+const NUMK = ['number', 'num', 'ruleNumber', 'rule_number', 'code', 'label'];
+const HEADK = ['title', 'name', 'heading'];
+const TEXTK = ['question', 'answer', 'text', 'body', 'content', 'description', 'ruling', 'rule', 'errata', 'oldText', 'old_text', 'newText', 'new_text', 'reason'];
+/** Any JSON document → lines: groups become "## heading" lines, entries become "number text" lines. */
+function jsonLines(v, out = [], ctx = '') {
+  if (Array.isArray(v)) { for (const x of v) jsonLines(x, out, ctx); return out; }
+  if (typeof v === 'string') { if (v.trim().length > 15) out.push(md(v)); return out; }
+  if (!v || typeof v !== 'object') return out;
+  const num = NUMK.map(k => v[k]).find(x => (typeof x === 'string' && x.length < 20) || typeof x === 'number');
+  const head = v.card?.name || v.cardName || v.card_name || HEADK.map(k => v[k]).find(x => typeof x === 'string' && x.length < 160);
+  const texts = TEXTK.filter(k => typeof v[k] === 'string' && v[k].trim()).map(k => (k === 'question' ? 'Q: ' : k === 'answer' ? 'A: ' : /old/i.test(k) ? 'Old: ' : /new/i.test(k) ? 'New: ' : '') + md(v[k]));
+  const kids = Object.entries(v).filter(([k, x]) => k !== 'card' && x && typeof x === 'object');
+  if (texts.length) out.push(`${num != null ? num + ' ' : ''}${head && !kids.length ? head + ': ' : ''}${texts.join(' ')}`);
+  else if (head && kids.length) out.push(`## ${num != null ? num + ' ' : ''}${head}`);
+  for (const [, x] of kids) jsonLines(x, out, head || ctx);
+  return out;
+}
+
 const RULE_NO = /^(\d{1,2}(\.\d{1,3}){0,3})\.?\s+\S/;   // "6.3.2 When…" / "1.4 A game…"
 
 /** Lines → passages of at most ~700 characters that each start at a heading, a numbered rule or a question. */
@@ -52,7 +74,7 @@ function chunk(lines, kind) {
   const flush = () => { if (cur && cur.text.trim().length > 15) out.push(cur); cur = null; };
   for (const line of lines) {
     if (/^#{1,4} /.test(line)) { flush(); heading = line.replace(/^#+ /, ''); continue; }
-    const starts = RULE_NO.test(line) || (kind !== 'comp' && /\?$/.test(line)) || !cur;
+    const starts = RULE_NO.test(line) || (kind !== 'comp') || !cur;
     if (starts || cur.text.length + line.length > 700) {
       flush();
       const no = line.match(RULE_NO)?.[1] || '';
@@ -65,21 +87,25 @@ function chunk(lines, kind) {
 
 const passages = [];
 const meta = {};
-for (const [kind, title, url] of SOURCES) {
-  try {
-    const html = (await getBuffer(url, 3, 'text/html')).toString('utf8');
-    let lines = htmlToLines(html);
-    // pick the main content: from the page's own title onwards (skips the site menu)
-    if (lines.join(' ').length < 4000) lines = nextDataLines(html);
-    const updated = (lines.join(' ').match(/LAST UPDATED[^0-9A-Z]*([A-Z]{3,9}\.? \d{1,2},? \d{4})/i) || [])[1] || null;
-    const ps = chunk(lines, kind);
-    passages.push(...ps);
-    meta[kind] = { title, url, updated, passages: ps.length, chars: lines.join('\n').length };
-    log(`${title}: ${ps.length} passages, ${lines.join('\n').length} characters${updated ? `, last updated ${updated}` : ''}`);
-    log(`${title} sample: ${ps.slice(3, 5).map(p => JSON.stringify(p).slice(0, 220)).join(' | ')}`);
-  } catch (e) {
-    log(`${title}: FAILED (${e.message}) — the app keeps working without it`);
+for (const [kind, title, urls] of SOURCES) {
+  let done = false;
+  for (const url of urls) {
+    try {
+      const raw = (await getBuffer(url, 2, 'application/json')).toString('utf8');
+      const j = JSON.parse(raw);
+      log(`${title}: ${url} → ${raw.length} bytes; shape: ${JSON.stringify(j, (k, v) => (typeof v === 'string' ? v.slice(0, 60) : Array.isArray(v) ? v.slice(0, 2) : v)).slice(0, 900)}`);
+      const lines = jsonLines(j);
+      const updated = j.updated_at || j.updatedAt || j.lastUpdated || j.data?.updated_at || null;
+      const ps = chunk(lines, kind);
+      passages.push(...ps);
+      meta[kind] = { title, url, updated, passages: ps.length, chars: lines.join('\n').length };
+      log(`${title}: ${ps.length} passages, ${lines.join('\n').length} characters${updated ? `, updated ${updated}` : ''}`);
+      log(`${title} sample: ${ps.slice(2, 5).map(p => JSON.stringify(p).slice(0, 260)).join(' | ')}`);
+      done = true;
+      break;
+    } catch (e) { log(`${title}: ${url} failed (${e.message})`); }
   }
+  if (!done) log(`${title}: not available — the app keeps working without it`);
 }
 
 // The site renders the rules with JavaScript: find where its scripts load them from (logged for setting up the source).
@@ -98,6 +124,7 @@ async function discover(url) {
   } catch (e) { log(`discover failed: ${e.message}`); }
 }
 if (!passages.length) await discover('https://cyberpunktcg.com/comprehensive-rules');
+if (!meta.errata) await discover('https://cyberpunktcg.com/errata');
 
 if (passages.length) {
   await fs.mkdir(OUT, { recursive: true });

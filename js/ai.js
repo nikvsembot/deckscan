@@ -116,7 +116,7 @@ async function findCyberpunk(name) {
     return { error: `No Cyberpunk TCG card named "${name}".`, did_you_mean: near };
   }
   return found.map(c => {
-    const inName = p => norm(p.text).includes(norm(c.n));
+    const inName = p => norm(`${p.section} ${p.text}`).includes(norm(c.n));
     const rulings = rules?.passages?.filter(p => (p.kind === 'faq' || p.kind === 'errata') && inName(p)).slice(0, 6).map(cite) || [];
     return { ...cpFacts(c), text: texts?.[c.id] || '(no text in the card data)', official_rulings_and_errata: rulings.length ? rulings : undefined };
   });
