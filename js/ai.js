@@ -164,7 +164,7 @@ const TOOLS = {
   cyberpunk: [
     { name: 'find_card', description: 'Exact official text, stats, official Rules FAQ rulings and errata of a Cyberpunk TCG card. Use it for every card the question involves (never rely on memory for card text).',
       input_schema: { type: 'object', properties: { name: { type: 'string', description: 'Card name, e.g. "Jackie Welles" or "Dying Night"' } }, required: ['name'] } },
-    { name: 'search_rules', description: 'Search the official Cyberpunk TCG Comprehensive Rules, Rules FAQ and card errata. Returns the most relevant passages with rule numbers. Use it for every rule the answer depends on (timing, triggers, Call, Go Solo, fight, steal, defeat, Gigs, keywords…).',
+    { name: 'search_rules', description: 'Search the official Cyberpunk TCG Comprehensive Rules and Rules FAQ. Returns the most relevant passages with rule numbers. Use it for every rule the answer depends on (timing, triggers, Call, Go Solo, fight, steal, defeat, Gigs, keywords…).',
       input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Keywords or a rule number, e.g. "Call legend once per turn", "steal gig", "6.3"' } }, required: ['query'] } },
     { name: 'search_cards', description: 'Find Cyberpunk TCG cards whose name, tags or text contain some words (e.g. "Go Solo", "when defeated", "Netrunner").',
       input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -194,7 +194,7 @@ How to answer:
 - Look up the exact text of EVERY card involved with find_card before answering. Never rely on memory for card text or rulings.
 ${game === 'mtg'
     ? '- Apply the Magic Comprehensive Rules (stack, triggers, replacement effects, state-based actions, layers). Use the card rulings find_card returns.'
-    : '- Check every rule the answer depends on with search_rules (the official Comprehensive Rules, Rules FAQ and errata). Card text overrides the rules; an official Rules FAQ ruling about a card settles that card.'}
+    : '- Check every rule the answer depends on with search_rules (the official Comprehensive Rules and Rules FAQ). Card text overrides the rules; an official Rules FAQ ruling about a card settles that card.'}
 - When one action causes several effects, trace the whole chain in order: what triggers, the order things happen or resolve, and the result of each step.
 - Answer in short, simple English for someone still learning the game:
   1. First line: the direct answer ("Yes — …", "No — …", or exactly what happens).

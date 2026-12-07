@@ -1,4 +1,5 @@
-// Official Cyberpunk TCG rules for the in-app Claude rules helper: Comprehensive Rules, Rules FAQ and card errata
+// Official Cyberpunk TCG rules for the in-app Claude rules helper: Comprehensive Rules and Rules FAQ (card errata is
+// already in the cards' official text from the card API)
 // from cyberpunktcg.com, split into small searchable passages → data/rules/cyberpunk.json.
 // The app searches these passages locally and sends only the relevant ones with a question.
 import fs from 'node:fs/promises';
@@ -12,7 +13,6 @@ const API = 'https://api.netdeck.gg/api';
 const SOURCES = [
   ['comp', 'Comprehensive Rules', [`${API}/cyberpunk/comprehensive-rules`]],
   ['faq', 'Rules FAQ', [`${API}/faqs/cyberpunk`]],
-  ['errata', 'Card errata', [`${API}/errata/cyberpunk`, `${API}/cyberpunk/errata`]],
 ];
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', bull: '•', times: '×' };
@@ -50,6 +50,26 @@ const md = t => decode(String(t)).replace(/<[^>]+>/g, ' ').replace(/\[([^\]]+)\]
 const NUMK = ['number', 'num', 'ruleNumber', 'rule_number', 'code', 'label'];
 const HEADK = ['title', 'name', 'heading'];
 const TEXTK = ['question', 'answer', 'text', 'body', 'content', 'description', 'ruling', 'rule', 'errata', 'oldText', 'old_text', 'newText', 'new_text', 'reason'];
+/** The Comprehensive Rules API: a flat list of nodes (parent_id, sort_order, display_number, title, body_markdown). */
+function compLines(j) {
+  const items = j.items || [];
+  const kids = new Map();
+  for (const it of items) { const k = it.parent_id || 'root'; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(it); }
+  for (const list of kids.values()) list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const out = [];
+  const walk = (id, path) => {
+    for (const it of kids.get(id) || []) {
+      const no = it.display_number || '';
+      const body = it.body_markdown ? md(it.body_markdown) : '';
+      if (it.title && (it.node_type === 'section' || !body)) out.push(`## ${no ? no + ' ' : ''}${md(it.title)}`);
+      if (body) out.push(`${no ? no + ' ' : ''}${it.title && it.node_type !== 'section' ? md(it.title) + ': ' : ''}${body}`);
+      walk(it.id, path);
+    }
+  };
+  walk('root', []);
+  return out;
+}
+
 /** Any JSON document → lines: groups become "## heading" lines, entries become "number text" lines. */
 function jsonLines(v, out = [], ctx = '') {
   if (Array.isArray(v)) { for (const x of v) jsonLines(x, out, ctx); return out; }
@@ -94,7 +114,7 @@ for (const [kind, title, urls] of SOURCES) {
       const raw = (await getBuffer(url, 2, 'application/json')).toString('utf8');
       const j = JSON.parse(raw);
       log(`${title}: ${url} → ${raw.length} bytes; shape: ${JSON.stringify(j, (k, v) => (typeof v === 'string' ? v.slice(0, 60) : Array.isArray(v) ? v.slice(0, 2) : v)).slice(0, 900)}`);
-      const lines = jsonLines(j);
+      const lines = kind === 'comp' && Array.isArray(j.items) && j.items[0]?.node_type ? compLines(j) : jsonLines(j);
       const updated = j.updated_at || j.updatedAt || j.lastUpdated || j.data?.updated_at || null;
       const ps = chunk(lines, kind);
       passages.push(...ps);
@@ -124,7 +144,6 @@ async function discover(url) {
   } catch (e) { log(`discover failed: ${e.message}`); }
 }
 if (!passages.length) await discover('https://cyberpunktcg.com/comprehensive-rules');
-if (!meta.errata) await discover('https://cyberpunktcg.com/errata');
 
 if (passages.length) {
   await fs.mkdir(OUT, { recursive: true });
