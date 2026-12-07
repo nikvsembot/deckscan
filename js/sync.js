@@ -15,17 +15,23 @@ export const sync = {
 export async function initSync() {
   if (!FIREBASE_CONFIG) return;
   try {
+    // Leftovers of Firebase's own redirect sign-in (no longer used) can make Firebase wait for its
+    // firebaseapp.com helper on start-up, which never answers in the installed phone app.
+    for (const st of [sessionStorage, localStorage]) {
+      try { for (const k of Object.keys(st)) if (k.startsWith('firebase:pendingRedirect') || k.startsWith('firebase:redirectEvent')) st.removeItem(k); } catch {}
+    }
     fb = await import('../vendor/firebase.mjs');
     const app = fb.initializeApp(FIREBASE_CONFIG);
-    auth = fb.getAuth(app);
-    await fb.setPersistence(auth, fb.browserLocalPersistence).catch(() => {});
+    // No popup/redirect helper at start-up (it's only passed to the PC popup sign-in), so start-up never
+    // depends on the firebaseapp.com iframe. Same saved sign-in as before (browserLocalPersistence first).
+    auth = fb.initializeAuth(app, { persistence: [fb.browserLocalPersistence, fb.indexedDBLocalPersistence] });
     try {
       fsdb = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
     } catch { fsdb = fb.initializeFirestore(app, {}); }
-    fb.getRedirectResult(auth).catch(() => {});
-    finishGoogleRedirect();
     fb.onAuthStateChanged(auth, user => (user ? attach(user) : detach()));
+    finishGoogleRedirect();
   } catch (e) {
+    if (pendingSignIn) signInLog('Firebase start-up: ' + e.message);
     sync.set({ status: 'error', error: e.message });
   }
 }
@@ -35,7 +41,7 @@ export async function initSync() {
 export async function signIn() {
   if (!auth) return;
   sync.set({ error: null });
-  try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider()); }
+  try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider(), fb.browserPopupRedirectResolver); }
   catch (e) {
     if (/popup-closed|cancelled-popup/i.test(e.code || '')) return;
     sync.set({ error: (e.code || e.message) + ' — try "Sign in with Google" above.' });
@@ -108,9 +114,11 @@ async function finishGoogleRedirect() {
   if (!p) return;
   if (p.error) { sync.set({ error: p.error }); return; }
   sync.set({ signingIn: true, error: null });
-  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, p.accessToken)); signInLog('signed in ✓'); }
+  signInLog('signing in…');
+  const slow = setTimeout(() => { signInLog('still waiting for Firebase after 20 s'); sync.set({ error: 'Sign-in is taking long — check your connection.' }); }, 20000);
+  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, p.accessToken)); signInLog('signed in ✓'); sync.set({ error: null }); }
   catch (e) { signInLog('Firebase: ' + (e.code || e.message)); sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) }); }
-  finally { sync.set({ signingIn: false }); }
+  finally { clearTimeout(slow); sync.set({ signingIn: false }); }
 }
 
 export const signOutUser = () => auth && fb.signOut(auth);
