@@ -82,6 +82,23 @@ for (const [kind, title, url] of SOURCES) {
   }
 }
 
+// The site renders the rules with JavaScript: find where its scripts load them from (logged for setting up the source).
+async function discover(url) {
+  try {
+    const html = (await getBuffer(url, 2, 'text/html')).toString('utf8');
+    const srcs = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|mjs)(?:\?[^"]*)?)"/g)].map(m => new URL(m[1], url).href);
+    log(`discover: ${srcs.length} scripts on ${url}: ${srcs.slice(0, 12).join(' ')}`);
+    const found = new Set();
+    for (const js of srcs.slice(0, 25)) {
+      const code = (await getBuffer(js, 2).catch(() => Buffer.from(''))).toString('utf8');
+      for (const m of code.matchAll(/["'`]((?:https?:\/\/[^"'`\s]{3,120})|(?:\/[a-z0-9_\-\/{}$.]*(?:rule|faq|errata|document|comprehensive|doc)[a-z0-9_\-\/{}$.]*))["'`]/gi)) found.add(m[1]);
+      for (const m of code.matchAll(/.{0,80}(?:comprehensive|rules-faq|errata)[^\n]{0,120}/gi)) if (found.size < 80) found.add('CTX: ' + m[0].replace(/\s+/g, ' '));
+    }
+    log(`discover: ${[...found].filter(x => /rule|faq|errata|api|netdeck|document|json|comprehensive/i.test(x)).slice(0, 60).join('  ||  ')}`);
+  } catch (e) { log(`discover failed: ${e.message}`); }
+}
+if (!passages.length) await discover('https://cyberpunktcg.com/comprehensive-rules');
+
 if (passages.length) {
   await fs.mkdir(OUT, { recursive: true });
   await fs.writeFile(path.join(OUT, 'cyberpunk.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), sources: meta, passages }));
