@@ -7,7 +7,7 @@ import {
 import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
 import { store } from './store.js';
-import { sync, initSync, signIn, signInWithGoogle, signOutUser } from './sync.js';
+import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
 import { exportText, parseDeck, deckText } from './share.js';
@@ -839,6 +839,7 @@ function GoogleSignIn({ busy }) {
   return html`<div class="gsi-wrap">
     <button class="btn primary" onClick=${signInWithGoogle}>Sign in with Google</button>
     <button class="btn small" onClick=${signIn}>Other way to sign in (PC)</button>
+    ${signInLogLines().length > 0 && html`<p class="muted small">Last sign-in tries: ${signInLogLines().join(' · ')}</p>`}
   </div>`;
 }
 

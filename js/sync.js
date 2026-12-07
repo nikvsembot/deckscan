@@ -48,21 +48,53 @@ export async function signIn() {
 // Needs REDIRECT_URI in the OAuth client's "Authorized redirect URIs" (Google Cloud → Credentials).
 const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
 const SIGNIN_KEY = 'deckscan.googleSignIn';
-const pendingSignIn = (() => {
+// A small sign-in log (this device only), shown under the sign-in buttons, to see where a phone sign-in gets lost.
+const LOG_KEY = 'deckscan.signInLog';
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function signInLog(msg) {
+  try {
+    const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+    log.push(`${t} ${msg} (${standalone() ? 'app' : 'browser'})`);
+    localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-4)));
+  } catch {}
+}
+export const signInLogLines = () => { try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch { return []; } };
+
+// Google sends the token back in the address (#access_token=…). Read it when the page loads AND when only
+// the address changes (on Android the installed app can get the address without reloading the page).
+function takeTokenFromHash() {
   const h = location.hash.slice(1);
   if (!/(^|&)(access_token|error)=/.test(h)) return null;
   const p = new URLSearchParams(h);
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SIGNIN_KEY) || 'null'); localStorage.removeItem(SIGNIN_KEY); } catch {}
   history.replaceState(null, '', location.pathname + location.search + '#settings'); // token out of the address bar
-  if (p.get('error')) return p.get('error') === 'access_denied' ? null : { error: 'Google sign-in: ' + p.get('error') };
-  if (!saved || saved.state !== p.get('state')) return { error: 'Sign-in expired — tap "Sign in with Google" again.' };
+  if (p.get('error')) { signInLog('back from Google: ' + p.get('error')); return p.get('error') === 'access_denied' ? null : { error: 'Google sign-in: ' + p.get('error') }; }
+  if (!saved || saved.state !== p.get('state')) { signInLog('back from Google: ' + (saved ? 'state mismatch' : 'no saved state')); return { error: 'Sign-in expired — tap "Sign in with Google" again.' }; }
+  signInLog('back from Google with sign-in');
   return { accessToken: p.get('access_token') };
-})();
+}
+let pendingSignIn = takeTokenFromHash();
+addEventListener('hashchange', () => {
+  const r = takeTokenFromHash();
+  if (!r) return;
+  pendingSignIn = r;
+  if (auth) finishGoogleRedirect(); // (the app's own hashchange handler runs after this and sees #settings)
+});
+// Went to Google but came back to the app without a sign-in: note it, so the log shows where it got lost.
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIGNIN_KEY) || 'null');
+    if (saved && Date.now() - saved.at > 3000) { signInLog('back in Deckscan, no sign-in received'); localStorage.removeItem(SIGNIN_KEY); sync.set({}); }
+  } catch {}
+});
 
 export function signInWithGoogle() {
   const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   try { localStorage.setItem(SIGNIN_KEY, JSON.stringify({ state, at: Date.now() })); } catch {}
+  signInLog('went to Google');
   const q = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: 'token',
     scope: 'openid email profile', state, prompt: 'select_account',
@@ -71,11 +103,13 @@ export function signInWithGoogle() {
 }
 
 async function finishGoogleRedirect() {
-  if (!pendingSignIn) return;
-  if (pendingSignIn.error) { sync.set({ error: pendingSignIn.error }); return; }
+  const p = pendingSignIn;
+  pendingSignIn = null;
+  if (!p) return;
+  if (p.error) { sync.set({ error: p.error }); return; }
   sync.set({ signingIn: true, error: null });
-  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, pendingSignIn.accessToken)); }
-  catch (e) { sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) }); }
+  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, p.accessToken)); signInLog('signed in ✓'); }
+  catch (e) { signInLog('Firebase: ' + (e.code || e.message)); sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) }); }
   finally { sync.set({ signingIn: false }); }
 }
 
