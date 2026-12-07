@@ -835,11 +835,12 @@ function PricesView() {
 
 // Sign-in: Google by full-page redirect (works on phones + installed app); Firebase's popup as a PC fallback.
 function GoogleSignIn({ busy }) {
-  if (busy) return html`<p class="muted small">Signing in…</p>`;
+  const log = signInLogLines().length > 0 && html`<p class="muted small">Last sign-in tries: ${signInLogLines().join(' · ')}</p>`;
+  if (busy) return html`<div class="gsi-wrap"><p class="muted small">Signing in…</p>${log}</div>`;
   return html`<div class="gsi-wrap">
     <button class="btn primary" onClick=${signInWithGoogle}>Sign in with Google</button>
     <button class="btn small" onClick=${signIn}>Other way to sign in (PC)</button>
-    ${signInLogLines().length > 0 && html`<p class="muted small">Last sign-in tries: ${signInLogLines().join(' · ')}</p>`}
+    ${log}
   </div>`;
 }
 

@@ -23,8 +23,8 @@ export async function initSync() {
     fb = await import('../vendor/firebase.mjs');
     const app = fb.initializeApp(FIREBASE_CONFIG);
     // No popup/redirect helper at start-up (it's only passed to the PC popup sign-in), so start-up never
-    // depends on the firebaseapp.com iframe. Same saved sign-in as before (browserLocalPersistence first).
-    auth = fb.initializeAuth(app, { persistence: [fb.browserLocalPersistence, fb.indexedDBLocalPersistence] });
+    // depends on the firebaseapp.com iframe. Same saved sign-in as before (browserLocalPersistence).
+    auth = fb.initializeAuth(app, { persistence: fb.browserLocalPersistence }); // localStorage only: no IndexedDB in the sign-in path
     try {
       fsdb = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
     } catch { fsdb = fb.initializeFirestore(app, {}); }
@@ -62,7 +62,7 @@ function signInLog(msg) {
     const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const log = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
     log.push(`${t} ${msg} (${standalone() ? 'app' : 'browser'})`);
-    localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-4)));
+    localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-8)));
   } catch {}
 }
 export const signInLogLines = () => { try { return JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch { return []; } };
@@ -79,9 +79,21 @@ function takeTokenFromHash() {
   if (p.get('error')) { signInLog('back from Google: ' + p.get('error')); return p.get('error') === 'access_denied' ? null : { error: 'Google sign-in: ' + p.get('error') }; }
   if (!saved || saved.state !== p.get('state')) { signInLog('back from Google: ' + (saved ? 'state mismatch' : 'no saved state')); return { error: 'Sign-in expired — tap "Sign in with Google" again.' }; }
   signInLog('back from Google with sign-in');
+  try { localStorage.setItem(TOKEN_KEY, JSON.stringify({ t: p.get('access_token'), at: Date.now() })); } catch {}
   return { accessToken: p.get('access_token') };
 }
-let pendingSignIn = takeTokenFromHash();
+// The Google token is kept until Firebase has signed in (Google tokens last 1 hour), so if the app is
+// closed or hangs mid-way, opening it again retries without going back to Google.
+const TOKEN_KEY = 'deckscan.pendingGoogleToken';
+function savedToken() {
+  try {
+    const x = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null');
+    if (x && Date.now() - x.at < 50 * 60e3) { signInLog('retrying the sign-in'); return { accessToken: x.t }; }
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+  return null;
+}
+let pendingSignIn = takeTokenFromHash() || savedToken();
 addEventListener('hashchange', () => {
   const r = takeTokenFromHash();
   if (!r) return;
@@ -115,10 +127,32 @@ async function finishGoogleRedirect() {
   if (p.error) { sync.set({ error: p.error }); return; }
   sync.set({ signingIn: true, error: null });
   signInLog('signing in…');
-  const slow = setTimeout(() => { signInLog('still waiting for Firebase after 20 s'); sync.set({ error: 'Sign-in is taking long — check your connection.' }); }, 20000);
-  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, p.accessToken)); signInLog('signed in ✓'); sync.set({ error: null }); }
-  catch (e) { signInLog('Firebase: ' + (e.code || e.message)); sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) }); }
-  finally { clearTimeout(slow); sync.set({ signingIn: false }); }
+  const slow = setTimeout(() => { signInLog('still waiting after 20 s'); sync.set({ error: 'Sign-in is taking long. Close and reopen the app to retry.' }); }, 20000);
+  // Log Firebase's network calls during sign-in, to see whether it's the network or saving that hangs.
+  const realFetch = window.fetch;
+  window.fetch = function (input) {
+    const url = String(input?.url || input), watch = /identitytoolkit|securetoken/.test(url);
+    if (watch) signInLog('asking Firebase');
+    const r = realFetch.apply(this, arguments);
+    if (watch) r.then(res => signInLog('Firebase answered ' + res.status), e => signInLog('Firebase request failed: ' + e.message));
+    return r;
+  };
+  try {
+    await auth.authStateReady();
+    signInLog('Firebase ready');
+    await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, p.accessToken));
+    signInLog('signed in ✓');
+    localStorage.removeItem(TOKEN_KEY);
+    sync.set({ error: null });
+  } catch (e) {
+    signInLog('Firebase: ' + (e.code || e.message));
+    localStorage.removeItem(TOKEN_KEY);
+    sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) });
+  } finally {
+    window.fetch = realFetch;
+    clearTimeout(slow);
+    sync.set({ signingIn: false });
+  }
 }
 
 export const signOutUser = () => auth && fb.signOut(auth);
