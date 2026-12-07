@@ -209,3 +209,12 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 
 /* Google sign-in (Settings) */
 .gsi-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
+/* Ask tab */
+.ask-page h2 { margin: 10px 0 4px; }
+.ask-cards { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ask-card { display: inline-flex; align-items: center; gap: 4px; }
+.ask-card button { background: none; border: 0; color: inherit; padding: 0 0 0 2px; display: inline-flex; cursor: pointer; }
+.ai-msg p.step { padding-left: 4px; }
+.ask-more { margin-bottom: 8px; }
+.tabbar button { font-size: 10px; letter-spacing: .04em; }

@@ -93,6 +93,15 @@ jobs:
           cat data/meta.json
           cat data/mtg/meta.json || echo "no Magic data"
 
+      - name: Official Cyberpunk rules for the Claude rules helper (keeps the last good copy if the site is down)
+        run: |
+          if node scripts/build-rules.mjs && [ -f data/rules/cyberpunk.json ]; then
+            rm -rf .cache/rules-last && cp -r data/rules .cache/rules-last
+          else
+            echo "::warning::Rules download failed; using the last good copy"
+            rm -rf data/rules && (cp -r .cache/rules-last data/rules || true)
+          fi
+
       - name: Price history (kept on the price-history branch)
         continue-on-error: true
         run: |

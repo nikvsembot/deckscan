@@ -5,7 +5,7 @@ import {
   loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain, loadSuggested,
 } from './data.js';
 import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
-import { askClaude, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
+import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
 import { store } from './store.js';
 import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
 import { Scanner } from './scanner.js';
@@ -65,6 +65,7 @@ const Icon = ({ name, size = 22 }) => {
     copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
     check: 'M5 12l5 5L20 7',
     prices: 'M3 20h18M5 16l4-5 4 3 6-8M15 6h4v4',
+    ask: 'M4 5h16v11H9l-5 4zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15v.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   }[name];
   return html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${p} /></svg>`;
@@ -232,30 +233,32 @@ function CardRules({ c }) {
   const kws = game === 'mtg' ? keywordsIn(text) : [];
   const prompt = askPrompt(c, text, q);
   const hasKey = !!aiKey();
+  const [status, setStatus] = useState('');
+  const [spent, setSpent] = useState(0);
   const askInApp = async () => {
     const question = q.trim() || 'What does this card do, and when should I play it?';
     const msgs = [...thread, { role: 'user', content: question }];
-    setThread(msgs); setQ(''); setBusy(true); setErr('');
+    setThread(msgs); setQ(''); setBusy(true); setErr(''); setStatus('Thinking…');
     try {
-      const ctx = `Game: ${GAMES[game].name === 'Cyberpunk' ? 'Cyberpunk TCG' : 'Magic: The Gathering'}\nCard: ${fullName(c)} — ${cardFacts(c)}\nRules text:\n${text || '(not available)'}${plain ? `\nShort explanation: ${plain}` : ''}`;
-      const ans = await askClaude(ctx, msgs);
-      setThread([...msgs, { role: 'assistant', content: ans }]);
+      const r = await askRules({ game, attached: [c.id], thread: msgs, onStatus: setStatus });
+      setThread([...msgs, { role: 'assistant', content: r.text }]);
+      setSpent(x => x + r.cost);
     } catch (e) { setErr(e.message); setThread(thread); setQ(question); }
-    setBusy(false);
+    setBusy(false); setStatus('');
   };
   return html`<h4>What it does</h4>
     ${text ? html`<${RulesText} text=${text} />` : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
     ${plain && html`<div class="explain"><b>In plain words:</b> ${plain}</div>`}
     ${kws.length > 0 && html`<div class="kw-list">${kws.map(k => html`<div class="kw"><b>${k}</b> — <${RulesText} text=${MTG_KEYWORDS[k]} /></div>`)}</div>`}
     <h4>Ask Claude</h4>
-    ${thread.length > 0 && html`<div class="ai-thread">${thread.map(m => html`<div class=${cx('ai-msg', m.role)}>${m.content.split(/\n+/).map(l => html`<p>${l.replace(/\*\*/g, '')}</p>`)}</div>`)}
-      ${busy && html`<div class="ai-msg assistant"><div class="spinner small" /></div>`}</div>`}
+    <button class="btn small ask-more" onClick=${() => { pendingAsk = { game, ids: [c.id] }; location.hash = '#ask'; }}><${Icon} name="ask" size="14" /> Ask about this card with other cards</button>
+    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
     ${err && html`<p class="small bad-text">${err}</p>`}
     <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
     <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'Your question about this card…'} value=${q} onInput=${e => setQ(e.target.value)} />
     ${hasKey
       ? html`<button class="btn primary ask-btn" disabled=${busy} onClick=${askInApp}>${busy ? 'Thinking…' : 'Ask'}</button>
-        <p class="small muted">Answered here by Claude with your API key (about a cent or less per question).</p>`
+        <p class="small muted">Claude checks the exact text of every card you mention${game === 'cyberpunk' ? ' and the official rules' : ' and its official rulings'}.${spent ? ` Spent here: ≈ $${spent.toFixed(3)}.` : ''}</p>`
       : html`<a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${() => { navigator.clipboard?.writeText(prompt).catch(() => {}); setAsked(true); }}>Ask Claude <${Icon} name="ext" size="14" /></a>
         <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
@@ -844,6 +847,93 @@ function GoogleSignIn({ busy }) {
   </div>`;
 }
 
+// ---------------------------------------------------------------- Ask: rules questions about one or more cards
+let pendingAsk = null;   // set by "Ask about this card with other cards" on a card's page
+
+/** Claude's answer as text: paragraphs, numbered steps and **bold**. */
+const richLine = l => l.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? html`<b>${part}</b>` : part));
+function Thread({ thread, busy, status }) {
+  return html`<div class="ai-thread">${thread.map(m => html`<div class=${cx('ai-msg', m.role)}>${m.content.split(/\n+/).filter(Boolean).map(l =>
+      html`<p class=${/^\s*(\d+[.)]|[-•])\s/.test(l) ? 'step' : ''}>${richLine(l.replace(/^#+\s*/, ''))}</p>`)}</div>`)}
+    ${busy && html`<div class="ai-msg assistant"><div class="row gap"><div class="spinner small" /><span class="small muted">${status || 'Thinking…'}</span></div></div>`}</div>`;
+}
+
+function CardPicker({ game, onPick, onClose }) {
+  const [q, setQ] = useState('');
+  const res = useMemo(() => filterCards({ q, game }).slice(0, 60), [q, game]);
+  return html`<${Sheet} title="Add a card to your question" onClose=${onClose}>
+    <input class="input" autofocus placeholder="Card name…" value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="list">${res.map(c => html`<button class="list-row" onClick=${() => onPick(c.id)}><${Dot} color=${c.c} /> <span class="grow">${fullName(c)}</span><span class="muted small">${c.t}</span></button>`)}</div>
+    ${game === 'mtg' && html`<p class="small muted">Not in the list? Just type the card's name in your question — Claude looks up any Magic card ever printed.</p>`}
+  <//>`;
+}
+
+const ASK_EXAMPLES = {
+  cyberpunk: ['What happens step by step when I play this?', 'Does this trigger if my Unit is defeated in a fight?', 'Can I Call a Legend and Go Solo in the same turn?'],
+  mtg: ['If I cast this, what triggers and in what order?', 'Does this combo go infinite?', 'What happens if my opponent responds with removal?'],
+};
+
+function AskView() {
+  const s = useStore();
+  const game = useGame(s);
+  const [attached, setAttached] = useState(() => (pendingAsk && pendingAsk.game === game ? pendingAsk.ids : []));
+  const [thread, setThread] = useState([]);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [err, setErr] = useState('');
+  const [pick, setPick] = useState(false);
+  const [spent, setSpent] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const first = useRef(true);
+  useEffect(() => { pendingAsk = null; }, []);
+  useEffect(() => { if (first.current) { first.current = false; return; } setAttached([]); setThread([]); setErr(''); }, [game]);
+  const hasKey = !!aiKey();
+  const names = attached.map(id => db.cardById.get(id)).filter(Boolean);
+  const ask = async () => {
+    const question = q.trim();
+    if (!question) return;
+    if (!hasKey) {
+      const prompt = await freePrompt({ game, attached, question });
+      navigator.clipboard?.writeText(prompt).catch(() => {});
+      setCopied(true);
+      window.open('https://claude.ai/new?q=' + encodeURIComponent(prompt.slice(0, 6000)), '_blank', 'noopener');
+      return;
+    }
+    const msgs = [...thread, { role: 'user', content: question }];
+    setThread(msgs); setQ(''); setBusy(true); setErr(''); setStatus('Thinking…');
+    try {
+      const r = await askRules({ game, attached, thread: msgs, onStatus: setStatus });
+      setThread([...msgs, { role: 'assistant', content: r.text }]);
+      setSpent(x => x + r.cost);
+    } catch (e) { setErr(e.message); setThread(thread); setQ(question); }
+    setBusy(false); setStatus('');
+  };
+  const reset = () => { setThread([]); setAttached([]); setErr(''); setQ(''); };
+  return html`<div class="page ask-page">
+    <${GameSwitch} value=${game} onChange=${setGame} />
+    <h2>Ask about cards & rules</h2>
+    <p class="small muted">Add the cards involved and ask what happens. Claude reads the exact text of every card${game === 'cyberpunk' ? ', the official rules and the official rulings' : ' (any Magic card ever printed) and its official rulings'}, then answers short and simple.</p>
+    <div class="ask-cards">
+      ${names.map(c => html`<span class="chip on ask-card">${fullName(c)}<button aria-label=${'Remove ' + fullName(c)} onClick=${() => setAttached(a => a.filter(x => x !== c.id))}><${Icon} name="x" size="12" /></button></span>`)}
+      <button class="chip" onClick=${() => setPick(true)}><${Icon} name="plus" size="14" /> Add card</button>
+    </div>
+    ${pick && html`<${CardPicker} game=${game} onClose=${() => setPick(false)} onPick=${id => { setAttached(a => (a.includes(id) ? a : [...a, id])); setPick(false); }} />`}
+    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
+    ${err && html`<p class="small bad-text">${err}</p>`}
+    ${!thread.length && html`<div class="chips">${ASK_EXAMPLES[game].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>`}
+    <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'e.g. "I play Jackie, then Dex attacks — does Jackie trigger again?"'} value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="row gap">
+      <button class="btn primary grow" disabled=${busy || !q.trim()} onClick=${ask}>${busy ? 'Thinking…' : hasKey ? 'Ask' : 'Ask in the Claude app'}</button>
+      ${(thread.length > 0 || attached.length > 0) && html`<button class="btn" onClick=${reset}>New question</button>`}
+    </div>
+    <p class="small muted">${hasKey
+      ? `Answered here with your API key (${aiModel().includes('haiku') ? 'Haiku' : 'Sonnet'}; change in Settings).${spent ? ` This conversation: ≈ $${spent.toFixed(3)}.` : ''}`
+      : copied ? 'The question (with the cards and rules) is also copied — if Claude opens with an empty box, paste it.'
+      : 'Without an API key this opens the Claude app with your question, the cards and the relevant rules (free). For answers right here, add a key in Settings.'}</p>
+  </div>`;
+}
+
 function AiSettings() {
   const [key, setKey] = useState(aiKey());
   const [model, setModel] = useState(aiModel());
@@ -855,7 +945,7 @@ function AiSettings() {
     catch (e) { setTest(e.message); }
   };
   return html`<section><h4>Claude answers in the app (optional)</h4>
-    <p class="small muted">Paste a Claude API key from console.anthropic.com (API keys → Create key) to get answers to card questions right inside the app. It's paid per use from your Console credit — about a cent or less per question. The key stays on this device only. Without a key, "Ask Claude" opens the Claude app instead (free).</p>
+    <p class="small muted">Paste a Claude API key from console.anthropic.com (API keys → Create key) to get answers to card and rules questions right inside the app — on a card's page and in the Ask tab. It's paid per use from your Console credit: about 1–5¢ a question with Sonnet, a fraction of a cent with Haiku. The key stays on this device only. Without a key, "Ask" opens the Claude app instead (free).</p>
     <input class="input" type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onChange=${e => save(e.target.value)} />
     <label class="field">Model <select class="select" value=${model} onChange=${e => { setModel(e.target.value); setAiModel(e.target.value); }}>${AI_MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label>
     <div class="row gap">${key && html`<button class="btn" onClick=${check}>Test key</button><button class="btn" onClick=${() => save('')}>Remove key</button>`}<span class="small muted">${test}</span></div>
@@ -929,7 +1019,7 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['ask', 'Ask'], ['decks', 'Decks'], ['settings', 'Settings']];
 
 function App() {
   const [ready, setReady] = useState(false);
@@ -958,6 +1048,7 @@ function App() {
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
+      ${tab === 'ask' && html`<${AskView} />`}
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
