@@ -62,7 +62,8 @@ function compLines(j) {
       const no = it.display_number || '';
       const body = it.body_markdown ? md(it.body_markdown) : '';
       if (it.title && (it.node_type === 'section' || !body)) out.push(`## ${no ? no + ' ' : ''}${md(it.title)}`);
-      if (body) out.push(`${no ? no + ' ' : ''}${it.title && it.node_type !== 'section' ? md(it.title) + ': ' : ''}${body}`);
+      const t = it.title ? md(it.title) : '';
+      if (body) out.push(`${no ? no + ' ' : ''}${t && it.node_type !== 'section' && !body.startsWith(t.replace(/[.:]$/, '')) ? t + ': ' : ''}${body}`);
       walk(it.id, path);
     }
   };
