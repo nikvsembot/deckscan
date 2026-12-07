@@ -7,7 +7,7 @@ import {
 import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
 import { store } from './store.js';
-import { sync, initSync, signIn, signOutUser } from './sync.js';
+import { sync, initSync, signIn, signOutUser, showGoogleSignIn, hideGoogleSignIn } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
 import { exportText, parseDeck, deckText } from './share.js';
@@ -833,6 +833,21 @@ function PricesView() {
   </div>`;
 }
 
+// Google's own sign-in button (works on phones and in the installed app); Firebase's popup stays as a fallback.
+function GoogleSignIn() {
+  const ref = useRef(null);
+  const [ok, setOk] = useState(null);
+  useEffect(() => {
+    let live = true;
+    showGoogleSignIn(ref.current).then(r => live && setOk(r));
+    return () => { live = false; hideGoogleSignIn(); };
+  }, []);
+  return html`<div class="gsi-wrap">
+    <div ref=${ref} class="gsi-btn">${ok === null && html`<span class="muted small">Loading Google sign-in…</span>`}</div>
+    <button class=${cx('btn', ok === false ? 'primary' : 'small')} onClick=${signIn}>${ok === false ? 'Sign in with Google' : 'Other way to sign in (PC)'}</button>
+  </div>`;
+}
+
 function AiSettings() {
   const [key, setKey] = useState(aiKey());
   const [model, setModel] = useState(aiModel());
@@ -882,7 +897,7 @@ function SettingsView({ installEvt }) {
           <p class="small ${sy.status === 'error' ? 'err' : 'muted'}">${{ syncing: 'Syncing…', synced: 'Synced ✓', error: 'Sync problem: ' + sy.error }[sy.status] || sy.status}</p>
           <button class="btn" onClick=${signOutUser}>Sign out</button>`
         : html`<p class="muted small">Sign in with the same Google account on your phone and your PC to share one collection.</p>
-          <button class="btn primary" onClick=${signIn}>Sign in with Google</button>${sy.error && html`<p class="err small">${sy.error}</p>`}`}
+          <${GoogleSignIn} />${sy.error && html`<p class="err small">${sy.error}</p>`}`}
     </section>
 
     <section><h4>Scanner</h4>

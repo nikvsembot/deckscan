@@ -12,7 +12,7 @@ export const html = htm.bind(h);
 `);
 await fs.writeFile('vendor/_firebase.js', `
 export { initializeApp } from 'firebase/app';
-export { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, browserLocalPersistence, setPersistence } from 'firebase/auth';
+export { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut, browserLocalPersistence, setPersistence } from 'firebase/auth';
 export { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, onSnapshot, setDoc, deleteDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
 `);
 for (const [entry, out] of [['vendor/_ui.js', 'vendor/ui.mjs'], ['vendor/_firebase.js', 'vendor/firebase.mjs']]) {

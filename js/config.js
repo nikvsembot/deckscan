@@ -8,3 +8,7 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: '175405784113',
   appId: '1:175405784113:web:015a7971643aa2b35f8910',
 };
+// The project's Google OAuth web client (auto-created by Firebase). Used by Google's own sign-in button,
+// which signs in on this page (no redirect through firebaseapp.com, which phone browsers break).
+// Its "Authorized JavaScript origins" in Google Cloud must include https://nikvsembot.github.io.
+export const GOOGLE_CLIENT_ID = '175405784113-35ud1jbu9grjt3sukqqrja238g6c2k34.apps.googleusercontent.com';

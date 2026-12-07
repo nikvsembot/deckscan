@@ -206,3 +206,7 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .cam-foil { position: absolute; right: 8px; top: 50px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px;
   border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.6); color: #fff; font-size: 12.5px; font-weight: 600; }
 .cam-foil.on { background: linear-gradient(90deg, #f6e51c, #5ee7df, #b490ca); color: #111; border-color: transparent; }
+
+/* Google sign-in (Settings) */
+.gsi-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.gsi-btn { min-height: 44px; width: 100%; max-width: 320px; color-scheme: normal; }
