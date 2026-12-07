@@ -6,7 +6,7 @@ import { store } from './store.js';
 let fb = null, auth = null, fsdb = null, unsubs = [];
 export const sync = {
   status: FIREBASE_CONFIG ? 'starting' : 'off', // off | starting | signedout | syncing | synced | error
-  user: null, error: null,
+  user: null, error: null, signingIn: false,
   listeners: new Set(),
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); },
   set(patch) { Object.assign(this, patch); for (const fn of this.listeners) fn(this); },
@@ -22,76 +22,64 @@ export async function initSync() {
     try {
       fsdb = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
     } catch { fsdb = fb.initializeFirestore(app, {}); }
-    fb.getRedirectResult(auth).catch(e => sync.set({ error: e.message }));
+    fb.getRedirectResult(auth).catch(() => {});
+    finishGoogleRedirect();
     fb.onAuthStateChanged(auth, user => (user ? attach(user) : detach()));
   } catch (e) {
     sync.set({ status: 'error', error: e.message });
   }
 }
 
-// Fallback sign-in through Firebase's popup (works on PC). No redirect fallback: on phones the
-// redirect comes back signed out (browsers block the cross-site storage it relies on).
+// Fallback sign-in through Firebase's popup (works on PC). No Firebase redirect: on phones it comes
+// back signed out (browsers block the github.io <-> firebaseapp.com storage it relies on).
 export async function signIn() {
   if (!auth) return;
   sync.set({ error: null });
   try { await fb.signInWithPopup(auth, new fb.GoogleAuthProvider()); }
   catch (e) {
     if (/popup-closed|cancelled-popup/i.test(e.code || '')) return;
-    sync.set({ error: (e.code || e.message) + ' — try the Google button above.' });
+    sync.set({ error: (e.code || e.message) + ' — try "Sign in with Google" above.' });
   }
 }
 
-// Google's own sign-in (Google Identity Services): the button and the phone's Google account sheet
-// return an ID token on this page, which Firebase turns into the same account (same uid as before).
-let gsiLoad = null, gsiInit = false;
-function loadGsi() {
-  if (window.google?.accounts?.id) return Promise.resolve();
-  gsiLoad ||= new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => { gsiLoad = null; reject(new Error('Could not load Google sign-in (offline?)')); };
-    document.head.appendChild(s);
+// Main sign-in (phones, the installed app and PC): a plain full-page redirect to Google and straight back
+// to this page with an access token in the address (#access_token=…). Nothing cross-site, no popups.
+// Firebase then signs in with that token: same Google account = same uid = same collection.
+// Needs REDIRECT_URI in the OAuth client's "Authorized redirect URIs" (Google Cloud → Credentials).
+const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
+const SIGNIN_KEY = 'deckscan.googleSignIn';
+const pendingSignIn = (() => {
+  const h = location.hash.slice(1);
+  if (!/(^|&)(access_token|error)=/.test(h)) return null;
+  const p = new URLSearchParams(h);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SIGNIN_KEY) || 'null'); localStorage.removeItem(SIGNIN_KEY); } catch {}
+  history.replaceState(null, '', location.pathname + location.search + '#settings'); // token out of the address bar
+  if (p.get('error')) return p.get('error') === 'access_denied' ? null : { error: 'Google sign-in: ' + p.get('error') };
+  if (!saved || saved.state !== p.get('state')) return { error: 'Sign-in expired — tap "Sign in with Google" again.' };
+  return { accessToken: p.get('access_token') };
+})();
+
+export function signInWithGoogle() {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(SIGNIN_KEY, JSON.stringify({ state, at: Date.now() })); } catch {}
+  const q = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: REDIRECT_URI, response_type: 'token',
+    scope: 'openid email profile', state, prompt: 'select_account',
   });
-  return gsiLoad;
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
 }
-async function onGoogleCredential({ credential }) {
-  if (!credential || !auth) return;
-  sync.set({ error: null });
-  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(credential)); }
+
+async function finishGoogleRedirect() {
+  if (!pendingSignIn) return;
+  if (pendingSignIn.error) { sync.set({ error: pendingSignIn.error }); return; }
+  sync.set({ signingIn: true, error: null });
+  try { await fb.signInWithCredential(auth, fb.GoogleAuthProvider.credential(null, pendingSignIn.accessToken)); }
   catch (e) { sync.set({ error: 'Sign-in failed: ' + (e.code || e.message) }); }
+  finally { sync.set({ signingIn: false }); }
 }
-/** Draws Google's sign-in button into `el` and offers the phone's Google account sheet (One Tap). */
-export async function showGoogleSignIn(el, { prompt = true } = {}) {
-  if (!FIREBASE_CONFIG || !GOOGLE_CLIENT_ID) return false;
-  try {
-    while (!auth && sync.status === 'starting') await new Promise(r => setTimeout(r, 100));
-    await loadGsi();
-    if (!gsiInit) {
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID, callback: onGoogleCredential,
-        auto_select: false, cancel_on_tap_outside: true, itp_support: true,
-        use_fedcm_for_prompt: true, use_fedcm_for_button: true,
-      });
-      gsiInit = true;
-    }
-    if (el?.isConnected) {
-      el.replaceChildren();
-      window.google.accounts.id.renderButton(el, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: Math.min(320, el.clientWidth || 300) });
-    }
-    if (prompt && !sync.user) window.google.accounts.id.prompt();
-    return true;
-  } catch (e) {
-    sync.set({ error: e.message });
-    return false;
-  }
-}
-export const hideGoogleSignIn = () => { try { window.google?.accounts?.id?.cancel(); } catch {} };
-export const signOutUser = () => {
-  try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
-  return auth && fb.signOut(auth);
-};
+
+export const signOutUser = () => auth && fb.signOut(auth);
 
 async function attach(user) {
   sync.set({ status: 'syncing', user: { name: user.displayName, email: user.email, uid: user.uid }, error: null });

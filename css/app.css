@@ -209,4 +209,3 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 
 /* Google sign-in (Settings) */
 .gsi-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.gsi-btn { min-height: 44px; width: 100%; max-width: 320px; color-scheme: normal; }
