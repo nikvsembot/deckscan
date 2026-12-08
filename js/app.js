@@ -10,7 +10,7 @@ import { store } from './store.js';
 import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
-import { exportText, parseDeck, deckText } from './share.js';
+import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText } from './share.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -601,7 +601,7 @@ function LibraryView() {
 
 // ---------------------------------------------------------------- DECKS
 // ---------------------------------------------------------------- Claude advisor: copy out, import back
-function CopySheet({ title, text, onClose }) {
+function CopySheet({ title, text, onClose, note }) {
   const ref = useRef();
   const [done, setDone] = useState(false);
   const copy = () => {
@@ -609,7 +609,7 @@ function CopySheet({ title, text, onClose }) {
     (navigator.clipboard?.writeText(text) || Promise.reject()).then(ok, () => { ref.current?.select(); document.execCommand?.('copy') && ok(); });
   };
   return html`<${Sheet} title=${title} onClose=${onClose}>
-    <p class="small muted">Paste this into your Claude chat (the TCG project) and ask for advice — e.g. "build me a deck from my cards" or "which cards should I buy next?". Claude answers with a deck list you can bring back with <b>Decks → Import deck</b>.</p>
+    <p class="small muted">${note || html`Paste this into your Claude chat (the TCG project) and ask for advice — e.g. "build me a deck from my cards" or "which cards should I buy next?". Claude answers with a deck list you can bring back with <b>Decks → Import deck</b>.`}</p>
     <div class="row gap"><button class="btn primary grow" onClick=${copy}><${Icon} name=${done ? 'check' : 'copy'} size="18" /> ${done ? 'Copied' : 'Copy'}</button>
       <a class="btn grow" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude <${Icon} name="ext" size="14" /></a></div>
     <textarea ref=${ref} class="input share-text" readonly value=${text} onFocus=${e => e.target.select()} />
@@ -625,7 +625,7 @@ function ImportDeck({ game, onDone, onClose }) {
   const save = () => {
     const format = game !== 'mtg' ? undefined : parsed.commander || count === 100 ? 'commander' : count >= 60 ? 'constructed' : 'limited';
     const d = { id: uid(), game, name: name.trim() || parsed.name || 'Imported deck', legends: parsed.legends, main: parsed.main,
-      created: Date.now(), ...(game === 'mtg' ? { format, commander: parsed.commander } : {}) };
+      created: Date.now(), ...(game === 'mtg' ? { format, commander: parsed.commander } : {}), ...(parsed.guide ? { guide: parsed.guide } : {}) };
     store.saveDeck(d);
     onDone(d.id);
   };
@@ -636,6 +636,7 @@ function ImportDeck({ game, onDone, onClose }) {
     ${parsed && html`<div class="checks">
       <div class=${cx('check', count ? 'ok' : 'bad')}><${Icon} name=${count ? 'check' : 'x'} size="14" /> ${count} cards found${game === 'cyberpunk' ? ` + ${parsed.legends.length} Legends` : parsed.commander ? ` · commander ${db.cardById.get(parsed.commander)?.n}` : ''}</div>
       ${parsed.unknown.length > 0 && html`<div class="check bad"><${Icon} name="x" size="14" /> Not recognised (${parsed.unknown.length}): ${parsed.unknown.slice(0, 12).join(' · ')}${parsed.unknown.length > 12 ? ' …' : ''}</div>`}
+      ${parsed.guide && html`<div class="check ok"><${Icon} name="check" size="14" /> How-to-play guide included${parsed.guide.quick ? ' (quick + full)' : ''}</div>`}
     </div>`}
     <button class="btn primary" disabled=${!count && !parsed?.legends.length} onClick=${save}>Save deck</button>
   <//>`;
@@ -699,6 +700,59 @@ function DecksView() {
   </div>`;
 }
 
+/** Light formatting for guides: ## headings, - bullets, 1. steps, **bold**, paragraphs. */
+function GuideText({ text }) {
+  const blocks = [];
+  let list = null;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l) { list = null; continue; }
+    const h = l.match(/^#{1,4}\s+(.+)$/) || l.match(/^\*\*([^*]+?)\*\*:?$/);
+    if (h) { list = null; blocks.push(html`<h5 class="howto-h">${h[1].replace(/:$/, '')}</h5>`); continue; }
+    const b = l.match(/^[-•*]\s+(.+)$/), n = l.match(/^\d+[.)]\s+(.+)$/);
+    if (b || n) {
+      const kind = b ? 'ul' : 'ol';
+      if (!list || list.kind !== kind) { list = { isList: true, kind, items: [] }; blocks.push(list); }
+      list.items.push((b || n)[1]);
+      continue;
+    }
+    list = null;
+    blocks.push(html`<p>${richLine(l)}</p>`);
+  }
+  return html`<div class="howto">${blocks.map(x => (!x.isList ? x : x.kind === 'ul'
+    ? html`<ul>${x.items.map(i => html`<li>${richLine(i)}</li>`)}</ul>`
+    : html`<ol>${x.items.map(i => html`<li>${richLine(i)}</li>`)}</ol>`))}</div>`;
+}
+
+/** A deck's "How to play": the quick version to skim, then the full guide. */
+function DeckGuide({ deck, onEdit, onAsk }) {
+  const g = deck.guide || {};
+  if (!hasGuide(deck)) return html`<div class="howto-empty">
+    <p class="muted">No guide for this deck yet. Ask Claude for one: tap <b>Ask Claude for a guide</b>, paste it into your Claude chat, then bring the answer back with <b>Paste a guide</b>.</p>
+    <div class="row gap"><button class="btn primary grow" onClick=${onAsk}><${Icon} name="copy" size="16" /> Ask Claude for a guide</button><button class="btn grow" onClick=${onEdit}>Paste a guide</button></div>
+  </div>`;
+  return html`<div>
+    ${g.quick && html`<div class="howto-quick"><h4>Quick — how to play</h4><${GuideText} text=${g.quick} /></div>`}
+    ${g.full && html`<h4>Full guide</h4><${GuideText} text=${g.full} />`}
+    <div class="row gap howto-actions"><button class="btn grow" onClick=${onEdit}>Edit guide</button><button class="btn grow" onClick=${onAsk}>Ask Claude to improve it</button></div>
+    ${g.updated && html`<p class="small muted">Guide updated ${new Date(g.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>`}
+  </div>`;
+}
+
+/** Paste or edit a guide. "Quick guide:" / "Full guide:" lines split it; without them it's all the full guide. */
+function GuideEditor({ deck, onSave, onClose }) {
+  const [text, setText] = useState(() => guideToText(deck.guide));
+  const g = useMemo(() => splitGuide(text), [text]);
+  return html`<${Sheet} title=${`How to play — ${deck.name}`} onClose=${onClose}>
+    <p class="small muted">Paste Claude's answer, or write your own. A <b>Quick guide:</b> line starts the short version to skim; a <b>Full guide:</b> line starts the detailed one. Formatting: <b>## Heading</b>, <b>- bullet</b>, <b>1. step</b>, <b>**bold**</b>.</p>
+    <textarea class="input share-text howto-input" placeholder=${'Quick guide:\n- …\n\nFull guide:\n## The plan\n…'} value=${text} onInput=${e => setText(e.target.value)} />
+    <p class="small muted">${g.quick ? 'Quick version ✓' : 'No quick version'} · ${g.full ? 'Full guide ✓' : 'No full guide'}</p>
+    <div class="row gap">
+      <button class="btn primary grow" disabled=${!g.quick && !g.full && !hasGuide(deck)} onClick=${() => onSave(g.quick || g.full ? { ...g, updated: Date.now() } : null)}>${!g.quick && !g.full ? 'Remove guide' : 'Save guide'}</button>
+      <button class="btn grow" onClick=${onClose}>Cancel</button></div>
+  <//>`;
+}
+
 function DeckEditor({ deck, onBack }) {
   const s = useStore();
   const [q, setQ] = useState('');
@@ -710,6 +764,7 @@ function DeckEditor({ deck, onBack }) {
   const [del, setDel] = useState(false);
   const [share, setShare] = useState(false);
   const [open, setOpen] = useState(null);
+  const [guideSheet, setGuideSheet] = useState(null); // 'edit' | 'ask'
   const game = deckGame(deck), isMtg = game === 'mtg';
   const types = GAME_TYPES[game];
   const chk = checkDeck(deck);
@@ -767,6 +822,7 @@ function DeckEditor({ deck, onBack }) {
 
     <div class="tabs2">
       <button class=${cx(view === 'deck' && 'on')} onClick=${() => setView('deck')}>Deck (${chk.mainCount})</button>
+      <button class=${cx(view === 'guide' && 'on')} onClick=${() => setView('guide')}>Guide</button>
       <button class=${cx(view === 'add' && 'on')} onClick=${() => setView('add')}>Add cards</button>
       <button class=${cx(view === 'missing' && 'on')} onClick=${() => setView('missing')}>Missing (${need.missing.length})</button>
     </div>
@@ -786,6 +842,11 @@ function DeckEditor({ deck, onBack }) {
           <span class=${cx('own', own(c.id) >= n ? 'yes' : 'no')}>${Math.min(own(c.id), n)}/${n}</span>
           <${Stepper} value=${n} max=${copyLimit(deck, c)} label="Copies" onChange=${d => setCount(c.id, d)} /></div>`)}</div>`; })}
       ${!mainCards.length && html`<p class="muted">No cards yet. Tap “Add cards”.</p>`}`}
+
+    ${view === 'guide' && html`<${DeckGuide} deck=${deck} onEdit=${() => setGuideSheet('edit')} onAsk=${() => setGuideSheet('ask')} />`}
+    ${guideSheet === 'edit' && html`<${GuideEditor} deck=${deck} onSave=${guide => { save({ guide }); setGuideSheet(null); }} onClose=${() => setGuideSheet(null)} />`}
+    ${guideSheet === 'ask' && html`<${CopySheet} title=${`Ask Claude for a guide — ${deck.name}`} text=${guideRequestText(deck)}
+      note=${html`Paste this into your Claude chat. Claude answers with a <b>Quick guide</b> and a <b>Full guide</b> — copy the answer, then tap <b>${hasGuide(deck) ? 'Edit guide' : 'Paste a guide'}</b> and paste it.`} onClose=${() => setGuideSheet(null)} />`}
 
     ${view === 'add' && html`
       <input class="input" type="search" placeholder="Search…" value=${q} onInput=${e => setQ(e.target.value)} />
@@ -1095,9 +1156,22 @@ window.deckscan = {
   importDeck(text, game = 'cyberpunk', name = '') {
     const p = parseDeck(text, game), count = Object.values(p.main).reduce((a, n) => a + n, 0);
     const d = { id: uid(), game, name: name || p.name || 'Imported deck', legends: p.legends, main: p.main, created: Date.now(),
-      ...(game === 'mtg' ? { format: p.commander || count === 100 ? 'commander' : count >= 60 ? 'constructed' : 'limited', commander: p.commander } : {}) };
+      ...(game === 'mtg' ? { format: p.commander || count === 100 ? 'commander' : count >= 60 ? 'constructed' : 'limited', commander: p.commander } : {}),
+      ...(p.guide ? { guide: p.guide } : {}) };
     store.saveDeck(d);
-    return { id: d.id, cards: count, legends: p.legends.length, unknown: p.unknown };
+    return { id: d.id, cards: count, legends: p.legends.length, unknown: p.unknown, guide: !!p.guide };
+  },
+  /** Saves a how-to-play guide on a deck (by id or exact name). text = "Quick guide: … Full guide: …". */
+  setDeckGuide(deckIdOrName, text) {
+    const d = store.state.decks[deckIdOrName] || Object.values(store.state.decks).find(x => x.name === deckIdOrName);
+    if (!d) return { ok: false, error: 'No deck with that id or name' };
+    const g = splitGuide(text);
+    store.saveDeck({ ...d, guide: g.quick || g.full ? { ...g, updated: Date.now() } : null });
+    return { ok: true, id: d.id, quick: g.quick.length, full: g.full.length };
+  },
+  getDeckGuide(deckIdOrName) {
+    const d = store.state.decks[deckIdOrName] || Object.values(store.state.decks).find(x => x.name === deckIdOrName);
+    return d ? { id: d.id, name: d.name, text: guideToText(d.guide) } : null;
   },
 };
 

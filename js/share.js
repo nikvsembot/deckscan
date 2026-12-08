@@ -49,6 +49,7 @@ export function exportText(game, coll, decks) {
     `DECKSCAN EXPORT — ${GAMES[game].name} — ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`,
     `Prices: Cardmarket trend in €, updated ${pricesDate(game)}. ${FORMAT_NOTE[game]}`,
     `To save a deck you suggest: write it as "<count> <card name>" lines (with "Legends:"/"Commander:" headers where needed) — I paste it into Decks → Import deck.`,
+    `To add a how-to-play guide, put it after the list: a "Quick guide:" line, then 5–8 short bullets to skim; then a "Full guide:" line, then the detailed guide (## headings, - bullets, 1. steps, **bold**).`,
     '',
     `COLLECTION — ${copies} cards, ${cards.length} different, worth ${eur(value)}`,
   ];
@@ -59,10 +60,45 @@ export function exportText(game, coll, decks) {
   out.push('', `DECKS — ${myDecks.length}`);
   for (const d of myDecks) {
     const need = deckNeeds(d, coll);
-    out.push(deckText(d), `(owned ${need.ownedCopies}/${need.totalCopies}${need.missingCost > 0 ? `, missing cards cost ${eur(need.missingCost)}` : ''})`, '');
+    out.push(deckText(d), `(owned ${need.ownedCopies}/${need.totalCopies}${need.missingCost > 0 ? `, missing cards cost ${eur(need.missingCost)}` : ''}; how-to-play guide: ${hasGuide(d) ? 'yes' : 'not yet'})`, '');
   }
   out.push('END OF EXPORT');
   return out.join('\n');
+}
+
+// ---------------------------------------------------------------- how-to-play guides
+// A deck can carry deck.guide = { quick, full, updated }: "quick" is a few bullets to skim, "full" the detailed guide.
+// Written as plain text with light markdown (## headings, - bullets, 1. steps, **bold**).
+const GUIDE_HEAD = /^(?:#{1,3}\s*)?\**\s*(quick( guide| version)?|short( guide| version)?|at a glance|full( guide| version)?|detailed( guide| version)?|how to play( in detail)?)\s*\**\s*:?\s*\**$/i;
+const guideKind = h => (/^(quick|short|at a glance)/i.test(h) ? 'quick' : 'full');
+export const hasGuide = d => !!(d?.guide && (d.guide.quick || d.guide.full));
+
+/** Splits pasted guide text at "Quick guide:" / "Full guide:" lines. No such lines: it's all the full guide. */
+export function splitGuide(text) {
+  const out = { quick: [], full: [] };
+  let k = null;
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const h = raw.trim().match(GUIDE_HEAD);
+    if (h) { k = guideKind(h[1]); continue; }
+    out[k || 'full'].push(raw.replace(/\s+$/, ''));
+  }
+  const clean = a => a.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { quick: clean(out.quick), full: clean(out.full) };
+}
+export const guideToText = g => [g?.quick && `Quick guide:\n${g.quick}`, g?.full && `Full guide:\n${g.full}`].filter(Boolean).join('\n\n');
+
+/** What to paste into Claude to get (or update) a guide for one deck. */
+export function guideRequestText(d) {
+  return [
+    `Write a how-to-play guide for this ${GAMES[deckGame(d)].name} deck.`,
+    'Answer in exactly this shape so I can paste it into the Deckscan app:',
+    'Quick guide:',
+    '- 5–8 short bullets to skim before a game: the plan, key cards and what they are for, what to sell or keep, how to win.',
+    'Full guide:',
+    '- the detailed version, still easy to read: ## headings (The plan, Legends, Opening hand, Turn by turn, Key cards and combos, What to sell, Watch out), - bullets, 1. steps, **bold** for card names.',
+    '', deckText(d),
+    ...(hasGuide(d) ? ['', 'Current guide (improve it):', guideToText(d.guide)] : []),
+  ].join('\n');
 }
 
 // ---------------------------------------------------------------- import
@@ -86,13 +122,17 @@ function nameIndex(game) {
  * Reads a deck list: lines like "3 Card Name", "3x Card Name (SOS) 123", "- Card Name".
  * Section headers: "Legends:", "Commander:", "Main:"/"Deck:"; "Sideboard:"/"Maybe:" sections are skipped.
  * A first line "# Name", "## Name" or "Name: …" names the deck.
+ * A "Quick guide:" or "Full guide:" line after the list starts the deck's how-to-play guide (see splitGuide).
  */
 export function parseDeck(text, game) {
   const idx = nameIndex(game);
-  const deck = { name: '', legends: [], main: {}, commander: null, unknown: [] };
-  let section = 'main';
+  const deck = { name: '', legends: [], main: {}, commander: null, unknown: [], guide: null };
+  let section = 'main', guideText = null;
   for (let raw of String(text).split(/\r?\n/)) {
     let line = raw.trim();
+    // "Quick guide:" / "Full guide:" after the list: everything from there on is the how-to-play guide.
+    if (guideText === null && GUIDE_HEAD.test(line)) guideText = [];
+    if (guideText !== null) { guideText.push(raw); continue; }
     if (!line) continue;
     const head = line.match(/^(#{1,3}\s*|name\s*:\s*|deck name\s*:\s*)(.+)$/i);
     if (head && !deck.name && !/^\d/.test(head[2])) { deck.name = head[2].replace(/\s*[—(].*$/, '').trim(); continue; }
@@ -116,5 +156,6 @@ export function parseDeck(text, game) {
     if (game === 'cyberpunk' && db.cardById.get(id)?.t === 'Legend' && deck.legends.length < 3 && !deck.legends.includes(id)) { deck.legends.push(id); continue; }
     deck.main[id] = (deck.main[id] || 0) + n;
   }
+  if (guideText) { const g = splitGuide(guideText.join('\n')); if (g.quick || g.full) deck.guide = { ...g, updated: Date.now() }; }
   return deck;
 }

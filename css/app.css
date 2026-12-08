@@ -234,3 +234,17 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .lb-scroll.zoom { display: block; padding: 0; }
 .lb-scroll.zoom img { max-width: none; max-height: none; width: 230%; cursor: zoom-out; border-radius: 0; }
 .lb-hint { text-align: center; color: #aaa; font-size: 12px; margin: 0; padding: 8px 0 calc(12px + env(safe-area-inset-bottom)); }
+
+/* Deck how-to-play guide */
+.howto { line-height: 1.5; font-size: 14.5px; }
+.howto p { margin: 0 0 8px; }
+.howto ul, .howto ol { margin: 0 0 10px; padding-left: 22px; }
+.howto li { margin: 3px 0; }
+.howto-h { margin: 16px 0 6px; font-size: 15px; color: var(--acc); }
+.howto-h:first-child { margin-top: 2px; }
+.howto-quick { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: var(--r); padding: 4px 12px 6px; margin: 6px 0 4px; }
+.howto-quick h4 { margin-top: 8px; }
+.howto-actions { margin: 16px 0 6px; }
+.howto-input { white-space: pre-wrap; min-height: 260px; font: 13px/1.45 system-ui, sans-serif; }
+.howto-empty { margin: 8px 0; }
+.tabs2 button { white-space: nowrap; }
