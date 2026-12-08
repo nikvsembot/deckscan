@@ -296,3 +296,13 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .official h3 { margin-top: 18px; }
 .kw-list .label { margin-bottom: 2px; }
 .kw-t { font-weight: 700; color: var(--text); text-decoration: none; }
+
+/* tag filter + card tags */
+.statf-tags { align-items: flex-start; flex-wrap: wrap; }
+.statf-tags .statf-label { padding-top: 7px; max-width: 96px; }
+.statf-tags .chips { flex: 1; flex-wrap: wrap; overflow: visible; min-width: 0; }
+.statf-tags > .lk { flex-basis: 100%; margin: -4px 0 0 72px; text-align: left; }
+.statf-hint .chip:not(.on) { border-color: var(--acc2); }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0; }
+.works-with { margin-top: 10px; }
+.works-with .chips { flex-wrap: wrap; margin-top: 4px; }

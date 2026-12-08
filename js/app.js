@@ -190,9 +190,31 @@ const inBucket = (n, b) => {
   return m[3] ? n >= lo : m[2] ? n >= lo && n <= +m[2] : n === lo;
 };
 const statsActive = stats => Object.values(stats || {}).reduce((a, v) => a + (v?.length ? 1 : 0), 0);
+
+// Tags (Cyberpunk: ARASAKA, MERC, FIXER…; Magic: subtypes like Tyranid, Necron). stats.tags = any of these.
+const tagCache = {};
+function gameTags(game) {
+  if (tagCache[game]?.n === db.cards.length) return tagCache[game].list;
+  const count = new Map();
+  for (const c of db.cards) if (c.game === game) for (const t of c.tags || []) count.set(t, (count.get(t) || 0) + 1);
+  const list = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  tagCache[game] = { n: db.cards.length, list };
+  return list;
+}
+const tagLabel = (game, t) => (game === 'mtg' ? t : t.toUpperCase());
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Tags a card's rules text talks about: "a friendly ARASAKA Unit", "other Tyranids you control". */
+function tagsMentioned(game, text) {
+  if (!text) return [];
+  return gameTags(game).filter(t => new RegExp(game === 'mtg' ? `\\b${reEsc(t)}s?\\b` : `\\b${reEsc(t.toUpperCase())}\\b`).test(text));
+}
+let pendingLib = null;   // { tags } from a card page's "Works with" → Library
+const openLibrary = f => { pendingLib = f; if (location.hash === '#library') dispatchEvent(new Event('deckscan:lib')); else location.hash = '#library'; };
+
 function matchesStats(c, stats) {
   for (const [key, buckets] of Object.entries(stats || {})) {
     if (!buckets?.length) continue;
+    if (key === 'tags') { if (!buckets.some(t => c.tags?.includes(t))) return false; continue; }
     const n = statOf(c, key);
     if (n == null || !buckets.some(b => inBucket(n, b))) return false;
   }
@@ -222,18 +244,32 @@ const statLine = c => (c.game === 'mtg'
   ? [c.cost != null && `MV ${c.cost}`, c.pw != null && `${c.pw}/${c.tough}`]
   : [c.cost != null && `cost ${c.cost}`, c.pw != null && `power ${c.pw}`, c.ram != null && `RAM ${c.ram}`]).filter(Boolean).join(' · ');
 
-/** "Cost · Power · RAM" filter chips, folded behind one button so the screen stays short. */
-function StatFilters({ game, value, onChange }) {
+/** "Cost · Power · RAM · Tags" filter chips, folded behind one button so the screen stays short.
+ *  hint = tags worth suggesting first (e.g. the ones this deck's Legends mention). */
+function StatFilters({ game, value, onChange, hint = [], hintLabel = '' }) {
   const [openF, setOpenF] = useState(false);
+  const [allTags, setAllTags] = useState(false);
   const defs = STAT_FILTERS[game] || [];
   const n = statsActive(value);
+  const tagWord = game === 'mtg' ? 'Subtypes' : 'Tags';
+  const picked = value.tags || [];
+  const tags = gameTags(game);
+  const shown = allTags ? tags : [...new Set([...tags.slice(0, 16), ...picked])];
+  const setTags = v => onChange({ ...value, tags: v });
+  const label = t => tagLabel(game, t);
   return html`<div class="statf">
     <div class="row gap wrap">
-      <button class=${cx('chip', (openF || n > 0) && 'on')} onClick=${() => setOpenF(!openF)}>${defs.map(d => d.label).join(' · ')}${n ? ` (${n})` : ''} ${openF ? '▴' : '▾'}</button>
+      <button class=${cx('chip', (openF || n > 0) && 'on')} onClick=${() => setOpenF(!openF)}>${[...defs.map(d => d.label), tagWord].join(' · ')}${n ? ` (${n})` : ''} ${openF ? '▴' : '▾'}</button>
+      ${!openF && picked.map(t => html`<button class="chip on" aria-label=${`Remove ${t}`} onClick=${() => setTags(picked.filter(x => x !== t))}>${label(t)} ×</button>`)}
       ${n > 0 && html`<button class="chip" onClick=${() => onChange({})}>Clear</button>`}
     </div>
     ${openF && defs.map(d => html`<div class="statf-row"><span class="statf-label small muted">${d.label}</span>
       <${ChipToggle} options=${d.buckets} value=${value[d.key] || []} onChange=${v => onChange({ ...value, [d.key]: v })} /></div>`)}
+    ${openF && hint.length > 0 && html`<div class="statf-row statf-tags statf-hint"><span class="statf-label small muted">${hintLabel}</span>
+      <${ChipToggle} options=${hint} value=${picked} onChange=${setTags} render=${label} /></div>`}
+    ${openF && tags.length > 0 && html`<div class="statf-row statf-tags"><span class="statf-label small muted">${tagWord}</span>
+      <${ChipToggle} options=${shown} value=${picked} onChange=${setTags} render=${label} />
+      ${tags.length > 16 && html`<button class="lk small" onClick=${() => setAllTags(!allTags)}>${allTags ? 'Fewer' : `All ${tags.length}`}</button>`}</div>`}
   </div>`;
 }
 
@@ -300,7 +336,7 @@ function CardPriceGraph({ pid, game }) {
 }
 
 // ---------------------------------------------------------------- what a card does + ask Claude
-function CardRules({ c }) {
+function CardRules({ c, onTag }) {
   const game = c.game || 'cyberpunk';
   const [texts, setTexts] = useState(db.texts[game]);
   const [expl, setExpl] = useState(db.explain[game]);
@@ -319,6 +355,7 @@ function CardRules({ c }) {
   const text = texts?.[c.id] || '';
   const plain = expl?.[c.id];
   const kws = wordsOnCard(game, text).slice(0, 8);
+  const works = tagsMentioned(game, text);
   const prompt = askPrompt(c, text, q);
   const hasKey = !!aiKey();
   const [status, setStatus] = useState('');
@@ -339,6 +376,8 @@ function CardRules({ c }) {
     ${plain && html`<div class="explain"><b>In plain words:</b> ${plain}</div>`}
     ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
       <button class="lk kw-t" onClick=${() => openRules({ view: 'words', word: w.t })}>${inl(w.t)}</button> ${inl(w.s, t => openRules({ view: 'words', word: t }))}</div>`)}</div>`}
+    ${works.length > 0 && html`<div class="works-with"><div class="label">Works with</div>
+      <div class="chips">${works.map(t => html`<button class="chip" onClick=${() => onTag(t)}>${tagLabel(game, t)} cards</button>`)}</div></div>`}
     <h4>Ask Claude</h4>
     <button class="btn small ask-more" onClick=${() => { pendingAsk = { game, ids: [c.id] }; openRules({ view: 'ask' }); }}><${Icon} name="ask" size="14" /> Ask about this card with other cards</button>
     ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
@@ -352,13 +391,15 @@ function CardRules({ c }) {
         <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
 
-function CardSheet({ cardId, focus, onClose, onAdd }) {
+function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
   const s = useStore();
   const c = db.cardById.get(cardId);
   const prs = db.prByCard.get(cardId) || [];
   const [sel, setSel] = useState(focus || prs[0]?.id);
   const [big, setBig] = useState(false);
   if (!c) return null;
+  const game = c.game || 'cyberpunk';
+  const tagTap = onTag || (t => openLibrary({ tags: [t] }));   // default: Library filtered to that tag
   return html`<${Sheet} title=${fullName(c)} onClose=${onClose}>
     <div class="card-detail">
       <button class="thumb-btn" aria-label="Show the card bigger" onClick=${() => setBig(true)}><${Thumb} pid=${sel} big /><span class="zoom-badge"><${Icon} name="search" size="14" /></span></button>
@@ -368,13 +409,13 @@ function CardSheet({ cardId, focus, onClose, onAdd }) {
         <div class="muted">${c.game === 'mtg'
           ? [c.mc && `Mana ${c.mc.replace(/[{}]/g, '')}`, c.pw != null && `${c.pw}/${c.tough}`].filter(Boolean).join(' · ')
           : [c.cost != null && `Cost ${c.cost}`, c.pw != null && `Power ${c.pw}`, c.ram != null && `RAM ${c.ram}`].filter(Boolean).join(' · ')}</div>
-        <div class="muted small">${c.tags.join(' · ')}</div>
+        ${c.tags.length > 0 && html`<div class="card-tags">${c.tags.map(t => html`<button class="lk small" title=${`Show ${tagLabel(game, t)} cards`} onClick=${() => tagTap(t)}>${tagLabel(game, t)}</button>`)}</div>`}
         <div class="big-num">${eur(price(sel))}</div>
         <a class="btn small" href=${cmLink(sel)} target="_blank" rel="noopener">Cardmarket <${Icon} name="ext" size="14" /></a>
         ${onAdd && html`<button class="btn small primary" onClick=${() => onAdd(sel)}><${Icon} name="plus" size="14" /> Add to collection</button>`}
       </div>
     </div>
-    <${CardRules} c=${c} />
+    <${CardRules} c=${c} onTag=${tagTap} />
     <${CardPriceGraph} pid=${sel} game=${c.game || 'cyberpunk'} />
     <h4>Versions</h4>
     <div class="list">
@@ -591,6 +632,12 @@ function LibraryView() {
   const [open, setOpen] = useState(null);
   const game = useGame(s);
   useEffect(() => { setColors([]); setTypes([]); setSetF(''); setStats({}); if (game === 'mtg' && sort === 'ram') setSort('value'); }, [game]);
+  useEffect(() => {
+    const take = () => { if (!pendingLib) return; setStats({ tags: pendingLib.tags }); setQ(''); setOpen(null); pendingLib = null; window.scrollTo(0, 0); };
+    take();
+    addEventListener('deckscan:lib', take);
+    return () => removeEventListener('deckscan:lib', take);
+  }, []);
 
   const totals = useMemo(() => {
     let v = 0, n = 0, u = 0;
@@ -833,6 +880,11 @@ function DeckEditor({ deck, onBack }) {
   const [guideSheet, setGuideSheet] = useState(null); // 'edit' | 'ask'
   const game = deckGame(deck), isMtg = game === 'mtg';
   const types = GAME_TYPES[game];
+  const [texts, setTexts] = useState(db.texts[game]);
+  useEffect(() => { let on = true; loadTexts(game).then(t => on && setTexts(t)); return () => { on = false; }; }, [game]);
+  const leaders = isMtg ? [deck.commander].filter(id => db.cardById.has(id)) : deck.legends;
+  const hintTags = useMemo(() => [...new Set(leaders.flatMap(id => tagsMentioned(game, texts?.[id])))], [texts, leaders.join()]);
+  const tagHere = t => { setOpen(null); setView('add'); setStats(st => ({ ...st, tags: [t] })); window.scrollTo(0, 0); };
   const chk = checkDeck(deck);
   const need = deckNeeds(deck, s.coll);
   const own = id => ownedByCard(id, s.coll);
@@ -919,7 +971,7 @@ function DeckEditor({ deck, onBack }) {
       <input class="input" type="search" placeholder="Search…" value=${q} onInput=${e => setQ(e.target.value)} />
       <${ChipToggle} options=${types} value=${typeF} onChange=${setTypeF} />
       <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
-      <${StatFilters} game=${game} value=${stats} onChange=${setStats} />
+      <${StatFilters} game=${game} value=${stats} onChange=${setStats} hint=${hintTags} hintLabel=${isMtg ? 'Your commander mentions' : 'Your Legends mention'} />
       <div class="row gap wrap">
         ${!isMtg && html`<button class=${cx('chip', fits && 'on')} onClick=${() => setFits(!fits)}>Fits my Legends</button>`}
         <button class=${cx('chip', ownedOnly && 'on')} onClick=${() => setOwnedOnly(!ownedOnly)}>Only cards I own</button>
@@ -948,7 +1000,7 @@ function DeckEditor({ deck, onBack }) {
         <a class="icon-btn" aria-label="Open on Cardmarket" href=${m.cheap ? cmLink(m.cheap.pid) : CM_SEARCH(m.card.n, game)} target="_blank" rel="noopener"><${Icon} name="ext" size="18" /></a></div>`)}</div>
       <div class="stat-row"><span>Total to complete</span><b class="total">${eur(need.missingCost)}</b></div>`}`}
 
-    ${open && html`<${CardSheet} cardId=${open} onClose=${() => setOpen(null)} />`}
+    ${open && html`<${CardSheet} cardId=${open} onClose=${() => setOpen(null)} onTag=${tagHere} />`}
     ${del && html`<${Confirm} text=${`Delete “${deck.name}”? This can't be undone.`} yes="Delete" onYes=${() => { store.deleteDeck(deck.id); onBack(); }} onClose=${() => setDel(false)} />`}
   </div>`;
 }
