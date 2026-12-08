@@ -7,6 +7,7 @@
 //   search_rules  — Cyberpunk: the official Comprehensive Rules, Rules FAQ and errata (data/rules/cyberpunk.json).
 //   search_cards  — Cyberpunk: cards whose name/text contains some words.
 import { db, loadTexts, fullName, GAMES } from './data.js';
+import { guidePassages } from './learn.js';
 
 const KEY = 'deckscan.claudeKey', MODEL = 'deckscan.claudeModel';
 export const AI_MODELS = [
@@ -61,7 +62,9 @@ export async function askClaude(system, messages, signal) {
 
 // ---------------------------------------------------------------- official Cyberpunk rules (searched locally)
 let rulesP = null;
-export const loadRules = () => (rulesP ||= fetch('data/rules/cyberpunk.json').then(r => (r.ok ? r.json() : null)).catch(() => null));
+// + the app's plain-words glossary (kind "guide", from js/learn.js), so answers and the Rules tab use the same words
+export const loadRules = () => (rulesP ||= fetch('data/rules/cyberpunk.json').then(r => (r.ok ? r.json() : null)).catch(() => null)
+  .then(r => (r ? { ...r, passages: [...r.passages, ...guidePassages('cyberpunk')] } : null)));
 const STOP = new Set(('the a an and or of to in on for with is are be it this that if when what does do can my your you at by from as into than then their there they them ' +
   'his her its was were has have had not no yes will would how which who while each any all one get gets got card cards play played').split(' '));
 const stem = w => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
@@ -90,7 +93,7 @@ export function searchRules(rules, query, { k = 8, kinds = null } = {}) {
   }
   return scored.sort((a, b) => b[0] - a[0]).slice(0, k).map(([, p]) => p);
 }
-const cite = p => ({ source: { comp: 'Comprehensive Rules', faq: 'Rules FAQ', errata: 'Card errata' }[p.kind] || p.kind, rule: p.no || undefined, section: p.section || undefined, text: p.text });
+const cite = p => ({ source: { comp: 'Comprehensive Rules', faq: 'Rules FAQ', errata: 'Card errata', guide: 'Deckscan glossary (plain-words summary of the official rules)' }[p.kind] || p.kind, rule: p.no || undefined, section: p.section || undefined, text: p.text });
 
 // ---------------------------------------------------------------- card lookups
 const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’'`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -164,7 +167,7 @@ const TOOLS = {
   cyberpunk: [
     { name: 'find_card', description: 'Exact official text, stats, official Rules FAQ rulings and errata of a Cyberpunk TCG card. Use it for every card the question involves (never rely on memory for card text).',
       input_schema: { type: 'object', properties: { name: { type: 'string', description: 'Card name, e.g. "Jackie Welles" or "Dying Night"' } }, required: ['name'] } },
-    { name: 'search_rules', description: 'Search the official Cyberpunk TCG Comprehensive Rules and Rules FAQ. Returns the most relevant passages with rule numbers. Use it for every rule the answer depends on (timing, triggers, Call, Go Solo, fight, steal, defeat, Gigs, keywords…).',
+    { name: 'search_rules', description: 'Search the official Cyberpunk TCG Comprehensive Rules and Rules FAQ (plus the app\'s plain-words glossary of game terms, which the player sees in the app\'s Rules tab). Returns the most relevant passages with rule numbers. Use it for every rule the answer depends on (timing, triggers, Call, Go Solo, fight, steal, defeat, Gigs, keywords…).',
       input_schema: { type: 'object', properties: { query: { type: 'string', description: 'Keywords or a rule number, e.g. "Call legend once per turn", "steal gig", "6.3"' } }, required: ['query'] } },
     { name: 'search_cards', description: 'Find Cyberpunk TCG cards whose name, tags or text contain some words (e.g. "Go Solo", "when defeated", "Netrunner").',
       input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
@@ -266,8 +269,11 @@ export async function freePrompt({ game, attached = [], question }) {
   if (ctx) parts.push(ctx);
   if (game !== 'mtg') {
     const rules = await loadRules();
-    const hits = searchRules(rules, `${question} ${attached.map(id => db.cardById.get(id)?.n || '').join(' ')}`, { k: 5 });
+    const about = `${question} ${attached.map(id => db.cardById.get(id)?.n || '').join(' ')}`;
+    const hits = searchRules(rules, about, { k: 5, kinds: ['comp', 'faq'] });
     if (hits.length) parts.push(`Possibly relevant official rules:\n${hits.map(p => `- ${p.no ? p.no + ' ' : ''}${p.text}`).join('\n')}`);
+    const words = searchRules(rules, about, { k: 2, kinds: ['guide'] });
+    if (words.length) parts.push(`How my app explains these words (plain-words summary of the official rules):\n${words.map(p => `- ${p.text}`).join('\n')}`);
   }
   parts.push(`Question: ${question}`);
   return parts.join('\n\n');

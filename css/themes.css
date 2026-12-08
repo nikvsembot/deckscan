@@ -259,11 +259,11 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 .sub-total { font-family: var(--font-head); }
 
 /* zones: the big framed areas of a mat */
-.stat-row, .checks, .settings section, .chart, .howto-quick, .last, .sheet {
+.stat-row, .checks, .settings section, .chart, .howto-quick, .learn-quick, .last, .sheet {
   background: var(--zone-bg); border: var(--zone-bd); border-radius: var(--rz); clip-path: var(--zone-clip); box-shadow: var(--zone-shadow); }
 .sheet { background-color: var(--panel); border-bottom: 0; border-radius: var(--rz) var(--rz) 0 0; }
 /* card slots */
-.list-row, .lib-row, .deck-row, .pr-row, .deck-card { background: var(--row-bg); border: var(--row-bd); border-radius: var(--row-r); box-shadow: var(--row-shadow); }
+.list-row, .lib-row, .deck-row, .pr-row, .deck-card, .step, .word, .res-step { background: var(--row-bg); border: var(--row-bd); border-radius: var(--row-r); box-shadow: var(--row-shadow); }
 .pr-row.sel { border-color: var(--acc2); }
 .deck-card.illegal { border-color: color-mix(in srgb, var(--bad) 60%, var(--bg)); }
 

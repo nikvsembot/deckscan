@@ -4,14 +4,15 @@ import {
   preferredMember, imageUrl, CM_SEARCH, GAMES, hasGame, gameOf,
   loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain, loadSuggested,
 } from './data.js';
-import { MTG_KEYWORDS, keywordsIn, RulesText, askPrompt, cardFacts } from './rules.js';
-import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS } from './ai.js';
+import { RulesText, askPrompt, cardFacts } from './rules.js';
+import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS, loadRules, searchRules } from './ai.js';
 import { store } from './store.js';
 import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText } from './share.js';
 import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
+import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -68,6 +69,8 @@ const Icon = ({ name, size = 22 }) => {
     prices: 'M3 20h18M5 16l4-5 4 3 6-8M15 6h4v4',
     ask: 'M4 5h16v11H9l-5 4zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15v.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    rules: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4',
+    chev: 'M9 6l6 6-6 6',
   }[name];
   return html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${p} /></svg>`;
 };
@@ -315,7 +318,7 @@ function CardRules({ c }) {
   if (texts === undefined) return html`<h4>What it does</h4><div class="spinner" />`;
   const text = texts?.[c.id] || '';
   const plain = expl?.[c.id];
-  const kws = game === 'mtg' ? keywordsIn(text) : [];
+  const kws = wordsOnCard(game, text).slice(0, 8);
   const prompt = askPrompt(c, text, q);
   const hasKey = !!aiKey();
   const [status, setStatus] = useState('');
@@ -334,9 +337,10 @@ function CardRules({ c }) {
   return html`<h4>What it does</h4>
     ${text ? html`<${RulesText} text=${text} />` : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
     ${plain && html`<div class="explain"><b>In plain words:</b> ${plain}</div>`}
-    ${kws.length > 0 && html`<div class="kw-list">${kws.map(k => html`<div class="kw"><b>${k}</b> — <${RulesText} text=${MTG_KEYWORDS[k]} /></div>`)}</div>`}
+    ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
+      <button class="lk kw-t" onClick=${() => openRules({ view: 'words', word: w.t })}>${inl(w.t)}</button> ${inl(w.s, t => openRules({ view: 'words', word: t }))}</div>`)}</div>`}
     <h4>Ask Claude</h4>
-    <button class="btn small ask-more" onClick=${() => { pendingAsk = { game, ids: [c.id] }; location.hash = '#ask'; }}><${Icon} name="ask" size="14" /> Ask about this card with other cards</button>
+    <button class="btn small ask-more" onClick=${() => { pendingAsk = { game, ids: [c.id] }; openRules({ view: 'ask' }); }}><${Icon} name="ask" size="14" /> Ask about this card with other cards</button>
     ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
     ${err && html`<p class="small bad-text">${err}</p>`}
     <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
@@ -1036,7 +1040,204 @@ const ASK_EXAMPLES = {
   mtg: ['If I cast this, what triggers and in what order?', 'Does this combo go infinite?', 'What happens if my opponent responds with removal?'],
 };
 
-function AskView() {
+// ---------------------------------------------------------------- RULES: how to play, words, official rules, ask Claude
+let pendingRules = null;   // { view, word, q, ask } set by other screens before opening #rules
+const openRules = o => { pendingRules = o; if (location.hash === '#rules') dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#rules'; };
+const slug = t => String(t).toLowerCase().replace(/[^a-z0-9€$]+/g, '-');
+const CP_KEYWORDS = new Set(['Spend', 'Play', 'Attack', 'Call', 'Defeated', 'Blocker', 'Quick', 'Go Solo', 'Adrenaline', 'T', 'W', 'U', 'B', 'R', 'G', 'C', 'X']);
+
+/** One line of learn text: [[word|shown]] links, **bold**, *italic*, {Keyword} symbols. */
+function inl(s, onWord) {
+  return String(s).split(/(\[\[[^\]]+\]\]|\*\*.+?\*\*|\*[^*\s][^*]*?\*|\{[^}]+\})/).map(part => {
+    let m;
+    if ((m = part.match(/^\[\[([^\]|]+)\|?([^\]]*)\]\]$/))) return html`<button class="lk" onClick=${e => { e.stopPropagation(); onWord(m[1]); }}>${m[2] || m[1]}</button>`;
+    if ((m = part.match(/^\*\*(.+)\*\*$/))) return html`<b>${inl(m[1], onWord)}</b>`;
+    if ((m = part.match(/^\*(.+)\*$/))) return html`<i>${m[1]}</i>`;
+    if ((m = part.match(/^\{([^}]+)\}$/)) && CP_KEYWORDS.has(m[1])) return html`<span class=${`sym sym-${m[1].replace(/[^A-Za-z0-9]/g, '')}`}>${m[1] === 'T' ? '↷' : m[1]}</span>`;
+    return part.replace(/€\$/g, '€\u2060$');   // keep €$ on one line
+  });
+}
+function LearnText({ text, onWord }) {
+  const blocks = [];
+  let list = null;
+  for (const raw of String(text || '').split('\n')) {
+    const l = raw.trim();
+    if (!l) { list = null; continue; }
+    const b = l.match(/^-\s+(.+)$/), n = l.match(/^\d+\.\s+(.+)$/);
+    if (b || n) {
+      const kind = b ? 'ul' : 'ol';
+      if (!list || list.kind !== kind) { list = { isList: true, kind, items: [] }; blocks.push(list); }
+      list.items.push((b || n)[1]);
+      continue;
+    }
+    list = null;
+    blocks.push(html`<p>${inl(l, onWord)}</p>`);
+  }
+  return html`<div class="learn-text">${blocks.map(x => (!x.isList ? x : x.kind === 'ul'
+    ? html`<ul>${x.items.map(i => html`<li>${inl(i, onWord)}</li>`)}</ul>`
+    : html`<ol>${x.items.map(i => html`<li>${inl(i, onWord)}</li>`)}</ol>`))}</div>`;
+}
+
+const firstRule = r => String(r || '').match(/\d+(\.\d+)*/)?.[0] || '';
+const OFFICIAL_CHAPTERS = { 1: 'Game overview', 2: 'Golden rules', 3: 'Reading cards', 4: 'Card types', 5: 'Game areas', 6: 'Gigs', 7: 'Game setup',
+  8: 'Turn order', 9: 'Attack, fight and steal', 10: 'Effects', 11: 'Terms' };
+const KEYWORD_NAMES = { ATTACK: 'Attack', CALL: 'Call', PLAY: 'Play', DEFEATED: 'Defeated', ADRENALINE: 'Adrenaline', BLOCKER: 'Blocker', 'GO SOLO': 'Go Solo', QUICK: 'Quick' };
+
+/** An official passage made readable: heading/body/example, symbols instead of [Spend Icon] etc. */
+function cleanPassage(p) {
+  let t = p.text;
+  if (p.kind === 'comp') t = t.replace(/^\S+\s/, '');
+  const cut = t.indexOf('…: ');
+  if (cut > 0) t = t.slice(cut + 3);
+  else { const j = t.indexOf('.: '); if (j > 0 && t.slice(j + 3, j + 18) === t.slice(0, 15)) t = t.slice(j + 3); }
+  t = t.replace(/\[\\\[([A-Z ]+)\\\]\]\([^)]*\)/g, (m, k) => `{${KEYWORD_NAMES[k] || k}}`)
+    .replace(/\[(ATTACK|CALL|PLAY|DEFEATED|ADRENALINE|BLOCKER|GO SOLO|QUICK)\]/gi, (m, k) => `{${KEYWORD_NAMES[k.toUpperCase()]}}`)
+    .replace(/\[Spend Icon:?\]:?|\[Spend\] icon/gi, '{Spend}').replace(/\[Star\]/g, '☆')
+    .replace(/\{([^{}]*?)\s*>\s*([^{}]*)\}/g, (m, a, b) => b || a).replace(/\{(\d[\d.\-–]*)\}/g, '$1');
+  let head = '', ex = '';
+  const h = t.match(/^(.+?): #{2,4} \1\s*(.*)$/s);
+  if (h) { head = h[1]; t = h[2]; }
+  const e = t.match(/^(.*?)\s*> (EXAMPLE|TIP): (.*)$/s);
+  if (e) { t = e[1]; ex = `${e[2] === 'TIP' ? 'Tip' : 'Example'}: ${e[3]}`; }
+  return { head, text: t.trim(), ex };
+}
+function Passage({ p, flat = false }) {
+  if (/^!Figure/.test(p.text.replace(/^\S+\s/, ''))) return null;
+  if (p.kind === 'faq') {
+    const m = p.text.match(/^(.*?):?\s*Q:\s*(.*?)\s*A:\s*(.*)$/s);
+    return html`<div class="rp faq">${m?.[1] && html`<div class="rp-card">${m[1].replace(/:$/, '')}</div>`}
+      <div><b>Q:</b> ${inl(cleanPassage({ ...p, text: m ? m[2] : p.text }).text)}</div><div><b>A:</b> ${inl(m ? m[3] : '')}</div></div>`;
+  }
+  const c = cleanPassage(p);
+  const depth = (p.no.match(/\./g) || []).length;
+  return html`<div class=${cx('rp', c.head && 'rp-head')} style=${{ marginLeft: `${flat ? 0 : Math.min(3, Math.max(0, depth - 1)) * 10}px` }}>
+    <span class="rp-no">${p.no}</span>${c.head && html`<b>${c.head}</b>`}${c.text && html`<span> ${inl(c.text)}</span>`}
+    ${c.ex && html`<div class="rp-ex">${inl(c.ex)}</div>`}</div>`;
+}
+
+function OfficialRules({ rules, onAsk }) {
+  const [open, setOpen] = useState(null);
+  const [faqOpen, setFaqOpen] = useState(null);
+  const chapters = useMemo(() => {
+    const by = {};
+    for (const p of rules?.passages || []) if (p.kind === 'comp') (by[p.no.split('.')[0]] ||= []).push(p);
+    return by;
+  }, [rules]);
+  const faq = useMemo(() => {
+    const by = new Map([['General', []]]);
+    for (const p of rules?.passages || []) if (p.kind === 'faq') {
+      const m = p.text.match(/^(.+?):\s*Q:/);
+      const k = m ? m[1].replace(/:$/, '') : 'General';
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(p);
+    }
+    return [...by].filter(([, v]) => v.length);
+  }, [rules]);
+  if (!rules) return html`<div class="spinner" />`;
+  return html`<div class="official">
+    <p class="small muted">The full official rules, word for word (English). Search above finds any rule; numbers like 9.20 work too.</p>
+    ${Object.entries(OFFICIAL_CHAPTERS).map(([n, title]) => chapters[n] && html`<div class=${cx('step', open === n && 'open')}>
+      <button class="step-head" aria-expanded=${open === n} onClick=${() => setOpen(open === n ? null : n)}><span class="step-n">${n}</span><span class="grow">${title}</span><${Icon} name="chev" size="16" /></button>
+      ${open === n && html`<div class="step-body">${chapters[n].map(p => html`<${Passage} p=${p} />`)}</div>`}</div>`)}
+    <h3>Official rulings (FAQ)</h3>
+    ${faq.map(([k, list]) => html`<div class=${cx('step', faqOpen === k && 'open')}>
+      <button class="step-head" aria-expanded=${faqOpen === k} onClick=${() => setFaqOpen(faqOpen === k ? null : k)}><span class="grow">${k}</span><span class="muted small">${list.length}</span><${Icon} name="chev" size="16" /></button>
+      ${faqOpen === k && html`<div class="step-body">${list.map(p => html`<${Passage} p=${{ ...p, text: k === 'General' ? p.text : p.text.slice(p.text.indexOf('Q:')) }} />`)}</div>`}</div>`)}
+    <p class="small muted">Source: Cyberpunk TCG Comprehensive Rules and Rules FAQ (cyberpunktcg.com)${rules.fetchedAt ? `, downloaded ${new Date(rules.fetchedAt).toLocaleDateString()}` : ''}.</p>
+  </div>`;
+}
+
+function WordCard({ w, open, onToggle, onWord, onAsk, onRule, game }) {
+  return html`<div class=${cx('word', open && 'open')} id=${'w-' + slug(w.t)}>
+    <button class="word-head" aria-expanded=${open} onClick=${onToggle}><span class="word-t">${inl(w.t)}</span><${Icon} name="chev" size="16" /></button>
+    <div class="word-s">${inl(w.s, onWord)}</div>
+    ${open && html`<div class="word-more">
+      ${w.d && html`<${LearnText} text=${w.d} onWord=${onWord} />`}
+      ${w.aka?.length > 0 && html`<p class="small muted">Also: ${w.aka.join(', ')}</p>`}
+      <div class="row gap wrap">
+        ${w.rule && game === 'cyberpunk' && html`<button class="btn small" onClick=${() => onRule(firstRule(w.rule))}>Official rule ${w.rule}</button>`}
+        <button class="btn small" onClick=${() => onAsk(`What does “${w.t.replace(/[{}]/g, '')}” mean in ${game === 'mtg' ? 'Magic: The Gathering' : 'the Cyberpunk TCG'}? Explain simply with an example.`)}><${Icon} name="ask" size="14" /> Ask about this</button>
+      </div></div>`}
+  </div>`;
+}
+
+function RulesView() {
+  const s = useStore();
+  const game = useGame(s);
+  const L = LEARN[game];
+  const [init] = useState(() => { const x = pendingRules; pendingRules = null; return x || {}; });
+  const [view, setView] = useState(init.view || (init.word ? 'words' : 'learn'));
+  const [q, setQ] = useState(init.q || '');
+  const [word, setWord] = useState(init.word ? findWord(game, init.word)?.t : null);
+  const [step, setStep] = useState(null);
+  const [group, setGroup] = useState('all');
+  const [seed, setSeed] = useState(init.ask ? { q: init.ask, n: 1 } : null);
+  const [rules, setRules] = useState(null);
+  useEffect(() => { let on = true; if (game === 'cyberpunk') loadRules().then(r => on && setRules(r)); return () => { on = false; }; }, [game]);
+  useEffect(() => { if (view === 'official' && !L.official) setView('learn'); }, [game]);
+  const scrollTo = id => setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }), 60);
+  useEffect(() => { if (word) scrollTo('w-' + slug(word)); }, []);
+  const onWord = t => {
+    const w = findWord(game, t);
+    if (!w) return;
+    setQ(''); setGroup('all'); setView('words'); setWord(w.t); scrollTo('w-' + slug(w.t));
+  };
+  const onAsk = text => { setQ(''); setSeed({ q: text, n: Date.now() }); setView('ask'); window.scrollTo(0, 0); };
+  const onRule = no => { setQ(no); window.scrollTo(0, 0); };
+  const onStep = id => { setQ(''); setView('learn'); setStep(id); scrollTo('s-' + id); };
+  const tabs = [['learn', 'How to play'], ['words', 'Words'], ...(L.official ? [['official', 'Official']] : []), ['ask', 'Ask']];
+  const query = q.trim();
+  const found = useMemo(() => searchLearn(game, query), [game, query]);
+  const official = useMemo(() => {
+    if (game !== 'cyberpunk' || query.length < 2 || !rules) return [];
+    // a rule number ("9.20") lists that rule and its sub-rules in order
+    if (/^\d+(\.\d+)*\.?$/.test(query)) { const n = query.replace(/\.$/, ''); return rules.passages.filter(p => p.kind === 'comp' && (p.no === n || p.no.startsWith(n + '.'))).slice(0, 20); }
+    return searchRules(rules, query, { k: 8, kinds: ['comp', 'faq'] });
+  }, [game, query, rules]);
+  const words = useMemo(() => [...L.words].filter(w => group === 'all' || w.g === group)
+    .sort((a, b) => a.t.replace(/[{}]/g, '').localeCompare(b.t.replace(/[{}]/g, ''))), [L, group]);
+
+  return html`<div class="page rules-page">
+    <${GameSwitch} value=${game} onChange=${setGame} />
+    <h2>Rules</h2>
+    <input class="input rules-search" type="search" placeholder=${game === 'mtg' ? 'Search: trample, the stack, mulligan…' : 'Search: lag, reveal, steal, 9.20…'} value=${q}
+      onInput=${e => setQ(e.target.value)} aria-label="Search the rules" />
+    <div class="tabs2">${tabs.map(([k, label]) => html`<button class=${cx(!query && view === k && 'on')} onClick=${() => { setQ(''); setView(k); }}>${label}</button>`)}</div>
+
+    ${query ? html`<div class="search-res">
+      ${found.words.length > 0 && html`<h3>Words</h3><div class="words">${found.words.slice(0, 12).map(w => html`<${WordCard} w=${w} game=${game} open=${word === w.t}
+        onToggle=${() => setWord(word === w.t ? null : w.t)} onWord=${onWord} onAsk=${onAsk} onRule=${onRule} />`)}</div>`}
+      ${found.steps.length > 0 && html`<h3>How to play</h3><div class="list">${found.steps.slice(0, 5).map(st => html`<button class="res-step" onClick=${() => onStep(st.id)}>
+        <b>${st.title}</b><span class="small muted">${st.text.replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (m, a, b) => b || a).replace(/[*{}]/g, '').replace(/\n/g, ' ').slice(0, 110)}…</span></button>`)}</div>`}
+      ${official.length > 0 && html`<h3>Official rules</h3><div class="official">${official.map(p => html`<${Passage} p=${p} flat=${!/^\d/.test(query)} />`)}</div>`}
+      ${!found.words.length && !found.steps.length && !official.length && html`<p class="muted">Nothing found for “${query}”. Try another word, or ask Claude.</p>`}
+      <button class="btn primary ask-claude" onClick=${() => onAsk(query)}><${Icon} name="ask" size="16" /> Ask Claude: “${query.length > 40 ? query.slice(0, 40) + '…' : query}”</button>
+    </div>`
+
+    : view === 'learn' ? html`
+      <div class="learn-quick"><h4>The game in 30 seconds</h4><${LearnText} text=${L.quick} onWord=${onWord} /></div>
+      <div class="steps">${L.steps.map((st, i) => html`<div class=${cx('step', step === st.id && 'open')} id=${'s-' + st.id}>
+        <button class="step-head" aria-expanded=${step === st.id} onClick=${() => setStep(step === st.id ? null : st.id)}><span class="step-n">${i + 1}</span><span class="grow">${st.title}</span><${Icon} name="chev" size="16" /></button>
+        ${step === st.id && html`<div class="step-body"><${LearnText} text=${st.text} onWord=${onWord} />
+          <div class="row gap wrap">
+            ${st.rule && html`<button class="btn small" onClick=${() => onRule(firstRule(st.rule))}>Official rules ${st.rule}</button>`}
+            <button class="btn small" onClick=${() => onAsk(`Explain “${st.title}” in ${game === 'mtg' ? 'Magic: The Gathering' : 'the Cyberpunk TCG'} with a short example.`)}><${Icon} name="ask" size="14" /> Ask about this</button>
+          </div></div>`}</div>`)}</div>
+      ${!L.official && html`<p class="small muted">Full official rules: <a class="link" href="https://magic.wizards.com/en/rules" target="_blank" rel="noopener">magic.wizards.com/en/rules</a></p>`}`
+
+    : view === 'words' ? html`
+      <div class="chips word-groups"><button class=${cx('chip', group === 'all' && 'on')} onClick=${() => setGroup('all')}>All ${L.words.length}</button>
+        ${L.groups.map(([k, label]) => html`<button class=${cx('chip', group === k && 'on')} onClick=${() => setGroup(k)}>${label}</button>`)}</div>
+      <div class="words">${words.map(w => html`<${WordCard} w=${w} game=${game} open=${word === w.t} onToggle=${() => setWord(word === w.t ? null : w.t)}
+        onWord=${onWord} onAsk=${onAsk} onRule=${onRule} />`)}</div>`
+
+    : view === 'official' ? html`<${OfficialRules} rules=${rules} onAsk=${onAsk} />`
+
+    : html`<${AskView} embedded seed=${seed} />`}
+  </div>`;
+}
+
+function AskView({ embedded = false, seed = null }) {
   const s = useStore();
   const game = useGame(s);
   const [attached, setAttached] = useState(() => (pendingAsk && pendingAsk.game === game ? pendingAsk.ids : []));
@@ -1050,6 +1251,7 @@ function AskView() {
   const [copied, setCopied] = useState(false);
   const first = useRef(true);
   useEffect(() => { pendingAsk = null; }, []);
+  useEffect(() => { if (seed?.q) setQ(seed.q); }, [seed?.n]);
   useEffect(() => { if (first.current) { first.current = false; return; } setAttached([]); setThread([]); setErr(''); }, [game]);
   const hasKey = !!aiKey();
   const names = attached.map(id => db.cardById.get(id)).filter(Boolean);
@@ -1073,9 +1275,9 @@ function AskView() {
     setBusy(false); setStatus('');
   };
   const reset = () => { setThread([]); setAttached([]); setErr(''); setQ(''); };
-  return html`<div class="page ask-page">
-    <${GameSwitch} value=${game} onChange=${setGame} />
-    <h2>Ask about cards & rules</h2>
+  return html`<div class=${cx(!embedded && 'page', 'ask-page')}>
+    ${!embedded && html`<${GameSwitch} value=${game} onChange=${setGame} />`}
+    ${!embedded && html`<h2>Ask about cards & rules</h2>`}
     <p class="small muted">Add the cards involved and ask what happens. Claude reads the exact text of every card${game === 'cyberpunk' ? ', the official rules and the official rulings' : ' (any Magic card ever printed) and its official rulings'}, then answers short and simple.</p>
     <div class="ask-cards">
       ${names.map(c => html`<span class="chip on ask-card">${fullName(c)}<button aria-label=${'Remove ' + fullName(c)} onClick=${() => setAttached(a => a.filter(x => x !== c.id))}><${Icon} name="x" size="12" /></button></span>`)}
@@ -1204,7 +1406,13 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['ask', 'Ask'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
+/** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
+function hashTab() {
+  const t = location.hash.slice(1);
+  if (t === 'ask') { pendingRules = { ...(pendingRules || {}), view: 'ask' }; return 'rules'; }
+  return TABS.some(x => x[0] === t) ? t : null;
+}
 
 function App() {
   const s = useStore();
@@ -1212,14 +1420,15 @@ function App() {
   useEffect(() => { applyTheme(themeFor(game, s.settings)); }, [game, s.settings.theme]);
   const [ready, setReady] = useState(false);
   const [fail, setFail] = useState('');
-  const [tab, setTab] = useState(() => (TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'scan'));
+  const [tab, setTab] = useState(() => hashTab() || 'scan');
+  const [visit, setVisit] = useState(0);   // remounts a tab opened again from another screen (e.g. a word on a card page)
   const [msg, setMsg] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
 
   useEffect(() => {
     loadData().then(() => setReady(true)).catch(e => setFail(e.message));
     initSync();
-    const h = () => { const t = location.hash.slice(1); if (TABS.some(x => x[0] === t)) setTab(t); };
+    const h = () => { const t = hashTab(); if (t) { setTab(t); setVisit(v => v + 1); } };
     addEventListener('hashchange', h);
     const bip = e => { e.preventDefault(); setInstallEvt(e); };
     addEventListener('beforeinstallprompt', bip);
@@ -1236,7 +1445,7 @@ function App() {
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
-      ${tab === 'ask' && html`<${AskView} />`}
+      ${tab === 'rules' && html`<${RulesView} key=${visit} />`}
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
