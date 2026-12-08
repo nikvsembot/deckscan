@@ -306,3 +306,11 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .card-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0; }
 .works-with { margin-top: 10px; }
 .works-with .chips { flex-wrap: wrap; margin-top: 4px; }
+
+/* links in text: card names → card page, game words → meaning */
+.lk-card { color: var(--acc2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; font-weight: inherit; }
+.lk-word { color: inherit; text-decoration-color: color-mix(in srgb, var(--acc2) 70%, transparent); font-weight: inherit; }
+button.sym-btn { border: 0; font-family: inherit; cursor: pointer; }
+.rp-card.lk { display: inline; text-align: left; }
+.word-peek .word-s { margin-bottom: 8px; }
+.word-peek .row { margin-top: 10px; }

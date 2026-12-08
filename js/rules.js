@@ -44,11 +44,14 @@ export function keywordsIn(text) {
 }
 
 /** Rules text with Magic symbols ({T}, {2}{U}) shown as small badges. */
-export function RulesText({ text }) {
+/** Card rules text. link(part) can turn plain text into links; onSym(keyword) makes symbols tappable. */
+export function RulesText({ text, link = null, onSym = null }) {
   const lines = String(text || '').split(/\n/);
   return html`<div class="rules">${lines.map(l => html`<p>${l.split(/(\{[^}]+\})/).map(part => {
     const m = part.match(/^\{([^}]+)\}$/);
-    return m ? html`<span class=${`sym sym-${m[1].replace(/[^A-Za-z0-9]/g, '')}`}>${m[1] === 'T' ? '↷' : m[1]}</span>` : part;
+    if (!m) return link ? link(part) : part;
+    const cls = `sym sym-${m[1].replace(/[^A-Za-z0-9]/g, '')}`, label = m[1] === 'T' ? '↷' : m[1];
+    return onSym && m[1].length > 1 ? html`<button class=${cls + ' sym-btn'} onClick=${() => onSym(m[1])}>${label}</button>` : html`<span class=${cls}>${label}</span>`;
   })}</p>`)}</div>`;
 }
 

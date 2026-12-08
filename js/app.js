@@ -356,6 +356,7 @@ function CardRules({ c, onTag }) {
   const plain = expl?.[c.id];
   const kws = wordsOnCard(game, text).slice(0, 8);
   const works = tagsMentioned(game, text);
+  const textSeen = new Set();
   const prompt = askPrompt(c, text, q);
   const hasKey = !!aiKey();
   const [status, setStatus] = useState('');
@@ -372,15 +373,16 @@ function CardRules({ c, onTag }) {
     setBusy(false); setStatus('');
   };
   return html`<h4>What it does</h4>
-    ${text ? html`<${RulesText} text=${text} />` : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
-    ${plain && html`<div class="explain"><b>In plain words:</b> ${plain}</div>`}
+    ${text ? html`<${RulesText} text=${text} link=${part => linkText(part, linkCtx(game, { self: c.id, seen: textSeen }))} onSym=${k => peek({ word: `{${k}}`, game })} />`
+      : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
+    ${plain && html`<div class="explain"><b>In plain words:</b> ${linkText(plain, linkCtx(game, { self: c.id }))}</div>`}
     ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
       <button class="lk kw-t" onClick=${() => openRules({ view: 'words', word: w.t })}>${inl(w.t)}</button> ${inl(w.s, t => openRules({ view: 'words', word: t }))}</div>`)}</div>`}
     ${works.length > 0 && html`<div class="works-with"><div class="label">Works with</div>
       <div class="chips">${works.map(t => html`<button class="chip" onClick=${() => onTag(t)}>${tagLabel(game, t)} cards</button>`)}</div></div>`}
     <h4>Ask Claude</h4>
     <button class="btn small ask-more" onClick=${() => { pendingAsk = { game, ids: [c.id] }; openRules({ view: 'ask' }); }}><${Icon} name="ask" size="14" /> Ask about this card with other cards</button>
-    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
+    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} game=${game} />`}
     ${err && html`<p class="small bad-text">${err}</p>`}
     <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
     <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'Your question about this card…'} value=${q} onInput=${e => setQ(e.target.value)} />
@@ -812,7 +814,7 @@ function DecksView() {
 }
 
 /** Light formatting for guides: ## headings, - bullets, 1. steps, **bold**, paragraphs. */
-function GuideText({ text }) {
+function GuideText({ text, ctx = null }) {
   const blocks = [];
   let list = null;
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -828,11 +830,11 @@ function GuideText({ text }) {
       continue;
     }
     list = null;
-    blocks.push(html`<p>${richLine(l)}</p>`);
+    blocks.push(html`<p>${richLine(l, ctx)}</p>`);
   }
   return html`<div class="howto">${blocks.map(x => (!x.isList ? x : x.kind === 'ul'
-    ? html`<ul>${x.items.map(i => html`<li>${richLine(i)}</li>`)}</ul>`
-    : html`<ol>${x.items.map(i => html`<li>${richLine(i)}</li>`)}</ol>`))}</div>`;
+    ? html`<ul>${x.items.map(i => html`<li>${richLine(i, ctx)}</li>`)}</ul>`
+    : html`<ol>${x.items.map(i => html`<li>${richLine(i, ctx)}</li>`)}</ol>`))}</div>`;
 }
 
 /** A deck's "How to play": the quick version to skim, then the full guide. */
@@ -842,9 +844,11 @@ function DeckGuide({ deck, onEdit, onAsk }) {
     <p class="muted">No guide for this deck yet. Ask Claude for one: tap <b>Ask Claude for a guide</b>, paste it into your Claude chat, then bring the answer back with <b>Paste a guide</b>.</p>
     <div class="row gap"><button class="btn primary grow" onClick=${onAsk}><${Icon} name="copy" size="16" /> Ask Claude for a guide</button><button class="btn grow" onClick=${onEdit}>Paste a guide</button></div>
   </div>`;
+  const game = deckGame(deck);
+  const ids = [...(deck.legends || []), ...Object.keys(deck.main || {}), deck.commander].filter(Boolean);
   return html`<div>
-    ${g.quick && html`<div class="howto-quick"><h4>Quick — how to play</h4><${GuideText} text=${g.quick} /></div>`}
-    ${g.full && html`<h4>Full guide</h4><${GuideText} text=${g.full} />`}
+    ${g.quick && html`<div class="howto-quick"><h4>Quick — how to play</h4><${GuideText} text=${g.quick} ctx=${linkCtx(game, { deck: ids })} /></div>`}
+    ${g.full && html`<h4>Full guide</h4><${GuideText} text=${g.full} ctx=${linkCtx(game, { deck: ids })} />`}
     <div class="row gap howto-actions"><button class="btn grow" onClick=${onEdit}>Edit guide</button><button class="btn grow" onClick=${onAsk}>Ask Claude to improve it</button></div>
     ${g.updated && html`<p class="small muted">Guide updated ${new Date(g.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>`}
   </div>`;
@@ -1070,10 +1074,10 @@ function GoogleSignIn({ busy }) {
 let pendingAsk = null;   // set by "Ask about this card with other cards" on a card's page
 
 /** Claude's answer as text: paragraphs, numbered steps and **bold**. */
-const richLine = l => l.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? html`<b>${part}</b>` : part));
-function Thread({ thread, busy, status }) {
+const richLine = (l, ctx) => l.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? html`<b>${linkText(part, ctx)}</b>` : linkText(part, ctx)));
+function Thread({ thread, busy, status, game }) {
   return html`<div class="ai-thread">${thread.map(m => html`<div class=${cx('ai-msg', m.role)}>${m.content.split(/\n+/).filter(Boolean).map(l =>
-      html`<p class=${/^\s*(\d+[.)]|[-•])\s/.test(l) ? 'step' : ''}>${richLine(l.replace(/^#+\s*/, ''))}</p>`)}</div>`)}
+      html`<p class=${/^\s*(\d+[.)]|[-•])\s/.test(l) ? 'step' : ''}>${richLine(l.replace(/^#+\s*/, ''), m.role === 'assistant' ? linkCtx(game) : null)}</p>`)}</div>`)}
     ${busy && html`<div class="ai-msg assistant"><div class="row gap"><div class="spinner small" /><span class="small muted">${status || 'Thinking…'}</span></div></div>`}</div>`;
 }
 
@@ -1091,6 +1095,129 @@ const ASK_EXAMPLES = {
   cyberpunk: ['What happens step by step when I play this?', 'Does this trigger if my Unit is defeated in a fight?', 'Can I Call a Legend and Go Solo in the same turn?'],
   mtg: ['If I cast this, what triggers and in what order?', 'Does this combo go infinite?', 'What happens if my opponent responds with removal?'],
 };
+
+// ---------------------------------------------------------------- links in text: card names → card page, game words → meaning
+// Used in deck guides, card text, "In plain words" and Claude's answers. A tapped link opens a "peek" sheet on top of
+// whatever is open (App renders it), so you never lose your place.
+const peek = to => dispatchEvent(new CustomEvent('deckscan:peek', { detail: to }));
+const LINK_SKIP = {
+  cyberpunk: new Set(['Unit', 'Legend', 'Gear', 'Program', 'Power', 'Play', 'Cost', 'Value', 'Hand', 'Deck', 'Field', 'Draw', 'Set', 'Move', 'Control',
+    'Friendly', 'Rival', 'Pay', 'Instead', 'This turn', 'Trigger', 'Effect', 'Colour', 'Face-up', 'Name and subtitle', 'Tag', 'Negative numbers',
+    'Card beats rules', 'Do as much as you can', 'Null (–)', 'You may', 'Up to', 'Can’t', 'Turn player', 'Flip', 'Look at', 'Shuffle', 'Base power']),
+  mtg: new Set(['Spell', 'Ability', 'Opponent', 'Control', 'X', 'Hand', 'Draw', 'Return', 'Life', 'Land', 'Creature', 'Permanent', 'Attack', 'Block',
+    'Target', 'Mana', 'Enters', 'Dies', 'Keyword', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Reveal']),
+};
+const AKA_SKIP = new Set(['die', 'dice', 'max', 'min', 'star', 'cred', 'money', 'name', 'own', 'owner', 'when', 'whenever', 'colon', 'react', 'reaction',
+  'red', 'blue', 'green', 'yellow', 'color', '8+', '€', 'arasaka', 'cyberware', 'netrunner', 'opponent', 'called', 'call', 'tags', 'power', 'cast', 'create',
+  'counters', 'die', 'attacker', 'blocker', 'tutor', 'bounce', 'mv']);
+const linkCache = new Map();
+const wordRe = new Map();
+const NB = '[\\p{L}\\p{N}]';
+const buildRe = keys => (keys.length ? new RegExp(`(?<!${NB})(${keys.sort((a, b) => b.length - a.length).map(reEsc).join('|')})(?!${NB})`, 'gu') : null);
+
+/** Card names (and safe short forms) → card id. In a deck, the deck's own cards win and their short names work too. */
+function cardLinks(game, deckIds = []) {
+  const key = `${game}|${deckIds.join()}|${db.cards.length}`;
+  if (linkCache.has(key)) return linkCache.get(key);
+  const map = new Map();   // alias → id, or null when two cards share it
+  const put = (a, id) => { if (!a || a.length < 3) return; map.set(a, map.has(a) && map.get(a) !== id ? null : id); };
+  for (const c of db.cards) {
+    if (c.game !== game) continue;
+    put(fullName(c), c.id);
+    put(c.n, c.id);
+    if (c.s) { put(`${c.n}: ${c.s}`, c.id); if (c.s.includes(' ')) put(c.s, c.id); }
+    if (game === 'cyberpunk' && c.n.length > 4) put(c.n.toUpperCase(), c.id);   // card text names cards in capitals
+  }
+  // the deck's cards: name alone, subtitle, first name, last word ("Radioport", "Viktor")
+  const local = new Map();
+  const add = (a, id) => { if (a && a.length >= 3) local.set(a, local.has(a) && local.get(a) !== id ? null : id); };
+  for (const id of deckIds) {
+    const c = db.cardById.get(id);
+    if (!c) continue;
+    add(c.n, id);
+    if (c.s) add(c.s, id);
+    const w = c.n.split(/\s+/);
+    if (w.length > 1 && w[0].length >= 4) add(w[0], id);
+    if (w.length > 1 && w[w.length - 1].length >= 6) add(w[w.length - 1], id);
+  }
+  for (const [a, id] of local) if (id) map.set(a, id); else if (!map.get(a) || deckIds.includes(map.get(a))) map.delete(a);
+  const keys = [...map].filter(([, id]) => id).map(([a]) => a);
+  const res = { re: buildRe(keys), map };
+  linkCache.set(key, res);
+  return res;
+}
+
+/** Glossary words → term. Keywords (Go Solo, Blocker, Flying…) only match as written; other words in any case. */
+function wordLinks(game) {
+  if (wordRe.has(game)) return wordRe.get(game);
+  const map = new Map();
+  for (const w of LEARN[game]?.words || []) {
+    if (LINK_SKIP[game]?.has(w.t)) continue;
+    const cs = w.g === 'keys';
+    // card-text trigger symbols ({Play}, {Attack}…) are plain verbs in prose: those link from the symbol only
+    if (cs && /^\{(Spend|Play|Attack|Call|Defeated)\}$/.test(w.t)) continue;
+    for (const a of [w.t.replace(/[{}]/g, ''), ...(w.aka || [])]) {
+      if (a.length < 3 || AKA_SKIP.has(a.toLowerCase()) || /[{}]/.test(a)) continue;
+      const k = a.toLowerCase();
+      if (!map.has(k)) map.set(k, { t: w.t, cs, a });
+    }
+  }
+  const keys = [...map.values()].map(x => x.a);
+  const res = { re: keys.length ? new RegExp(buildRe(keys).source, 'giu') : null, map };
+  wordRe.set(game, res);
+  return res;
+}
+
+/** Plain text → text with links. ctx = { game, deck: [card ids], self: card id not to link, seen: Set (words link once) }. */
+function linkText(text, ctx) {
+  if (!ctx?.game || !text) return text;
+  const out = [];
+  const words = wordLinks(ctx.game);
+  const pushWords = s => {
+    if (!s) return;
+    if (!words.re) { out.push(s); return; }
+    let last = 0;
+    for (const m of s.matchAll(words.re)) {
+      const w = words.map.get(m[1].toLowerCase());
+      if (!w || (w.cs && m[1] !== w.a) || ctx.seen?.has(w.t)) continue;
+      ctx.seen?.add(w.t);
+      out.push(s.slice(last, m.index));
+      out.push(html`<a class="lk lk-word" href="#" onClick=${e => { e.preventDefault(); e.stopPropagation(); peek({ word: w.t, game: ctx.game }); }}>${m[1]}</a>`);
+      last = m.index + m[1].length;
+    }
+    out.push(s.slice(last));
+  };
+  const cards = cardLinks(ctx.game, ctx.deck || []);
+  let last = 0;
+  if (cards.re) for (const m of text.matchAll(cards.re)) {
+    const id = cards.map.get(m[1]);
+    if (!id || id === ctx.self) continue;
+    pushWords(text.slice(last, m.index));
+    out.push(html`<a class="lk lk-card" href="#" onClick=${e => { e.preventDefault(); e.stopPropagation(); peek({ card: id }); }}>${m[1]}</a>`);
+    last = m.index + m[1].length;
+  }
+  pushWords(text.slice(last));
+  return out;
+}
+const linkCtx = (game, extra = {}) => ({ game, seen: new Set(), ...extra });
+
+/** A game word on its own sheet (tapped in a guide, card text or answer). */
+function WordSheet({ game, term, onClose }) {
+  const w = findWord(game, term);
+  if (!w) return null;
+  const ctx = linkCtx(game);
+  return html`<${Sheet} title=${w.t.replace(/[{}]/g, '')} onClose=${onClose}>
+    <div class="word-peek">
+      <div class="word-s">${inl(w.s, t => peek({ word: t, game }))}</div>
+      ${w.d && html`<div class="word-more"><${LearnText} text=${w.d} onWord=${t => peek({ word: t, game })} /></div>`}
+      ${w.rule && html`<p class="small muted">Official rules ${w.rule}</p>`}
+      <div class="row gap wrap">
+        <button class="btn small" onClick=${() => { onClose(); openRules({ view: 'words', word: w.t }); }}>Open in Rules</button>
+        <button class="btn small" onClick=${() => { onClose(); openRules({ ask: `What does “${w.t.replace(/[{}]/g, '')}” mean in ${game === 'mtg' ? 'Magic: The Gathering' : 'the Cyberpunk TCG'}? Explain simply with an example.`, view: 'ask' }); }}><${Icon} name="ask" size="14" /> Ask about this</button>
+      </div>
+    </div>
+  <//>`;
+}
 
 // ---------------------------------------------------------------- RULES: how to play, words, official rules, ask Claude
 let pendingRules = null;   // { view, word, q, ask } set by other screens before opening #rules
@@ -1157,7 +1284,8 @@ function Passage({ p, flat = false }) {
   if (/^!Figure/.test(p.text.replace(/^\S+\s/, ''))) return null;
   if (p.kind === 'faq') {
     const m = p.text.match(/^(.*?):?\s*Q:\s*(.*?)\s*A:\s*(.*)$/s);
-    return html`<div class="rp faq">${m?.[1] && html`<div class="rp-card">${m[1].replace(/:$/, '')}</div>`}
+    const cardId = m?.[1] && cardLinks('cyberpunk').map.get(m[1].replace(/:$/, ''));
+    return html`<div class="rp faq">${m?.[1] && (cardId ? html`<button class="lk lk-card rp-card" onClick=${() => peek({ card: cardId })}>${m[1].replace(/:$/, '')}</button>` : html`<div class="rp-card">${m[1].replace(/:$/, '')}</div>`)}
       <div><b>Q:</b> ${inl(cleanPassage({ ...p, text: m ? m[2] : p.text }).text)}</div><div><b>A:</b> ${inl(m ? m[3] : '')}</div></div>`;
   }
   const c = cleanPassage(p);
@@ -1336,7 +1464,7 @@ function AskView({ embedded = false, seed = null }) {
       <button class="chip" onClick=${() => setPick(true)}><${Icon} name="plus" size="14" /> Add card</button>
     </div>
     ${pick && html`<${CardPicker} game=${game} onClose=${() => setPick(false)} onPick=${id => { setAttached(a => (a.includes(id) ? a : [...a, id])); setPick(false); }} />`}
-    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} />`}
+    ${(thread.length > 0 || busy) && html`<${Thread} thread=${thread} busy=${busy} status=${status} game=${game} />`}
     ${err && html`<p class="small bad-text">${err}</p>`}
     ${!thread.length && html`<div class="chips">${ASK_EXAMPLES[game].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>`}
     <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'e.g. "I play Jackie, then Dex attacks — does Jackie trigger again?"'} value=${q} onInput=${e => setQ(e.target.value)} />
@@ -1473,6 +1601,9 @@ function App() {
   const [ready, setReady] = useState(false);
   const [fail, setFail] = useState('');
   const [tab, setTab] = useState(() => hashTab() || 'scan');
+  const [peekTo, setPeek] = useState(null);   // { card } or { word, game } opened from a link anywhere
+  useEffect(() => { const h = e => setPeek(e.detail); addEventListener('deckscan:peek', h); return () => removeEventListener('deckscan:peek', h); }, []);
+  useEffect(() => setPeek(null), [tab]);
   const [visit, setVisit] = useState(0);   // remounts a tab opened again from another screen (e.g. a word on a card page)
   const [msg, setMsg] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
@@ -1503,6 +1634,8 @@ function App() {
     </main>
     <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><${Icon} name=${k} /><span>${label}</span></button>`)}</nav>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
+    ${peekTo?.card && html`<${CardSheet} key=${peekTo.card} cardId=${peekTo.card} onClose=${() => setPeek(null)} />`}
+    ${peekTo?.word && html`<${WordSheet} key=${peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${() => setPeek(null)} />`}
   </div>`;
 }
 
