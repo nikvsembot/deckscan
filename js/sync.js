@@ -1,6 +1,7 @@
 // Phone <-> PC sync through Firebase (Google sign-in + Firestore, works offline and catches up).
 // Data lives under users/{uid}/coll/{printingId} = {n, f} and users/{uid}/decks/{deckId}.
 import { FIREBASE_CONFIG, GOOGLE_CLIENT_ID } from './config.js';
+import { mats } from './theme.js';
 import { store } from './store.js';
 
 let fb = null, auth = null, fsdb = null, unsubs = [];
@@ -194,11 +195,22 @@ async function attach(user) {
     snap.forEach(d => { decks[d.id] = d.data(); });
     store.replaceDecks(decks);
   }, () => {}));
+  // Playmat images (themes): one small JPEG per document, private to this account.
+  mats.remote = {
+    push: ({ synced, ...m }) => fb.setDoc(fb.doc(fsdb, ...base, 'mats', m.id), m).catch(e => sync.set({ error: 'Saving a mat failed: ' + e.message })),
+    remove: id => fb.deleteDoc(fb.doc(fsdb, ...base, 'mats', id)).catch(() => {}),
+  };
+  unsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'mats'), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ ...d.data(), id: d.id }));
+    mats.fromRemote(list);
+  }, () => {}));
 }
 
 function detach() {
   for (const u of unsubs) u();
   unsubs = [];
   store.remote = null;
+  mats.remote = null;
   sync.set({ status: 'signedout', user: null });
 }

@@ -11,6 +11,7 @@ import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines }
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText } from './share.js';
+import { mats, PALETTES, DEFAULT_THEME, resolveTheme, applyTheme, fileToMat } from './theme.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -30,6 +31,11 @@ function useSync() {
   const [, force] = useState(0);
   useEffect(() => sync.on(() => force(x => x + 1)), []);
   return sync;
+}
+function useMats() {
+  const [list, setList] = useState(mats.list);
+  useEffect(() => mats.subscribe(setList), []);
+  return list;
 }
 
 let toastFn = () => {};
@@ -1110,6 +1116,70 @@ function AiSettings() {
   </section>`;
 }
 
+// ---------------------------------------------------------------- Look: colour themes + playmat backgrounds
+function ThemePicker({ game, value, onPick, matList }) {
+  return html`<div class="theme-grid">
+    ${PALETTES[game].map(p => html`<button class=${cx('theme-opt', value === p.id && 'on')} aria-pressed=${value === p.id} onClick=${() => onPick(p.id)}>
+      <span class="swatch" style=${{ background: p.bg || '#0a0b0f', borderColor: p.line || '#282c37' }}><i style=${{ background: p.acc }} /><i style=${{ background: p.acc2 }} /></span>
+      <span class="theme-name">${p.name}</span><span class="theme-note">${p.note}</span></button>`)}
+    ${[...matList].sort((a, b) => ({ made: 0, template: 1 }[a.kind] ?? 2) - ({ made: 0, template: 1 }[b.kind] ?? 2) || a.name.localeCompare(b.name)).map(m => html`<button class=${cx('theme-opt', value === 'mat:' + m.id && 'on')} aria-pressed=${value === 'mat:' + m.id} onClick=${() => onPick('mat:' + m.id)}>
+      <span class="swatch img" style=${{ backgroundImage: `url("${m.thumb}")`, borderColor: m.palette?.acc }} />
+      <span class="theme-name">${m.name}</span><span class="theme-note">${{ made: 'Our mat', template: 'Kabuki Craft Shack' }[m.kind] || 'Your image'}</span></button>`)}
+  </div>`;
+}
+
+function ThemeSettings() {
+  const s = useStore();
+  const sy = useSync();
+  const list = useMats();
+  const game = useGame(s);
+  const theme = { ...DEFAULT_THEME, ...(s.settings.theme || {}) };
+  const [busy, setBusy] = useState('');
+  const [manage, setManage] = useState(false);
+  const [del, setDel] = useState(null);
+  const fileRef = useRef(null);
+  const pick = (g, id) => store.set({ theme: { ...theme, [g]: id } });
+  const add = async e => {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    const added = [];
+    for (const [i, f] of files.entries()) {
+      setBusy(`Adding ${i + 1} of ${files.length}…`);
+      try { added.push(await mats.put(await fileToMat(f))); } catch (err) { toast(`${f.name}: ${err.message}`); }
+    }
+    setBusy('');
+    if (added.length === 1) pick(game, 'mat:' + added[0].id);
+    if (added.length) toast(added.length === 1 ? `Added “${added[0].name}”` : `Added ${added.length} playmats — tap one to use it`);
+  };
+  const dim = s.settings.matDim ?? 0.72;
+  const usesMat = Object.values(theme).some(v => String(v).startsWith('mat:'));
+  return html`<section><h4>Look</h4>
+    <p class="small muted">The look changes by itself when you switch between Cyberpunk and Magic. Pick a colour theme or one of your playmats for each game.</p>
+    <div class="label">Cyberpunk</div>
+    <${ThemePicker} game="cyberpunk" value=${theme.cyberpunk} matList=${list} onPick=${id => pick('cyberpunk', id)} />
+    ${hasGame('mtg') && html`<div class="label">Magic</div>
+    <${ThemePicker} game="mtg" value=${theme.mtg} matList=${list} onPick=${id => pick('mtg', id)} />`}
+    ${usesMat && html`<label class="field">Playmat brightness
+      <input type="range" min="0.1" max="0.65" step="0.05" value=${(1 - dim).toFixed(2)} onInput=${e => store.set({ matDim: +(1 - +e.target.value).toFixed(2) })} /></label>`}
+    <input ref=${fileRef} type="file" accept="image/*" multiple hidden onChange=${add} />
+    <div class="row gap wrap">
+      <button class="btn" disabled=${!!busy} onClick=${() => fileRef.current?.click()}>${busy || '+ Add playmat images'}</button>
+      ${list.length > 0 && html`<button class="btn small" onClick=${() => setManage(!manage)}>${manage ? 'Done' : 'Manage playmats'}</button>`}
+    </div>
+    <p class="small muted">Pick one or more images (a playmat design, a wallpaper…). They're shrunk to a light copy and kept private: on this device${sy.user ? ' and in your account, so your other devices get them too' : ' (sign in to get them on your other devices)'}.</p>
+    ${manage && html`<div class="list">${list.map(m => html`<div class="deck-card">
+      <span class="mat-thumb" style=${{ backgroundImage: `url("${m.thumb}")` }} />
+      <input class="input grow" value=${m.name} aria-label="Playmat name" onChange=${e => mats.rename(m.id, e.target.value.trim() || m.name)} />
+      <button class="icon-btn" aria-label="Delete playmat" onClick=${() => setDel(m)}><${Icon} name="x" size="16" /></button></div>`)}</div>`}
+    ${del && html`<${Confirm} text=${`Delete the playmat “${del.name}”?`} yes="Delete" onYes=${() => {
+      mats.remove(del.id);
+      const t = { ...theme };
+      for (const g of Object.keys(t)) if (t[g] === 'mat:' + del.id) t[g] = DEFAULT_THEME[g];
+      store.set({ theme: t });
+    }} onClose=${() => setDel(null)} />`}
+  </section>`;
+}
+
 function SettingsView({ installEvt }) {
   const s = useStore();
   const sy = useSync();
@@ -1134,6 +1204,8 @@ function SettingsView({ installEvt }) {
   return html`<div class="page settings">
     <h2>Settings</h2>
     ${installEvt && html`<button class="btn primary" onClick=${() => installEvt.prompt()}>Install app on this device</button>`}
+
+    <${ThemeSettings} />
 
     <section><h4>Sync (phone ↔ PC)</h4>
       ${sy.status === 'off' ? html`<p class="muted small">Sync isn’t set up yet. Cards are saved on this device.</p>`
@@ -1180,6 +1252,10 @@ function SettingsView({ installEvt }) {
 const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['ask', 'Ask'], ['decks', 'Decks'], ['settings', 'Settings']];
 
 function App() {
+  const s = useStore();
+  const matList = useMats();
+  const game = useGame(s);
+  useEffect(() => { applyTheme(resolveTheme(game, s.settings, matList), s.settings.matDim ?? 0.72); }, [game, s.settings.theme, s.settings.matDim, matList]);
   const [ready, setReady] = useState(false);
   const [fail, setFail] = useState('');
   const [tab, setTab] = useState(() => (TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'scan'));
@@ -1188,6 +1264,7 @@ function App() {
 
   useEffect(() => {
     loadData().then(() => setReady(true)).catch(e => setFail(e.message));
+    mats.load();
     initSync();
     const h = () => { const t = location.hash.slice(1); if (TABS.some(x => x[0] === t)) setTab(t); };
     addEventListener('hashchange', h);
@@ -1215,6 +1292,7 @@ function App() {
   </div>`;
 }
 
+applyTheme(resolveTheme(store.state.settings.game === 'mtg' ? 'mtg' : 'cyberpunk', store.state.settings, []), store.state.settings.matDim ?? 0.72);
 render(html`<${App} />`, document.getElementById('app'));
 // For Claude working in the user's browser: read the collection and save decks through the app itself.
 window.deckscan = {
