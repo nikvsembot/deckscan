@@ -72,7 +72,7 @@ const Icon = ({ name, size = 22 }) => {
 };
 
 // ---------------------------------------------------------------- shared UI
-function Thumb({ pid, big = false }) {
+function Thumb({ pid, big = false, small = false }) {
   const ref = useRef(null);
   const [src, setSrc] = useState(null);
   const [tries, setTries] = useState(0);
@@ -90,9 +90,38 @@ function Thumb({ pid, big = false }) {
     return () => { alive = false; io.disconnect(); };
   }, [pid, on, tries]);
   const c = cardOf(pid);
-  return html`<div ref=${ref} class=${cx('thumb', big && 'big')} style=${{ '--c': COLORS[c?.c] || '#666' }}>
+  return html`<div ref=${ref} class=${cx('thumb', big && 'big', small && 'small')} style=${{ '--c': COLORS[c?.c] || '#666' }}>
     ${src ? html`<img src=${src} alt=${fullName(c)} loading="lazy" onError=${() => { setSrc(null); if (tries < 1) setTries(tries + 1); }} />`
       : html`<span>${(c?.n || '?').slice(0, 2)}</span>`}
+  </div>`;
+}
+
+/** The printing to show for a card: one you own, else the first. */
+function thumbPid(cardId) {
+  const prs = db.prByCard.get(cardId) || [];
+  const coll = store.state.coll;
+  return (prs.find(p => coll[p.id]?.n || coll[p.id]?.f) || prs[0])?.id;
+}
+
+/** Full-screen card picture: tap to zoom in/out, tap outside or ✕ to close. */
+function Lightbox({ pid, onClose }) {
+  const [src, setSrc] = useState(null);
+  const [zoom, setZoom] = useState(false);
+  const c = cardOf(pid);
+  useEffect(() => {
+    let alive = true;
+    imageUrl(pid).then(u => alive && setSrc(u ? u.replace('/normal/', '/large/') : ''));
+    const esc = e => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', esc);
+    return () => { alive = false; removeEventListener('keydown', esc); };
+  }, [pid]);
+  return html`<div class="lightbox" role="dialog" aria-label=${fullName(c)} onClick=${onClose}>
+    <button class="lb-close" aria-label="Close" onClick=${onClose}><${Icon} name="x" size="22" /></button>
+    <div class=${cx('lb-scroll', zoom && 'zoom')} onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+      ${src === null ? html`<div class="spinner" />` : src ? html`<img src=${src} alt=${fullName(c)} onClick=${e => { e.stopPropagation(); setZoom(!zoom); }} />`
+        : html`<p class="muted">No picture for this card.</p>`}
+    </div>
+    <p class="lb-hint">${zoom ? 'Drag to look around · tap the card to zoom out' : 'Tap the card to zoom in · tap outside to close'}</p>
   </div>`;
 }
 
@@ -268,10 +297,12 @@ function CardSheet({ cardId, focus, onClose, onAdd }) {
   const c = db.cardById.get(cardId);
   const prs = db.prByCard.get(cardId) || [];
   const [sel, setSel] = useState(focus || prs[0]?.id);
+  const [big, setBig] = useState(false);
   if (!c) return null;
   return html`<${Sheet} title=${fullName(c)} onClose=${onClose}>
     <div class="card-detail">
-      <${Thumb} pid=${sel} big />
+      <button class="thumb-btn" aria-label="Show the card bigger" onClick=${() => setBig(true)}><${Thumb} pid=${sel} big /><span class="zoom-badge"><${Icon} name="search" size="14" /></span></button>
+      ${big && html`<${Lightbox} pid=${sel} onClose=${() => setBig(false)} />`}
       <div class="meta">
         <div><${Dot} color=${c.c} /> ${c.game === 'mtg' ? c.tl : `${c.c} ${c.t}`}</div>
         <div class="muted">${c.game === 'mtg'
@@ -743,7 +774,7 @@ function DeckEditor({ deck, onBack }) {
     ${view === 'deck' && html`
       ${isMtg ? chk.ramText && html`<p class="small muted">${chk.ramText}</p>` : html`<h4>Legends <span class="muted small">${chk.ramText}</span></h4>
       <div class="list">${deck.legends.map(id => { const c = db.cardById.get(id); return c && html`<div class="deck-card">
-        <${Dot} color=${c.c} /><span class="grow" onClick=${() => setOpen(id)}>${fullName(c)} <span class="muted small">RAM ${c.ram}</span></span>
+        <button class="deck-open grow" onClick=${() => setOpen(id)}><${Thumb} pid=${thumbPid(id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)} <span class="muted small">RAM ${c.ram}</span></span></button>
         <span class=${cx('own', own(id) >= 1 ? 'yes' : 'no')}>${own(id) >= 1 ? 'owned' : 'missing'}</span>
         <button class="icon-btn" aria-label="Remove" onClick=${() => save({ legends: deck.legends.filter(x => x !== id) })}><${Icon} name="x" size="16" /></button></div>`; })}
         ${deck.legends.length < 3 && html`<button class="btn small" onClick=${() => { setTypeF(['Legend']); setView('add'); }}>+ Add Legend (${3 - deck.legends.length} left)</button>`}
@@ -751,7 +782,7 @@ function DeckEditor({ deck, onBack }) {
       ${sections.map(t => { const list = mainCards.filter(x => (t === 'Other' ? !types.includes(x.c.t) : x.c.t === t)); return list.length > 0 && html`
         <h4>${t === 'Sorcery' ? 'Sorceries' : t === 'Other' ? 'Other' : t + 's'} <span class="muted small">${list.reduce((a, x) => a + x.n, 0)}</span></h4>
         <div class="list">${list.map(({ c, n }) => html`<div class=${cx('deck-card', !chk.fits(c) && 'illegal')}>
-          <${Dot} color=${c.c} /><span class="grow" onClick=${() => setOpen(c.id)}>${fullName(c)} <span class="muted small">${info(c)}</span></span>
+          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)} <span class="muted small">${info(c)}</span></span></button>
           <span class=${cx('own', own(c.id) >= n ? 'yes' : 'no')}>${Math.min(own(c.id), n)}/${n}</span>
           <${Stepper} value=${n} max=${copyLimit(deck, c)} label="Copies" onChange=${d => setCount(c.id, d)} /></div>`)}</div>`; })}
       ${!mainCards.length && html`<p class="muted">No cards yet. Tap “Add cards”.</p>`}`}
@@ -766,8 +797,8 @@ function DeckEditor({ deck, onBack }) {
       </div>
       <div class="list">${results.map(c => {
         const inDeck = !isMtg && c.t === 'Legend' ? (deck.legends.includes(c.id) ? 1 : 0) : deck.main[c.id] || 0;
-        return html`<div class="deck-card"><${Dot} color=${c.c} />
-          <span class="grow" onClick=${() => setOpen(c.id)}>${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div></span>
+        return html`<div class="deck-card">
+          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div></span></button>
           ${inDeck > 0 && html`<span class="qty">×${inDeck}</span>`}
           <button class="icon-btn add" aria-label="Add to deck" onClick=${() => addCard(c)}><${Icon} name="plus" /></button></div>`;
       })}</div>`}
@@ -776,7 +807,7 @@ function DeckEditor({ deck, onBack }) {
       ${!need.missing.length ? html`<p class="muted">You own every card in this deck.</p>` : html`
       <p class="small muted">Cheapest version on Cardmarket (trend price) for each card you still need.</p>
       <div class="list">${need.missing.map(m => html`<div class="deck-card">
-        <${Dot} color=${m.card.c} /><span class="grow">${fullName(m.card)}<div class="small muted">need ${m.need} more${m.cheap ? ` · ${eur(m.cheap.v)} each (${setShort(db.prById.get(m.cheap.pid).set)})` : ''}</div></span>
+        <button class="deck-open grow" onClick=${() => setOpen(m.card.id)}><${Thumb} pid=${m.cheap?.pid || thumbPid(m.card.id)} small /><span><${Dot} color=${m.card.c} /> ${fullName(m.card)}<div class="small muted">need ${m.need} more${m.cheap ? ` · ${eur(m.cheap.v)} each (${setShort(db.prById.get(m.cheap.pid).set)})` : ''}</div></span></button>
         <b>${eur(m.cost)}</b>
         <a class="icon-btn" aria-label="Open on Cardmarket" href=${m.cheap ? cmLink(m.cheap.pid) : CM_SEARCH(m.card.n, game)} target="_blank" rel="noopener"><${Icon} name="ext" size="18" /></a></div>`)}</div>
       <div class="stat-row"><span>Total to complete</span><b class="total">${eur(need.missingCost)}</b></div>`}`}
