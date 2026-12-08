@@ -248,3 +248,9 @@ main.tab-scan { height: 100dvh; display: flex; flex-direction: column; padding-b
 .howto-input { white-space: pre-wrap; min-height: 260px; font: 13px/1.45 system-ui, sans-serif; }
 .howto-empty { margin: 8px 0; }
 .tabs2 button { white-space: nowrap; }
+
+/* Cost / Power / RAM filters */
+.statf { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px; }
+.statf-row { display: flex; align-items: center; gap: 8px; }
+.statf-label { min-width: 64px; }
+.statf-row .chips { margin: 0; }

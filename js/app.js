@@ -166,16 +166,71 @@ const useGame = s => (hasGame(s.settings.game) ? s.settings.game : 'cyberpunk');
 const setGame = g => store.set({ game: g });
 
 // ---------------------------------------------------------------- card search (manual add, deck builder)
-function filterCards({ q = '', colors = [], types = [], game = null }) {
+// Cost / Power / RAM filters (Magic: mana value / power). Each is a set of buckets like "3", "1–2" or "7+".
+const STAT_FILTERS = {
+  cyberpunk: [
+    { key: 'cost', label: 'Cost', buckets: ['0', '1', '2', '3', '4', '5', '6', '7+'] },
+    { key: 'pw', label: 'Power', buckets: ['0', '1–2', '3–4', '5–6', '7–9', '10+'] },
+    { key: 'ram', label: 'RAM', buckets: ['1', '2', '3', '4', '5', '6'] },
+  ],
+  mtg: [
+    { key: 'cost', label: 'Mana value', buckets: ['0', '1', '2', '3', '4', '5', '6', '7+'] },
+    { key: 'pw', label: 'Power', buckets: ['0', '1', '2', '3', '4', '5', '6+'] },
+  ],
+};
+const statOf = (c, key) => { const v = c?.[key]; const n = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(n) ? n : null; };
+const inBucket = (n, b) => {
+  const m = b.match(/^(\d+)(?:[–-](\d+)|(\+))?$/);
+  if (!m) return false;
+  const lo = +m[1];
+  return m[3] ? n >= lo : m[2] ? n >= lo && n <= +m[2] : n === lo;
+};
+const statsActive = stats => Object.values(stats || {}).reduce((a, v) => a + (v?.length ? 1 : 0), 0);
+function matchesStats(c, stats) {
+  for (const [key, buckets] of Object.entries(stats || {})) {
+    if (!buckets?.length) continue;
+    const n = statOf(c, key);
+    if (n == null || !buckets.some(b => inBucket(n, b))) return false;
+  }
+  return true;
+}
+// Sorting cards by a stat: low to high, cards without that stat last, then by name.
+const STAT_SORT = { cost: 'cost', power: 'pw', ram: 'ram' };
+const byStat = key => (a, b) => {
+  const x = statOf(a, key), y = statOf(b, key);
+  return (x == null) - (y == null) || (x ?? 0) - (y ?? 0) || fullName(a).localeCompare(fullName(b));
+};
+
+function filterCards({ q = '', colors = [], types = [], game = null, stats = null }) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return db.cards.filter(c => {
     if (game && c.game !== game) return false;
     if (colors.length && !colors.includes(c.c)) return false;
     if (types.length && !types.includes(c.t)) return false;
+    if (stats && !matchesStats(c, stats)) return false;
     if (!words.length) return true;
     const hay = `${c.n} ${c.s} ${c.tags.join(' ')} ${c.t} ${c.tl || ''}`.toLowerCase();
     return words.every(w => hay.includes(w));
   });
+}
+
+const statLine = c => (c.game === 'mtg'
+  ? [c.cost != null && `MV ${c.cost}`, c.pw != null && `${c.pw}/${c.tough}`]
+  : [c.cost != null && `cost ${c.cost}`, c.pw != null && `power ${c.pw}`, c.ram != null && `RAM ${c.ram}`]).filter(Boolean).join(' · ');
+
+/** "Cost · Power · RAM" filter chips, folded behind one button so the screen stays short. */
+function StatFilters({ game, value, onChange }) {
+  const [openF, setOpenF] = useState(false);
+  const defs = STAT_FILTERS[game] || [];
+  const n = statsActive(value);
+  return html`<div class="statf">
+    <div class="row gap wrap">
+      <button class=${cx('chip', (openF || n > 0) && 'on')} onClick=${() => setOpenF(!openF)}>${defs.map(d => d.label).join(' · ')}${n ? ` (${n})` : ''} ${openF ? '▴' : '▾'}</button>
+      ${n > 0 && html`<button class="chip" onClick=${() => onChange({})}>Clear</button>`}
+    </div>
+    ${openF && defs.map(d => html`<div class="statf-row"><span class="statf-label small muted">${d.label}</span>
+      <${ChipToggle} options=${d.buckets} value=${value[d.key] || []} onChange=${v => onChange({ ...value, [d.key]: v })} /></div>`)}
+  </div>`;
 }
 
 function ChipToggle({ options, value, onChange, render: r = x => x }) {
@@ -527,9 +582,10 @@ function LibraryView() {
   const [owned, setOwned] = useState(true);
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
+  const [stats, setStats] = useState({});
   const [open, setOpen] = useState(null);
   const game = useGame(s);
-  useEffect(() => { setColors([]); setTypes([]); setSetF(''); }, [game]);
+  useEffect(() => { setColors([]); setTypes([]); setSetF(''); setStats({}); if (game === 'mtg' && sort === 'ram') setSort('value'); }, [game]);
 
   const totals = useMemo(() => {
     let v = 0, n = 0, u = 0;
@@ -541,7 +597,7 @@ function LibraryView() {
   }, [s.coll, game]);
 
   const rows = useMemo(() => {
-    const ids = new Set(filterCards({ q, colors, types, game }).map(c => c.id));
+    const ids = new Set(filterCards({ q, colors, types, game, stats }).map(c => c.id));
     let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
     const val = p => { const e = s.coll[p.id] || {}; return (e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0); };
@@ -551,9 +607,9 @@ function LibraryView() {
       name: (a, b) => fullName(cardOf(a.id)).localeCompare(fullName(cardOf(b.id))),
       number: (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, '')),
       recent: (a, b) => (s.coll[b.id]?.t || 0) - (s.coll[a.id]?.t || 0),
-    }[sort];
+    }[sort] || ((a, b) => byStat(STAT_SORT[sort])(cardOf(a.id), cardOf(b.id)) || (price(b.id) || 0) - (price(a.id) || 0));
     return list.sort(by);
-  }, [s.coll, q, colors, types, owned, sort, setF, game]);
+  }, [s.coll, q, colors, types, owned, sort, setF, game, stats]);
 
   return html`<div class="page">
     <${GameSwitch} value=${game} onChange=${setGame} />
@@ -566,6 +622,7 @@ function LibraryView() {
     <input class="input" type="search" placeholder="Search cards, tags…" value=${q} onInput=${e => setQ(e.target.value)} />
     <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
     <${ChipToggle} options=${GAME_TYPES[game]} value=${types} onChange=${setTypes} />
+    <${StatFilters} game=${game} value=${stats} onChange=${setStats} />
     <div class="row gap wrap">
       <button class=${cx('chip', owned && 'on')} onClick=${() => setOwned(!owned)}>${owned ? 'My cards' : 'All cards'}</button>
       <select class="select" value=${setF} onChange=${e => setSetF(e.target.value)} aria-label="Set">
@@ -573,7 +630,9 @@ function LibraryView() {
         ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
       </select>
       <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
-        <option value="value">Sort: value</option><option value="price">Sort: price</option><option value="name">Sort: name</option><option value="number">Sort: set & number</option><option value="recent">Sort: recently added</option>
+        <option value="value">Sort: € worth of my copies</option><option value="price">Sort: € price per card</option>
+        <option value="cost">Sort: ${game === 'mtg' ? 'mana value' : 'cost'} (low → high)</option><option value="power">Sort: power (low → high)</option>${game !== 'mtg' && html`<option value="ram">Sort: RAM (low → high)</option>`}
+        <option value="name">Sort: name</option><option value="number">Sort: set & number</option><option value="recent">Sort: recently added</option>
       </select>
     </div>
     ${!rows.length && html`<p class="muted center">${owned && !Object.keys(s.coll).length ? 'No cards yet. Scan some on the Scan tab.' : 'No cards match.'}</p>`}
@@ -585,7 +644,7 @@ function LibraryView() {
           <div class="grow left">
             <div class="name">${fullName(c)}</div>
             <div class="small muted">${prLabel(p)} · ${p.r}</div>
-            <div class="small">${eur(price(p.id))} each</div>
+            <div class="small">${eur(price(p.id))} each${statLine(c) ? html` <span class="muted">· ${statLine(c)}</span>` : ''}</div>
           </div>
           <div class="col-end">
             ${k > 0 ? html`<span class="qty">×${e.n || 0}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>` : html`<span class="muted small">—</span>`}
@@ -760,6 +819,8 @@ function DeckEditor({ deck, onBack }) {
   const [colors, setColors] = useState([]);
   const [fits, setFits] = useState(true);
   const [ownedOnly, setOwnedOnly] = useState(false);
+  const [stats, setStats] = useState({});
+  const [addSort, setAddSort] = useState('cost');
   const [view, setView] = useState('deck');
   const [del, setDel] = useState(false);
   const [share, setShare] = useState(false);
@@ -790,11 +851,12 @@ function DeckEditor({ deck, onBack }) {
     else setCount(c.id, 1);
   };
   const results = useMemo(() => {
-    let r = filterCards({ q, types: typeF, colors, game });
+    let r = filterCards({ q, types: typeF, colors, game, stats });
     if (fits && !isMtg) r = r.filter(c => c.t === 'Legend' || chk.fits(c));
     if (ownedOnly) r = r.filter(c => own(c.id) > 0);
+    r = [...r].sort(addSort === 'name' ? (a, b) => fullName(a).localeCompare(fullName(b)) : byStat(STAT_SORT[addSort]));
     return r.slice(0, 80);
-  }, [q, typeF, colors, fits, ownedOnly, deck, s.coll]);
+  }, [q, typeF, colors, fits, ownedOnly, deck, s.coll, stats, addSort]);
 
   const mainCards = Object.entries(deck.main).map(([id, n]) => ({ c: db.cardById.get(id), n })).filter(x => x.c)
     .sort((a, b) => types.indexOf(a.c.t) - types.indexOf(b.c.t) || (a.c.cost ?? 0) - (b.c.cost ?? 0) || a.c.n.localeCompare(b.c.n));
@@ -852,9 +914,13 @@ function DeckEditor({ deck, onBack }) {
       <input class="input" type="search" placeholder="Search…" value=${q} onInput=${e => setQ(e.target.value)} />
       <${ChipToggle} options=${types} value=${typeF} onChange=${setTypeF} />
       <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
+      <${StatFilters} game=${game} value=${stats} onChange=${setStats} />
       <div class="row gap wrap">
         ${!isMtg && html`<button class=${cx('chip', fits && 'on')} onClick=${() => setFits(!fits)}>Fits my Legends</button>`}
         <button class=${cx('chip', ownedOnly && 'on')} onClick=${() => setOwnedOnly(!ownedOnly)}>Only cards I own</button>
+        <select class="select" value=${addSort} onChange=${e => setAddSort(e.target.value)} aria-label="Sort">
+          <option value="cost">Sort: ${isMtg ? 'mana value' : 'cost'}</option><option value="power">Sort: power</option>${!isMtg && html`<option value="ram">Sort: RAM</option>`}<option value="name">Sort: name</option>
+        </select>
       </div>
       <div class="list">${results.map(c => {
         const inDeck = !isMtg && c.t === 'Legend' ? (deck.legends.includes(c.id) ? 1 : 0) : deck.main[c.id] || 0;
