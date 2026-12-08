@@ -924,16 +924,20 @@ function DeckEditor({ deck, onBack }) {
         </select>
       </div>
       <div class="list">${results.map(c => {
-        const inDeck = !isMtg && c.t === 'Legend' ? (deck.legends.includes(c.id) ? 1 : 0) : deck.main[c.id] || 0;
+        const legend = !isMtg && c.t === 'Legend';
+        const inDeck = legend ? (deck.legends.includes(c.id) ? 1 : 0) : deck.main[c.id] || 0;
+        // once a card is in the deck, its + becomes − count + so it can be taken out right here
+        const change = d => (d > 0 ? addCard(c) : legend ? save({ legends: deck.legends.filter(x => x !== c.id) }) : setCount(c.id, -1));
         return html`<div class="deck-card">
           <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div></span></button>
-          ${inDeck > 0 && html`<span class="qty">×${inDeck}</span>`}
-          <button class="icon-btn add" aria-label="Add to deck" onClick=${() => addCard(c)}><${Icon} name="plus" /></button></div>`;
+          ${inDeck > 0
+            ? html`<${Stepper} value=${inDeck} max=${legend ? 1 : copyLimit(deck, c)} label=${`Copies of ${c.n} in the deck`} onChange=${change} />`
+            : html`<button class="icon-btn add" aria-label="Add to deck" onClick=${() => addCard(c)}><${Icon} name="plus" /></button>`}</div>`;
       })}</div>`}
 
     ${view === 'missing' && html`
       ${!need.missing.length ? html`<p class="muted">You own every card in this deck.</p>` : html`
-      <p class="small muted">Cheapest version on Cardmarket (trend price) for each card you still need.</p>
+      <p class="small muted">Cards in this deck you don’t have enough copies of yet, with the cheapest version on Cardmarket (trend price).</p>
       <div class="list">${need.missing.map(m => html`<div class="deck-card">
         <button class="deck-open grow" onClick=${() => setOpen(m.card.id)}><${Thumb} pid=${m.cheap?.pid || thumbPid(m.card.id)} small /><span><${Dot} color=${m.card.c} /> ${fullName(m.card)}<div class="small muted">need ${m.need} more${m.cheap ? ` · ${eur(m.cheap.v)} each (${setShort(db.prById.get(m.cheap.pid).set)})` : ''}</div></span></button>
         <b>${eur(m.cost)}</b>
