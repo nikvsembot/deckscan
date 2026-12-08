@@ -54,5 +54,7 @@ for (const [game, dir] of GAMES) {
   await fs.mkdir(path.join(HIST, 'ref'), { recursive: true });
   for (const f of ['cards.json', 'cards-text.json', 'prices.json', 'fp.json', 'fp.bin'])
     await fs.copyFile(path.join(dir, f), path.join(HIST, 'ref', `${game}-${f}`)).catch(() => {});
+  // the official rules passages (Comprehensive Rules + Rules FAQ), so Claude can read them too
+  if (game === 'cyberpunk') await fs.copyFile('data/rules/cyberpunk.json', path.join(HIST, 'ref', 'cyberpunk-rules.json')).catch(() => {});
   console.log(`${game}: ${L} day(s) of prices (${h.dates[0]} … ${h.dates.at(-1)}), ${Object.keys(h.n).length} printings`);
 }
