@@ -1,0 +1,320 @@
+/* Looks (Settings → Look). Each look recreates a playmat's style in the interface: its colours, type, frames,
+   label plates and background art. js/theme.js puts data-theme (colours) and data-style (frames + type) on <html>;
+   the previews in Settings carry the same attributes, so every rule that a preview needs is driven by variables. */
+
+@font-face { font-family: "Rajdhani"; font-weight: 500; font-display: swap; src: url(../fonts/rajdhani-500.woff2) format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-weight: 600; font-display: swap; src: url(../fonts/rajdhani-600.woff2) format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-weight: 700; font-display: swap; src: url(../fonts/rajdhani-700.woff2) format("woff2"); }
+@font-face { font-family: "Lilita One"; font-weight: 400; font-display: swap; src: url(../fonts/lilita-one-400.woff2) format("woff2"); }
+@font-face { font-family: "Cinzel"; font-weight: 700; font-display: swap; src: url(../fonts/cinzel-700.woff2) format("woff2"); }
+
+/* ------------------------------------------------------------------ what every look can change (defaults) */
+:root, [data-theme] {
+  --font-sys: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: var(--font-sys); --font-text: var(--font-sys); --font-head: var(--font); --font-label: var(--font);
+  --fs: 15px; --body-weight: 400;
+  --head-case: uppercase; --head-track: .04em; --head-weight: 800;
+  --label-case: uppercase; --label-track: .1em; --label-weight: 700;
+  --r: 2px; --rz: 2px; --row-r: var(--r); --cut: 0px;
+  --frame: var(--line); --frame2: var(--acc2);
+  --page-bg: none;
+  --zone-bg: var(--panel); --zone-bd: 1px solid var(--line); --zone-clip: none; --zone-shadow: none;
+  --row-bg: var(--panel); --row-bd: 1px solid var(--line); --row-shadow: none;
+  --btn-bg: var(--panel2); --btn-bd: var(--line);
+  --pri-bg: var(--acc); --pri-ink: var(--acc-ink); --pri-bd: var(--acc); --pri-clip: none; --pri-shadow: none; --pri-font: inherit;
+  --plate-color: var(--muted); --plate-bg: none; --plate-bd: 0; --plate-pad: 0; --plate-r: 0; --plate-shadow: none; --plate-tail: none;
+  --total-color: var(--acc); --total-shadow: none;
+  --tab-bg: color-mix(in srgb, var(--bg) 94%, transparent); --tab-bd: 1px solid var(--line); --tab-shadow: none;
+  --tab-fg: var(--muted); --tab-on: var(--acc); --tab-on-bg: none;
+  --bad-text: color-mix(in srgb, var(--bad) 60%, #fff);
+}
+
+/* ------------------------------------------------------------------ colours (data-theme) */
+[data-theme="night-city"] { --bg: #0a0a0c; --panel: #131418; --panel2: #1a1c21; --line: #2b2e35; --text: #eeeef0; --muted: #8d909a; --acc: #f6e51c; --acc2: #2de2e6; --acc-ink: #0a0a0c; }
+[data-theme="cp-red"]     { --bg: #0d0708; --panel: #1a1012; --panel2: #22151a; --line: #3a2228; --text: #f2eced; --muted: #a0898d; --acc: #ff4655; --acc2: #ffb347; --acc-ink: #160406; }
+[data-theme="cp-blue"]    { --bg: #070a12; --panel: #0f1522; --panel2: #151d2d; --line: #24304a; --text: #eaf0fa; --muted: #8b97ad; --acc: #4d9bff; --acc2: #b18cff; --acc-ink: #050b18; }
+[data-theme="cp-green"]   { --bg: #060c09; --panel: #0e1813; --panel2: #14201a; --line: #203528; --text: #e9f3ed; --muted: #87a092; --acc: #2fd27a; --acc2: #7fe0ff; --acc-ink: #04110a; }
+[data-theme="cp-yellow"]  { --bg: #0d0b06; --panel: #19160d; --panel2: #211d12; --line: #3a3320; --text: #f4f0e4; --muted: #a39a82; --acc: #ffc53d; --acc2: #ff7a45; --acc-ink: #161003; }
+
+[data-theme="arasaka"]  { --bg: #050506; --panel: #0d0809; --panel2: #170c0e; --line: #3a1519; --text: #f3f1f1; --muted: #a39295; --acc: #ff2a33; --acc2: #f3f1f1; --acc-ink: #fff; }
+[data-theme="i2077"]    { --bg: #0d0b12; --panel: #15111a; --panel2: #1d1722; --line: #3b2730; --text: #f2eeee; --muted: #a3939a; --acc: #ea514c; --acc2: #6fc3e8; --acc-ink: #120a0c; }
+[data-theme="militech"] { --bg: #000; --panel: #080806; --panel2: #11110c; --line: #34320f; --text: #f5f5ef; --muted: #9d9b87; --acc: #feef15; --acc2: #fff; --acc-ink: #000; }
+[data-theme="rebecca"]  { --bg: #ebf4fb; --panel: #fff; --panel2: #dff0e8; --line: #bcdccf; --text: #232c66; --muted: #5d679c; --acc: #3d4c90; --acc2: #17716f; --acc-ink: #d3f3e4;
+  --ok: #1d8a57; --bad: #d22e52; --bad-text: #b81f43; }
+[data-theme="relic"]    { --bg: #070304; --panel: #0e0607; --panel2: #180a0c; --line: #45171c; --text: #f5eff0; --muted: #a8979a; --acc: #4fe3f0; --acc2: #ffd84a; --acc-ink: #021114; }
+[data-theme="neon"]     { --bg: #110d12; --panel: #1b1219; --panel2: #251829; --line: #432645; --text: #fdeff6; --muted: #b69bb0; --acc: #ff4f93; --acc2: #3ff0d8; --acc-ink: #1d0612; }
+[data-theme="duo"]      { --bg: #0a0507; --panel: #12080b; --panel2: #1d0d12; --line: #46202a; --text: #f7eff3; --muted: #ad98a1; --acc: #ff4f93; --acc2: #4fe3f0; --acc-ink: #1b050e; }
+
+[data-theme="mtg-gold"] { --bg: #0e0c0a; --panel: #17140f; --panel2: #201b14; --line: #3b3224; --text: #f1ebdd; --muted: #a89d88; --acc: #d9b45a; --acc2: #a9c6f5; --acc-ink: #1a1306; --frame: #b8923f; }
+[data-theme="mtg-w"]    { --bg: #100f0c; --panel: #1b1914; --panel2: #23201a; --line: #3a3528; --text: #f4efe2; --muted: #a49d8c; --acc: #efe6c8; --acc2: #d9b45a; --acc-ink: #1b1811; --frame: #c9bc93; }
+[data-theme="mtg-u"]    { --bg: #080b12; --panel: #10151f; --panel2: #161d2b; --line: #26324a; --text: #ecf1fa; --muted: #8e9ab0; --acc: #5aa2ff; --acc2: #9be3ff; --acc-ink: #06101f; --frame: #3f7fd1; }
+[data-theme="mtg-b"]    { --bg: #0c0a0e; --panel: #151218; --panel2: #1d1822; --line: #342a3c; --text: #efe9f3; --muted: #a197aa; --acc: #b89ad0; --acc2: #8fd16a; --acc-ink: #150e1b; --frame: #7d6492; }
+[data-theme="mtg-r"]    { --bg: #0f0908; --panel: #1a110f; --panel2: #231714; --line: #3d2621; --text: #f6ece9; --muted: #ab958f; --acc: #ff6a4a; --acc2: #ffc53d; --acc-ink: #1b0805; --frame: #c4472f; }
+[data-theme="mtg-g"]    { --bg: #070c09; --panel: #0f1712; --panel2: #15201a; --line: #243829; --text: #e9f3ec; --muted: #8aa192; --acc: #3fc27c; --acc2: #d9b45a; --acc-ink: #04120a; --frame: #2f8a55; }
+
+/* Cyberpunk TCG colours: clean frames with one cut corner */
+[data-style="tcg"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500; --head-weight: 700; --label-weight: 700; --head-track: .05em;
+  --cut: 12px;
+  --frame: color-mix(in srgb, var(--acc) 55%, var(--line));
+  --zone-bd: 1px solid var(--frame);
+  --zone-clip: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  --zone-bg: linear-gradient(to bottom left, transparent calc(50% - 1px), var(--frame) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top right / var(--cut) var(--cut) no-repeat border-box, var(--panel);
+  --plate-color: var(--acc);
+  --pri-clip: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  --tab-on-bg: linear-gradient(var(--acc), var(--acc)) top / 30px 2px no-repeat;
+}
+
+/* Arasaka Sovereign Grid: red grid on black, thin red frames, cut corners, raised name plates */
+[data-style="arasaka"], [data-style="relic"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500; --head-weight: 700; --label-weight: 600; --head-track: .06em; --label-track: .08em;
+  --cut: 14px;
+  --frame: #e0141e; --grid: rgba(224, 20, 30, .15);
+  --page-bg: linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, .035) 45%, transparent 55%),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 22px 22px;
+  --zone-bd: 1px solid var(--frame);
+  --zone-clip: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  --zone-bg: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--frame) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top left / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to bottom left, var(--frame) 50%, transparent 50%) top 5px right 5px / 9px 9px no-repeat, rgba(9, 3, 4, .9);
+  --row-bg: rgba(10, 4, 5, .88); --row-bd: 1px solid rgba(224, 20, 30, .42); --row-r: 3px;
+  --plate-color: #fff; --plate-pad: 3px 16px 2px;
+  --plate-bg: linear-gradient(to bottom right, transparent calc(50% - .8px), var(--frame) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) left top / 10px 100% no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - .8px), var(--frame) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) right top / 10px 100% no-repeat,
+    linear-gradient(var(--frame), var(--frame)) center top / calc(100% - 19px) 1px no-repeat;
+  --plate-tail: "";
+  --pri-bg: var(--frame); --pri-ink: #fff; --pri-bd: var(--frame);
+  --pri-clip: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  --tab-bg: rgba(5, 2, 3, .96); --tab-bd: 1px solid var(--frame);
+  --tab-on: #fff; --tab-on-bg: linear-gradient(var(--frame), var(--frame)) top / 34px 3px no-repeat;
+}
+
+/* My mat: Arasaka Relic. The Arasaka grid with neon glow, cyan card frames, red spec-sheet header bars */
+[data-style="relic"] {
+  --frame: #ff3b47; --frame2: #4fe3f0; --grid: rgba(255, 59, 71, .14);
+  --zone-shadow: inset 0 0 16px rgba(255, 59, 71, .14);
+  --row-bg: linear-gradient(to top right, transparent calc(50% - .8px), var(--frame2) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) top 5px left 5px / 7px 7px no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - .8px), var(--frame2) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) top 5px right 5px / 7px 7px no-repeat,
+    rgba(4, 10, 12, .88);
+  --row-bd: 1px solid rgba(79, 227, 240, .7); --row-shadow: 0 0 7px rgba(79, 227, 240, .25), inset 0 0 10px rgba(79, 227, 240, .06); --row-r: 0;
+  --plate-color: #fff; --plate-pad: 2px 14px 2px 16px; --plate-tail: none;
+  --plate-bg: linear-gradient(90deg, var(--frame) 0 5px, transparent 5px 8px, rgba(255, 59, 71, .78) 8px);
+  --pri-bg: var(--frame2); --pri-ink: #021114; --pri-bd: var(--frame2);
+  --total-color: var(--frame2); --total-shadow: 0 0 12px rgba(79, 227, 240, .55);
+  --tab-shadow: 0 -1px 8px rgba(255, 59, 71, .35); --tab-on: var(--frame2); --tab-on-bg: linear-gradient(var(--frame2), var(--frame2)) top / 34px 3px no-repeat;
+}
+
+/* 2077 Interface: coral hairlines, big cut corners, binary column, gold and cyan chip accents */
+[data-style="i2077"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500; --head-weight: 700; --label-weight: 700; --head-track: .05em;
+  --cut: 18px;
+  --frame: #ea514c; --frame2: #f2b632;
+  --page-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='220'%3E%3Cg font-family='monospace' font-size='8' fill='%23ea514c' fill-opacity='.42'%3E%3Ctext x='1' y='9'%3E00%3C/text%3E%3Ctext x='1' y='20'%3E00%3C/text%3E%3Ctext x='1' y='31'%3E00%3C/text%3E%3Ctext x='1' y='42'%3E01%3C/text%3E%3Ctext x='1' y='53'%3E01%3C/text%3E%3Ctext x='1' y='64'%3E00%3C/text%3E%3Ctext x='1' y='75'%3E01%3C/text%3E%3Ctext x='1' y='86'%3E10%3C/text%3E%3Ctext x='1' y='97'%3E00%3C/text%3E%3Ctext x='1' y='108'%3E11%3C/text%3E%3Ctext x='1' y='119'%3E01%3C/text%3E%3Ctext x='1' y='130'%3E10%3C/text%3E%3Ctext x='1' y='141'%3E10%3C/text%3E%3Ctext x='1' y='152'%3E00%3C/text%3E%3Ctext x='1' y='163'%3E00%3C/text%3E%3Ctext x='1' y='174'%3E01%3C/text%3E%3Ctext x='1' y='185'%3E10%3C/text%3E%3Ctext x='1' y='196'%3E10%3C/text%3E%3Ctext x='1' y='207'%3E10%3C/text%3E%3Ctext x='1' y='218'%3E10%3C/text%3E%3C/g%3E%3C/svg%3E") left 1px top 6px / 14px 220px repeat-y, linear-gradient(180deg, rgba(122, 32, 36, .38), transparent 50%);
+  --zone-bd: 1px solid var(--frame);
+  --zone-clip: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  --zone-bg: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--frame) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top left / var(--cut) var(--cut) no-repeat border-box, rgba(21, 17, 26, .94);
+  --row-bd: 1px solid rgba(234, 81, 76, .45); --row-r: 0; --row-bg: rgba(21, 17, 26, .92);
+  --plate-color: #170a0c; --plate-bg: #e25d57; --plate-pad: 2px 12px 2px 14px;
+  --pri-ink: #120a0c; --pri-clip: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px);
+  --total-color: var(--frame2);
+  --tab-bd: 2px solid var(--frame); --tab-on-bg: linear-gradient(var(--frame), var(--frame)) top / 100% 3px no-repeat;
+}
+
+/* Militech Warzone Protocol: pure black, yellow hairlines, filled corner triangles, tick marks, boxed labels */
+[data-style="militech"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500; --head-weight: 700; --label-weight: 700; --head-track: .06em;
+  --cut: 12px;
+  --frame: #feef15;
+  --zone-bd: 1px solid var(--frame);
+  --zone-clip: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  --zone-bg: linear-gradient(to bottom right, var(--frame) 50%, transparent 50%) top left / 13px 13px no-repeat border-box,
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--frame) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) bottom right / var(--cut) var(--cut) no-repeat border-box, #000;
+  --tick: rgba(254, 239, 21, .9);
+  --row-bg: linear-gradient(to top right, transparent calc(50% - .75px), var(--tick) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px)) top 5px left 5px / 7px 7px no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - .75px), var(--tick) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px)) top 5px right 5px / 7px 7px no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - .75px), var(--tick) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px)) bottom 5px left 5px / 7px 7px no-repeat,
+    linear-gradient(to top right, transparent calc(50% - .75px), var(--tick) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px)) bottom 5px right 5px / 7px 7px no-repeat, #000;
+  --row-bd: 1px solid rgba(254, 239, 21, .5); --row-r: 0;
+  --plate-color: #fff; --plate-bd: 1px solid #fff; --plate-pad: 1px 8px;
+  --pri-ink: #000; --pri-clip: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  --btn-bg: #000;
+  --tab-bg: #000; --tab-bd: 1px solid var(--frame); --tab-on: #000; --tab-on-bg: linear-gradient(var(--frame), var(--frame));
+}
+
+/* Rebecca's Chaos: pale blue, navy blocks, mint and pink, brush-stroke labels, rounded corners (the mat has them) */
+[data-style="rebecca"] {
+  color-scheme: light;
+  --font-head: "Lilita One", var(--font-sys); --font-label: "Lilita One", var(--font-sys); --body-weight: 500;
+  --head-case: none; --head-track: .01em; --head-weight: 400; --label-weight: 400; --label-track: .07em;
+  --r: 8px; --rz: 12px; --row-r: 8px;
+  --frame: #35b7b7; --frame2: #f18aa9; --hatch: #3d4c90;
+  --page-bg: repeating-linear-gradient(-38deg, var(--hatch) 0 3px, transparent 3px 11px) right top 130px / 11px 320px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 260'%3E%3Cpath d='M8 4 C40 30 70 70 92 120 C110 160 128 210 150 256 C120 222 96 190 74 150 C54 112 30 70 2 18 Z' fill='%23f18aa9' stroke='%23e9739a' stroke-width='2'/%3E%3C/svg%3E") left -30px bottom 40px / 120px 195px no-repeat;
+  --zone-bd: 2px solid var(--frame); --zone-bg: #f3faf7;
+  --br: #e9739a;
+  --row-bg: linear-gradient(var(--br), var(--br)) top 3px left 3px / 10px 2px no-repeat,
+    linear-gradient(var(--br), var(--br)) top 3px left 3px / 2px 10px no-repeat,
+    linear-gradient(var(--br), var(--br)) top 3px right 3px / 10px 2px no-repeat,
+    linear-gradient(var(--br), var(--br)) top 3px right 3px / 2px 10px no-repeat,
+    linear-gradient(var(--br), var(--br)) bottom 3px left 3px / 10px 2px no-repeat,
+    linear-gradient(var(--br), var(--br)) bottom 3px left 3px / 2px 10px no-repeat,
+    linear-gradient(var(--br), var(--br)) bottom 3px right 3px / 10px 2px no-repeat,
+    linear-gradient(var(--br), var(--br)) bottom 3px right 3px / 2px 10px no-repeat, #fff;
+  --row-bd: 1.5px solid #c4e4d6;
+  --plate-color: #d3f3e4; --plate-pad: 4px 18px 5px; --plate-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath fill='%233d4c90' d='M9 7 L120 4 L192 6 L186 10 L199 13 L189 17 L196 22 L187 26 L194 31 L120 35 L14 37 L4 33 L13 29 L2 24 L11 20 L1 15 L10 11 Z'/%3E%3Cpath fill='%233d4c90' d='M150 2 L199 1 L198 3 L152 4 Z M0 36 L40 37 L40 39 L2 39 Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  --btn-bg: #fff; --btn-bd: #b8c9e6;
+  --pri-font: "Lilita One", var(--font-sys);
+  --total-color: #3d4c90;
+  --tab-bg: #3d4c90; --tab-bd: 0; --tab-fg: #b5c0ee; --tab-on: #f8a5bf; --tab-on-bg: linear-gradient(#f18aa9, #f18aa9) top / 30px 3px no-repeat;
+  --toast-bg: #3d4c90; --toast-ink: #d3f3e4;
+}
+
+/* Friend's mat: Rebecca Neon. Rebecca's shapes on black with the Arasaka grid, glowing pink and teal, red corner brackets, petals */
+[data-style="neon"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500;
+  --font-head: "Lilita One", var(--font-sys); --font-label: "Lilita One", var(--font-sys);
+  --head-case: none; --head-track: .01em; --head-weight: 400; --label-weight: 400; --label-track: .07em;
+  --r: 6px; --rz: 12px; --row-r: 6px;
+  --frame: #ff4f93; --frame2: #25cdb7; --red: #e3121c; --grid: rgba(255, 40, 60, .09);
+  --page-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='330' height='420'%3E%3Cpath transform='translate(46 64) rotate(28) scale(1.1)' d='M0 10 C-6 6 -8 -2 -5 -7 C-3.5 -9.5 -1.2 -9.5 0 -6.5 C1.2 -9.5 3.5 -9.5 5 -7 C8 -2 6 6 0 10 Z' fill='%23ff4f93' fill-opacity='0.18' stroke='%23ff4f93' stroke-opacity='.6' stroke-width='1.1'/%3E%3Cpath transform='translate(250 150) rotate(-62) scale(0.8)' d='M0 10 C-6 6 -8 -2 -5 -7 C-3.5 -9.5 -1.2 -9.5 0 -6.5 C1.2 -9.5 3.5 -9.5 5 -7 C8 -2 6 6 0 10 Z' fill='%23ff4f93' fill-opacity='0.18' stroke='%23ff4f93' stroke-opacity='.6' stroke-width='1.1'/%3E%3Cpath transform='translate(120 300) rotate(118) scale(0.95)' d='M0 10 C-6 6 -8 -2 -5 -7 C-3.5 -9.5 -1.2 -9.5 0 -6.5 C1.2 -9.5 3.5 -9.5 5 -7 C8 -2 6 6 0 10 Z' fill='%23ff4f93' fill-opacity='0.18' stroke='%23ff4f93' stroke-opacity='.6' stroke-width='1.1'/%3E%3Cpath transform='translate(300 360) rotate(12) scale(0.7)' d='M0 10 C-6 6 -8 -2 -5 -7 C-3.5 -9.5 -1.2 -9.5 0 -6.5 C1.2 -9.5 3.5 -9.5 5 -7 C8 -2 6 6 0 10 Z' fill='%23ff4f93' fill-opacity='0.18' stroke='%23ff4f93' stroke-opacity='.6' stroke-width='1.1'/%3E%3Cpath transform='translate(178 40) rotate(74) scale(0.6)' d='M0 10 C-6 6 -8 -2 -5 -7 C-3.5 -9.5 -1.2 -9.5 0 -6.5 C1.2 -9.5 3.5 -9.5 5 -7 C8 -2 6 6 0 10 Z' fill='%23ff4f93' fill-opacity='0.18' stroke='%23ff4f93' stroke-opacity='.6' stroke-width='1.1'/%3E%3Cg transform='translate(270 255) scale(0.9)' fill='%23ff4f93' fill-opacity='.22' stroke='%23ff6aa6' stroke-opacity='.75' stroke-width='1'%3E%3Cpath transform='rotate(0)' d='M0 0 C-5 -3 -6 -9 -3 -12 C-2 -13.5 -.8 -13.5 0 -11.5 C.8 -13.5 2 -13.5 3 -12 C6 -9 5 -3 0 0 Z'/%3E%3Cpath transform='rotate(72)' d='M0 0 C-5 -3 -6 -9 -3 -12 C-2 -13.5 -.8 -13.5 0 -11.5 C.8 -13.5 2 -13.5 3 -12 C6 -9 5 -3 0 0 Z'/%3E%3Cpath transform='rotate(144)' d='M0 0 C-5 -3 -6 -9 -3 -12 C-2 -13.5 -.8 -13.5 0 -11.5 C.8 -13.5 2 -13.5 3 -12 C6 -9 5 -3 0 0 Z'/%3E%3Cpath transform='rotate(216)' d='M0 0 C-5 -3 -6 -9 -3 -12 C-2 -13.5 -.8 -13.5 0 -11.5 C.8 -13.5 2 -13.5 3 -12 C6 -9 5 -3 0 0 Z'/%3E%3Cpath transform='rotate(288)' d='M0 0 C-5 -3 -6 -9 -3 -12 C-2 -13.5 -.8 -13.5 0 -11.5 C.8 -13.5 2 -13.5 3 -12 C6 -9 5 -3 0 0 Z'/%3E%3Ccircle r='2.2' fill='%23ffd1e2' fill-opacity='.8' stroke='none'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 330px 420px, linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 24px 24px;
+  --zone-bd: 2px solid var(--frame); --zone-shadow: 0 0 12px rgba(255, 79, 147, .45), inset 0 0 14px rgba(255, 79, 147, .16);
+  --zone-bg: linear-gradient(var(--red), var(--red)) top 7px left 7px / 16px 3px no-repeat, linear-gradient(var(--red), var(--red)) top 7px left 7px / 3px 16px no-repeat,
+    linear-gradient(var(--red), var(--red)) top 7px right 7px / 16px 3px no-repeat, linear-gradient(var(--red), var(--red)) top 7px right 7px / 3px 16px no-repeat, rgba(42, 12, 32, .8);
+  --row-bg: rgba(20, 13, 21, .9); --row-bd: 1px solid rgba(37, 205, 183, .6); --row-shadow: 0 0 6px rgba(37, 205, 183, .22);
+  --plate-color: #3ff0d8; --plate-pad: 4px 18px 5px; --plate-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath fill='%232a2b5e' d='M9 7 L120 4 L192 6 L186 10 L199 13 L189 17 L196 22 L187 26 L194 31 L120 35 L14 37 L4 33 L13 29 L2 24 L11 20 L1 15 L10 11 Z'/%3E%3Cpath fill='%232a2b5e' d='M150 2 L199 1 L198 3 L152 4 Z M0 36 L40 37 L40 39 L2 39 Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  --pri-font: "Lilita One", var(--font-sys); --pri-shadow: 0 0 10px rgba(255, 79, 147, .55);
+  --total-shadow: 0 0 12px rgba(255, 79, 147, .6);
+  --tab-bg: rgba(17, 13, 18, .96); --tab-bd: 1px solid var(--frame2); --tab-shadow: 0 -1px 10px rgba(37, 205, 183, .35);
+  --tab-on-bg: linear-gradient(var(--frame), var(--frame)) top / 30px 3px no-repeat;
+}
+
+/* 2-player mat: both mats joined by a glitch band. Shifted slices, colour split, scanlines */
+[data-style="glitch"] {
+  --font: "Rajdhani", var(--font-sys); --fs: 16.5px; --body-weight: 500; --head-weight: 700; --label-weight: 600; --head-track: .06em;
+  --cut: 12px;
+  --frame: #ff3b47; --frame2: #4fe3f0; --pink: #ff4f93; --grid: rgba(255, 59, 71, .1);
+  --page-bg: repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px),
+    linear-gradient(rgba(255, 79, 147, .5), rgba(255, 79, 147, .5)) 8% 41% / 46% 2px no-repeat,
+    linear-gradient(rgba(79, 227, 240, .45), rgba(79, 227, 240, .45)) 70% 43% / 38% 3px no-repeat,
+    linear-gradient(rgba(255, 79, 147, .2), rgba(255, 79, 147, .2)) 100% 45% / 52% 14px no-repeat,
+    linear-gradient(rgba(79, 227, 240, .16), rgba(79, 227, 240, .16)) 0 47.5% / 64% 10px no-repeat,
+    linear-gradient(rgba(255, 255, 255, .25), rgba(255, 255, 255, .25)) 30% 49.6% / 30% 1px no-repeat,
+    linear-gradient(rgba(255, 59, 71, .45), rgba(255, 59, 71, .45)) 86% 51.5% / 22% 2px no-repeat,
+    linear-gradient(180deg, rgba(255, 79, 147, .12), transparent 38%, transparent 62%, rgba(255, 59, 71, .12)),
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 22px 22px;
+  --zone-bd: 1px solid var(--frame);
+  --zone-clip: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 var(--cut));
+  --zone-bg: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--frame) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top left / var(--cut) var(--cut) no-repeat border-box, rgba(14, 6, 9, .9);
+  --zone-shadow: inset 2px 0 0 rgba(79, 227, 240, .6), inset -2px 0 0 rgba(255, 79, 147, .6);
+  --row-bg: rgba(14, 6, 9, .88); --row-bd: 1px solid rgba(255, 79, 147, .42); --row-shadow: -1.5px 0 0 rgba(79, 227, 240, .5), 1.5px 0 0 rgba(255, 59, 71, .55); --row-r: 0;
+  --plate-color: #fff; --plate-pad: 3px 16px 2px; --plate-shadow: -1px 0 0 rgba(79, 227, 240, .8), 1px 0 0 rgba(255, 79, 147, .8);
+  --plate-bg: linear-gradient(to bottom right, transparent calc(50% - .8px), var(--frame) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) left top / 10px 100% no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - .8px), var(--frame) calc(50% - .8px) calc(50% + .8px), transparent calc(50% + .8px)) right top / 10px 100% no-repeat,
+    linear-gradient(var(--frame), var(--frame)) center top / calc(100% - 19px) 1px no-repeat;
+  --plate-tail: "";
+  --pri-bg: var(--pink); --pri-shadow: -3px 0 0 var(--frame2), 3px 0 0 var(--frame);
+  --total-color: #fff; --total-shadow: -2px 0 0 rgba(79, 227, 240, .85), 2px 0 0 rgba(255, 79, 147, .85);
+  --tab-bg: rgba(10, 5, 7, .96); --tab-bd: 1px solid var(--pink); --tab-shadow: 0 -2px 0 rgba(79, 227, 240, .5);
+  --tab-on: #fff; --tab-on-bg: linear-gradient(var(--pink), var(--pink)) top / 34px 3px no-repeat;
+}
+
+/* Magic: card-frame gold, double rules, Cinzel titles, book serif for card text */
+[data-style="magic"] {
+  --font-head: "Cinzel", Georgia, serif; --font-label: "Cinzel", Georgia, serif;
+  --font-text: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --head-case: none; --head-track: .03em; --head-weight: 700; --label-case: none; --label-track: .05em; --label-weight: 700;
+  --r: 3px; --rz: 3px;
+  --page-bg: radial-gradient(120% 60% at 50% -12%, color-mix(in srgb, var(--acc) 13%, transparent), transparent 70%);
+  --zone-bd: 1px solid var(--frame);
+  --zone-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 4px color-mix(in srgb, var(--frame) 50%, transparent);
+  --zone-bg: linear-gradient(180deg, color-mix(in srgb, var(--acc) 7%, var(--panel)), var(--panel));
+  --row-bd: 1px solid color-mix(in srgb, var(--frame) 40%, var(--line));
+  --plate-color: var(--acc); --plate-pad: 0 0 3px; --plate-bg: linear-gradient(90deg, var(--frame), transparent) left bottom / 100% 1px no-repeat;
+  --pri-bg: linear-gradient(180deg, color-mix(in srgb, var(--acc) 78%, #fff), var(--acc) 48%, color-mix(in srgb, var(--acc) 72%, #000));
+  --pri-bd: color-mix(in srgb, var(--acc) 50%, #000); --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); --pri-font: var(--font-label);
+  --tab-bd: 3px double var(--frame);
+}
+
+/* ------------------------------------------------------------------ applying the variables */
+html { background: var(--bg); }
+body { background: transparent; font-family: var(--font); font-size: var(--fs); font-weight: var(--body-weight); }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--page-bg); }
+b, strong { font-weight: 700; }
+.howto, .rules, .ai-msg, .explain, .card-detail .meta p { font-family: var(--font-text); font-weight: 400; }
+.page { overflow-x: clip; }
+.sheet-body, .tray { overflow-x: hidden; }
+.small { font-size: max(12.5px, calc(var(--fs) * .82)); }
+.label { font-size: max(11px, calc(var(--fs) * .72)); }
+.btn:focus-visible { outline: 2px solid var(--acc2); outline-offset: -4px; }
+
+h2 { display: flex; align-items: center; gap: .45em; font-family: var(--font-head); font-weight: var(--head-weight); text-transform: var(--head-case);
+  letter-spacing: var(--head-track); color: var(--h2-color, var(--text)); line-height: 1.15; }
+h3, h4 { position: relative; width: fit-content; font-family: var(--font-label); font-weight: var(--label-weight); text-transform: var(--label-case);
+  letter-spacing: var(--label-track); color: var(--plate-color); background: var(--plate-bg); border: var(--plate-bd); padding: var(--plate-pad);
+  border-radius: var(--plate-r); text-shadow: var(--plate-shadow); }
+h3 { font-size: 14px; margin: 20px 0 10px; }
+h3::after, h4::after { content: var(--plate-tail); position: absolute; left: 100%; bottom: 0; width: 100vw; height: 1px; background: var(--frame); pointer-events: none; }
+h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0; }
+.label { font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); }
+.total, .big-num, .last .price { font-family: var(--font-head); color: var(--total-color); text-shadow: var(--total-shadow); }
+.sub-total { font-family: var(--font-head); }
+
+/* zones: the big framed areas of a mat */
+.stat-row, .checks, .settings section, .chart, .howto-quick, .last, .sheet {
+  background: var(--zone-bg); border: var(--zone-bd); border-radius: var(--rz); clip-path: var(--zone-clip); box-shadow: var(--zone-shadow); }
+.sheet { background-color: var(--panel); border-bottom: 0; border-radius: var(--rz) var(--rz) 0 0; }
+/* card slots */
+.list-row, .lib-row, .deck-row, .pr-row, .deck-card { background: var(--row-bg); border: var(--row-bd); border-radius: var(--row-r); box-shadow: var(--row-shadow); }
+.pr-row.sel { border-color: var(--acc2); }
+.deck-card.illegal { border-color: color-mix(in srgb, var(--bad) 60%, var(--bg)); }
+
+.btn { background: var(--btn-bg); border-color: var(--btn-bd); }
+.btn.primary, .icon-btn.add { background: var(--pri-bg); color: var(--pri-ink); border-color: var(--pri-bd); clip-path: var(--pri-clip); box-shadow: var(--pri-shadow); font-family: var(--pri-font); }
+.input, .select { background: var(--panel); }
+
+.tabbar { background: var(--tab-bg); border-top: var(--tab-bd); box-shadow: var(--tab-shadow); }
+.tabbar button { font-size: calc(var(--fs) * .7); color: var(--tab-fg); font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); }
+.tabbar button.on { color: var(--tab-on); background: var(--tab-on-bg); }
+
+/* ------------------------------------------------------------------ touches that only the real screens get */
+[data-style="arasaka"] h2::before, [data-style="relic"] h2::before { content: ''; flex: none; width: .5em; height: .5em; background: var(--frame); }
+[data-style="relic"] h2 { text-shadow: 0 0 10px rgba(255, 59, 71, .45); }
+[data-style="tcg"] h2::before { content: ''; flex: none; width: 4px; height: 1em; background: var(--acc); }
+[data-style="i2077"] h2 { color: var(--frame); }
+[data-style="i2077"] h2::after { content: ''; flex: 1; min-width: 20px; height: 2px; background: var(--frame); }
+[data-style="i2077"] h3, [data-style="i2077"] h4 { clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%, 0 6px); }
+[data-style="i2077"] .settings section { border-top-width: 5px; }
+[data-style="militech"] h2 { width: fit-content; padding: 3px 26px 2px 10px; background: var(--frame); color: #000;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
+[data-style="militech"] h2.grow { flex: 0 1 auto; margin-right: auto; }
+[data-style="militech"] .tabbar button.on svg { color: #000; }
+[data-style="rebecca"] h2 { color: #3d4c90; }
+[data-style="neon"] h2 { color: #ff7ab0; text-shadow: 0 0 12px rgba(255, 79, 147, .75); }
+[data-style="glitch"] h2 { text-shadow: -2px 0 0 rgba(255, 43, 214, .9), 2px 0 0 rgba(41, 231, 240, .9); }
+[data-style="magic"] h2::after { content: ''; flex: 1; min-width: 20px; height: 1px; background: linear-gradient(90deg, var(--frame), transparent); }
+[data-style="magic"] .tabbar button.on { text-shadow: 0 0 10px color-mix(in srgb, var(--acc) 60%, transparent); }
+
+/* the camera stays dark whatever the look */
+.cam, .tray .last { color-scheme: dark; }
+[data-style="rebecca"] .tray { background: var(--bg); }
+[data-style="rebecca"] .cam { --text: #eef1ff; --muted: #b9c3ea; --line: #4a5490; --panel: #1d2350; color: var(--text); }
+[data-style="rebecca"] .sheet-bg { background: rgba(35, 44, 102, .45); }
+
+/* ------------------------------------------------------------------ Settings → Look */
+.look-group { margin: 12px 0 4px; }
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.theme-opt { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 0;
+  background: var(--bg); color: var(--text); cursor: pointer; text-align: left; font-family: var(--font); overflow: hidden; }
+.theme-opt.on { outline: 2px solid var(--acc); outline-offset: 2px; }
+.theme-opt:focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
+.sw { position: relative; display: block; height: 66px; background: var(--page-bg), var(--bg); background-color: var(--bg); overflow: hidden; }
+.sw-zone { position: absolute; left: 8px; right: 8px; top: 9px; height: 30px; background: var(--zone-bg); border: var(--zone-bd); border-radius: var(--rz);
+  clip-path: var(--zone-clip); box-shadow: var(--zone-shadow); }
+.sw-plate { position: absolute; left: 14px; top: 15px; font: var(--label-weight) 9px/1.4 var(--font-label); letter-spacing: var(--label-track); text-transform: var(--label-case);
+  color: var(--plate-color); background: var(--plate-bg); border: var(--plate-bd); padding: 1px 8px; text-shadow: var(--plate-shadow); }
+.sw-btn { position: absolute; right: 8px; bottom: 7px; width: 34px; height: 12px; background: var(--pri-bg); border: 1px solid var(--pri-bd); border-radius: var(--r);
+  clip-path: var(--pri-clip); }
+.sw-row { position: absolute; left: 8px; bottom: 7px; width: 42px; height: 12px; background: var(--panel); border: var(--row-bd); border-radius: var(--row-r); }
+.theme-txt { display: flex; flex-direction: column; gap: 1px; padding: 6px 7px 7px; border-top: 1px solid var(--line); }
+.theme-name { font: var(--head-weight) 13px/1.15 var(--font-head); letter-spacing: .02em; }
+.theme-note { font-size: 11.5px; color: var(--muted); line-height: 1.2; }
+.howto-h { font-family: var(--font-head); font-weight: var(--head-weight); letter-spacing: .02em; }
