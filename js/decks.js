@@ -22,6 +22,22 @@ export const copyLimit = (deck, card) => {
   return MTG_FORMATS[deck.format || 'limited'].copies || 99;
 };
 
+const CP_ORDER = ['Red', 'Blue', 'Green', 'Yellow'];
+const MTG_NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
+/** A deck's colours, worked out from its cards: Cyberpunk = its Legends' colours; Magic = the commander's
+ *  colour identity, or (no commander) every colour in the deck. Names match COLORS in app.js. */
+export function deckColors(deck) {
+  if (deckGame(deck) !== 'mtg') {
+    const have = new Set((deck.legends || []).map(id => db.cardById.get(id)?.c).filter(Boolean));
+    return [...CP_ORDER.filter(c => have.has(c)), ...[...have].filter(c => !CP_ORDER.includes(c))];
+  }
+  const cmd = deck.commander ? db.cardById.get(deck.commander) : null;
+  const main = Object.entries(deck.main || {}).filter(([, n]) => n > 0).map(([id]) => db.cardById.get(id)).filter(Boolean);
+  const ci = new Set(cmd ? cmd.ci || [] : main.flatMap(c => c.ci || []));
+  const cols = [...'WUBRG'].filter(k => ci.has(k)).map(k => MTG_NAMES[k]);
+  return cols.length ? cols : cmd || main.length ? ['Colorless'] : [];
+}
+
 export function checkDeck(deck) {
   return deckGame(deck) === 'mtg' ? checkMtg(deck) : checkCyberpunk(deck);
 }
