@@ -82,6 +82,8 @@ async function loadCards() {
       id: c.slug, n: c.name, s: c.subname || '', t: c.card_type, c: c.color,
       cost: c.cost ?? null, pw: c.power ?? null, ram: c.ram ?? null,
       tags: c.classifications || [], eddie: !!c.is_eddiable,
+      // tournament (standard) legality, only kept when it isn't plain "legal" (e.g. "not-legal", "banned")
+      ...(c.legalities?.standard && c.legalities.standard !== 'legal' ? { leg: c.legalities.standard } : {}),
     });
     for (const p of c.printings || []) {
       if (!isEnglish(p)) continue;

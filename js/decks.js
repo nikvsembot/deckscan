@@ -101,11 +101,13 @@ function checkCyberpunk(deck) {
   const uniqueNames = new Set(names).size === names.length;
   const over = main.filter(x => x.n > 3);
   const badRam = main.filter(x => !fits(x.c));
+  const notLegal = [...legends.map(c => ({ c })), ...main].filter(x => x.c.leg);
   const checks = [
     { ok: legends.length === 3 && uniqueNames, text: legends.length < 3 ? `Legends: ${legends.length}/3` : uniqueNames ? '3 Legends with different names' : 'Your Legends need different names' },
     { ok: mainCount >= 40 && mainCount <= 50, text: `${mainCount} cards (needs 40–50, Legends not counted)` },
     { ok: over.length === 0, text: over.length ? `More than 3 copies: ${over.map(x => x.c.n).join(', ')}` : 'Max 3 copies of each card' },
     { ok: badRam.length === 0 && legends.length > 0, text: badRam.length ? `${badRam.length} card${badRam.length > 1 ? 's' : ''} over your Legends’ RAM` : legends.length ? 'All cards within RAM limits' : 'Pick Legends to set RAM limits' },
+    ...(notLegal.length ? [{ ok: false, text: `Not allowed in tournaments: ${notLegal.map(x => x.c.s ? `${x.c.n}: ${x.c.s}` : x.c.n).join(', ')}` }] : []),
   ];
   const ramText = Object.keys(ram).length ? 'RAM limit: ' + Object.entries(ram).map(([c, v]) => `${c} ${v}`).join(' · ') : '';
   const problems = checks.filter(c => !c.ok).length;

@@ -3,6 +3,7 @@ import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
   preferredMember, imageUrl, CM_SEARCH, GAMES, hasGame, gameOf,
   loadHistory, historyOf, collectionSeries, baseIndex, priceChanges, shortDate, loadTexts, loadExplain, loadSuggested,
+  loadNews, loadNewsPost, EDITIONS, editionOf,
 } from './data.js';
 import { RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS, loadRules, searchRules } from './ai.js';
@@ -56,6 +57,7 @@ const Icon = ({ name, size = 22 }) => {
     library: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 4.5l3.8 1-3.6 14.5-3.8-1',
     decks: 'M7 3h10a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3 7v12a2 2 0 0 0 2 2h10',
     settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+    news: 'M4 5h12v14a1 1 0 0 0 1 1H6a2 2 0 0 1-2-2zM16 9h3a1 1 0 0 1 1 1v8a2 2 0 0 1-2 2h-1M7 9h6M7 12.5h6M7 16h4',
     torch: 'M9 2h6l-1 7h3l-8 13 2-9H7z',
     pause: 'M8 5v14M16 5v14',
     play: 'M7 4l13 8-13 8z',
@@ -501,6 +503,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
         <div class="muted">${c.game === 'mtg'
           ? [c.mc && `Mana ${c.mc.replace(/[{}]/g, '')}`, c.pw != null && `${c.pw}/${c.tough}`].filter(Boolean).join(' · ')
           : [c.cost != null && `Cost ${c.cost}`, c.pw != null && `Power ${c.pw}`, c.ram != null && `RAM ${c.ram}`].filter(Boolean).join(' · ')}</div>
+        ${c.leg && html`<div class="leg-note small"><${Icon} name="x" size="13" /> Not allowed in tournament decks (official legality: ${c.leg.replace(/-/g, ' ')})</div>`}
         ${c.tags.length > 0 && html`<div class="card-tags">${c.tags.map(t => html`<button class="lk small" title=${`Show ${tagLabel(game, t)} cards`} onClick=${() => tagTap(t)}>${tagLabel(game, t)}</button>`)}</div>`}
         <div class="big-num">${eur(price(sel))}</div>
         <a class="btn small" href=${cmLink(sel)} target="_blank" rel="noopener">Cardmarket <${Icon} name="ext" size="14" /></a>
@@ -721,10 +724,11 @@ function LibraryView() {
   const [owned, setOwned] = useState(true);
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
+  const [eds, setEds] = useState([]);   // overall editions: retail / beta / promo / upcoming (Cyberpunk)
   const [stats, setStats] = useState({});
   const [open, setOpen] = useState(null);
   const game = useGame(s);
-  useEffect(() => { setColors([]); setTypes([]); setSetF(''); setStats({}); if (game === 'mtg' && sort === 'ram') setSort('value'); }, [game]);
+  useEffect(() => { setColors([]); setTypes([]); setSetF(''); setEds([]); setStats({}); if (game === 'mtg' && sort === 'ram') setSort('value'); }, [game]);
   useEffect(() => {
     const take = () => { if (!pendingLib) return; const { tags, kw } = pendingLib; setStats({ ...(tags ? { tags } : {}), ...(kw ? { kw } : {}) }); setQ(''); setOpen(null); pendingLib = null; window.scrollTo(0, 0); };
     take();
@@ -741,10 +745,15 @@ function LibraryView() {
     return { v, n, u };
   }, [s.coll, game]);
 
-  const rows = useMemo(() => {
+  const [rows, edCounts] = useMemo(() => {
     const ids = new Set(filterCards({ q, colors, types, game, stats }).map(c => c.id));
     let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
+    const counts = {};
+    if (game === 'cyberpunk') {
+      for (const p of list) { const k = editionOf(p.set); counts[k] = (counts[k] || 0) + (owned ? store.qty(p.id) : 1); }
+      if (eds.length) list = list.filter(p => eds.includes(editionOf(p.set)));
+    }
     const val = p => { const e = s.coll[p.id] || {}; return (e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0); };
     const by = {
       value: (a, b) => val(b) - val(a) || (price(b.id) || 0) - (price(a.id) || 0),
@@ -753,8 +762,8 @@ function LibraryView() {
       number: (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, '')),
       recent: (a, b) => (s.coll[b.id]?.t || 0) - (s.coll[a.id]?.t || 0),
     }[sort] || ((a, b) => byStat(STAT_SORT[sort])(cardOf(a.id), cardOf(b.id)) || (price(b.id) || 0) - (price(a.id) || 0));
-    return list.sort(by);
-  }, [s.coll, q, colors, types, owned, sort, setF, game, stats]);
+    return [list.sort(by), counts];
+  }, [s.coll, q, colors, types, owned, sort, setF, eds, game, stats]);
 
   return html`<div class="page">
     <${GameSwitch} value=${game} onChange=${setGame} />
@@ -768,10 +777,12 @@ function LibraryView() {
     <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
     <${ChipToggle} options=${GAME_TYPES[game]} value=${types} onChange=${setTypes} />
     <${StatFilters} game=${game} value=${stats} onChange=${setStats} />
+    ${game === 'cyberpunk' && html`<div class="chips editions" role="group" aria-label="Edition">${EDITIONS.filter(([k]) => edCounts[k] || eds.includes(k)).map(([k, label]) => html`<button class=${cx('chip', eds.includes(k) && 'on')} aria-pressed=${eds.includes(k)}
+      title=${k === 'upcoming' ? 'Not on Cardmarket yet: prize cards not handed out yet, sets before release' : ''} onClick=${() => { setEds(eds.includes(k) ? eds.filter(x => x !== k) : [...eds, k]); setSetF(''); }}>${label} <span class="muted">${edCounts[k] || 0}</span></button>`)}</div>`}
     <div class="row gap wrap">
       <button class=${cx('chip', owned && 'on')} onClick=${() => setOwned(!owned)}>${owned ? 'My cards' : 'All cards'}</button>
       <select class="select" value=${setF} onChange=${e => setSetF(e.target.value)} aria-label="Set">
-        <option value="">All sets</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra).map(k => html`<option value=${k}>${setName(k)}</option>`)}
+        <option value="">${game === 'cyberpunk' ? 'Exact product: all' : 'All sets'}</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra && (game !== 'cyberpunk' || !eds.length || eds.includes(editionOf(k)))).map(k => html`<option value=${k}>${setName(k)}</option>`)}
         ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
       </select>
       <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
@@ -848,7 +859,7 @@ function SendDeck({ deck, onClose }) {
   <//>`;
 }
 
-function ImportDeck({ game, onDone, onClose, initial = '', shared = false }) {
+function ImportDeck({ game, onDone, onClose, initial = '', shared = false, heading = '' }) {
   const [text, setText] = useState(initial);
   const [name, setName] = useState('');
   const parsed = useMemo(() => (text.trim() ? parseDeck(text, game) : null), [text, game]);
@@ -861,7 +872,7 @@ function ImportDeck({ game, onDone, onClose, initial = '', shared = false }) {
     store.saveDeck(d);
     onDone(d.id);
   };
-  return html`<${Sheet} title=${shared ? `A ${GAMES[game].name} deck was shared with you` : `Import a ${GAMES[game].name} deck`} onClose=${onClose}>
+  return html`<${Sheet} title=${heading || (shared ? `A ${GAMES[game].name} deck was shared with you` : `Import a ${GAMES[game].name} deck`)} onClose=${onClose}>
     ${shared ? html`<p class="small muted">Check it below and tap <b>Save deck</b> to add it to your decks. Its <b>Missing</b> tab will show which cards you still need.</p>`
       : html`<p class="small muted">Paste a deck list, e.g. from Claude: one card per line like <b>3 Card Name</b>${game === 'cyberpunk' ? ', Legends under a "Legends:" line' : ', commander as "Commander: Name"'}.</p>`}
     <input class="input" placeholder=${parsed?.name || 'Deck name'} value=${name} onInput=${e => setName(e.target.value)} />
@@ -913,6 +924,7 @@ function DecksView() {
   const game = useGame(s);
   useEffect(() => {
     const take = async () => {
+      if (pendingImport) { const x = pendingImport; pendingImport = null; setGame(x.game); setEdit(null); setIncoming(x); return; }
       if (!pendingDeckLink) return;
       const got = await readDeckLink(pendingDeckLink);
       pendingDeckLink = null;
@@ -935,7 +947,7 @@ function DecksView() {
     <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${create}><${Icon} name="plus" size="18" /> New deck</button></div>
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
-    ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
+    ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared heading=${incoming.title} onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
@@ -1200,6 +1212,219 @@ function PricesView() {
       })}</div>
       ${rows.length > more && html`<button class="btn" onClick=${() => setMore(more + 100)}>Show more (${rows.length - more})</button>`}`}
     ${open && html`<${CardSheet} cardId=${open.card} focus=${open.pid} onClose=${() => setOpen(null)} />`}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- News (official Cyberpunk TCG news, built daily)
+const SITE = 'https://cyberpunktcg.com';
+const NEWS_TOPICS = [['all', 'All'], ['cards', 'Cards'], ['official', 'Official'], ['events', 'Events & decks'], ['rules', 'Rules'], ['prices', 'My prices'], ['japan', 'Japan & Asia']];
+const inTopic = (it, t) => t === 'all' || (it.topics || []).includes(t) || (t === 'events' && it.topics?.includes('decks'));
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+const todayIso = () => new Date().toISOString().slice(0, 10);
+function newsDate(d) {
+  const n = daysBetween(d, todayIso());
+  return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : n > 1 && n < 7 ? `${n} days ago` : shortDate(d);
+}
+function dateRange(a, b) {
+  if (!a) return '';
+  const f = d => new Date(d + 'T12:00:00Z');
+  const da = f(a), db_ = f(b || a);
+  const m = d => d.toLocaleDateString(undefined, { month: 'short' });
+  if (!b || a === b) return `${da.getUTCDate()} ${m(da)}`;
+  return da.getUTCMonth() === db_.getUTCMonth() ? `${da.getUTCDate()}–${db_.getUTCDate()} ${m(da)}` : `${da.getUTCDate()} ${m(da)} – ${db_.getUTCDate()} ${m(db_)}`;
+}
+const safeUrl = u => { u = String(u || '').trim(); if (u.startsWith('//')) u = 'https:' + u; else if (u.startsWith('/')) u = SITE + u; return /^https?:\/\//i.test(u) ? u : null; };
+const Ext = ({ href, children, cls = 'btn small' }) => safeUrl(href) && html`<a class=${cls} href=${safeUrl(href)} target="_blank" rel="noopener">${children}</a>`;
+
+/** A blog post's markdown (plus the bits of HTML it uses for pictures and videos) → safe elements, with card links. */
+const MD_INLINE = /\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__|\*([^*\n]+?)\*|(?<![\w])_([^_\n]+?)_(?![\w])/g;
+function mdInline(text, ctx) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(MD_INLINE)) {
+    if (m.index > last) out.push(linkText(text.slice(last, m.index), ctx));
+    if (m[1]) { const u = safeUrl(m[2]); out.push(u ? html`<a href=${u} target="_blank" rel="noopener">${m[1].replace(/\s*>$/, '')}</a>` : m[1]); }
+    else if (m[3] || m[4]) out.push(html`<b>${mdInline(m[3] || m[4], ctx)}</b>`);
+    else out.push(html`<i>${mdInline(m[5] || m[6], ctx)}</i>`);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(linkText(text.slice(last), ctx));
+  return out;
+}
+function mdClean(md) {
+  return String(md || '')
+    .replace(/<img\b[^>]*>/gi, t => { const src = t.match(/\bsrc=["']([^"']+)["']/i)?.[1]; const alt = t.match(/\balt=["']([^"']*)["']/i)?.[1] || ''; return src ? `\n\n![${alt}](${src})\n\n` : ''; })
+    .replace(/<iframe\b[^>]*>(?:\s*<\/iframe>)?/gi, t => { const src = t.match(/\bsrc=["']([^"']+)["']/i)?.[1]; return src ? `\n\n[▶ Watch the video](${src})\n\n` : ''; })
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/?[a-z][^>]*>/gi, '');
+}
+function PostBody({ md, ctx }) {
+  const blocks = [];
+  let para = [], list = null, table = null;
+  const flush = () => {
+    if (para.length) blocks.push(html`<p>${mdInline(para.join(' '), ctx)}</p>`);
+    para = [];
+    if (list) blocks.push(list.ordered ? html`<ol>${list.items.map(i => html`<li>${mdInline(i, ctx)}</li>`)}</ol>` : html`<ul>${list.items.map(i => html`<li>${mdInline(i, ctx)}</li>`)}</ul>`);
+    list = null;
+    if (table) blocks.push(html`<div class="post-table"><table>${table.map((r, i) => html`<tr>${r.map(c => (i === 0 ? html`<th>${mdInline(c, ctx)}</th>` : html`<td>${mdInline(c, ctx)}</td>`))}</tr>`)}</table></div>`);
+    table = null;
+  };
+  for (const raw of mdClean(md).split('\n')) {
+    const l = raw.trim();
+    if (!l) { flush(); continue; }
+    const img = l.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/);
+    if (img) { flush(); const u = safeUrl(img[2]); if (u) blocks.push(html`<img class="post-img" src=${u} alt=${img[1]} loading="lazy" />`); continue; }
+    const h = l.match(/^(#{1,6})\s+(.+)$/);
+    if (h) { flush(); blocks.push(html`<div class=${cx('post-h', h[1].length > 2 && 'minor')} role="heading" aria-level=${h[1].length <= 2 ? 3 : 4}>${mdInline(h[2], ctx)}</div>`); continue; }
+    if (/^\|/.test(l)) {
+      if (para.length || list) { const t = table; table = null; flush(); table = t; }
+      if (/^\|?\s*:?-{2,}/.test(l)) continue;
+      (table = table || []).push(l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+      continue;
+    }
+    const li = l.match(/^([-*•]|\d+[.)])\s+(.+)$/);
+    if (li) { if (para.length || table) flush(); const ordered = /\d/.test(li[1]); if (!list || list.ordered !== ordered) { flush(); list = { ordered, items: [] }; } list.items.push(li[2]); continue; }
+    if (list || table) flush();
+    para.push(l.replace(/^>\s*/, ''));
+  }
+  flush();
+  return html`<div class="post-body">${blocks}</div>`;
+}
+
+function PostSheet({ item, onClose }) {
+  const [md, setMd] = useState(undefined);
+  useEffect(() => { let on = true; loadNewsPost(item.slug).then(t => on && setMd(t)); return () => { on = false; }; }, [item.slug]);
+  const ctx = useMemo(() => linkCtx('cyberpunk'), [item.slug]);
+  return html`<${Sheet} title="Official blog" onClose=${onClose}>
+    ${item.img && html`<img class="post-hero" src=${item.img} alt=${item.imgAlt || ''} />`}
+    <div class="post-title" role="heading" aria-level="2">${item.title}</div>
+    <p class="small muted">${[item.author, shortDate(item.date)].filter(Boolean).join(' · ')}</p>
+    ${md === undefined ? html`<div class="spinner" />` : md ? html`<${PostBody} md=${md} ctx=${ctx} />` : html`<p>${item.text}</p><p class="small muted">The full post is on the official site.</p>`}
+    <div class="row gap"><${Ext} href=${item.url} cls="btn grow">Open on cyberpunktcg.com<//></div>
+  <//>`;
+}
+
+let pendingImport = null;   // { game, text, title } from News → Decks → Import
+const openImport = x => { pendingImport = x; if (location.hash === '#decks') dispatchEvent(new Event('deckscan:deck-link')); else location.hash = '#decks'; };
+
+function NewsCards({ ids, pids }) {
+  let list = (pids || []).map(pid => ({ pid, c: db.prById.has(pid) ? cardOf(pid) : null })).filter(x => x.c);
+  if (!list.length) list = (ids || []).map(id => ({ pid: thumbPid(id), c: db.cardById.get(id) })).filter(x => x.c && x.pid);
+  const seen = new Set();
+  const uniq = list.filter(x => (seen.has(x.c.id) ? false : seen.add(x.c.id)));
+  return uniq.length > 0 && html`<div class="news-cards">${uniq.slice(0, 12).map(x => html`<button class="news-card" onClick=${() => peek({ card: x.c.id })}><${Thumb} pid=${x.pid} small /><span>${fullName(x.c)}</span></button>`)}
+    ${uniq.length > 12 && html`<span class="small muted">+${uniq.length - 12} more</span>`}</div>`;
+}
+
+const KIND_LABEL = { post: 'Official blog', cards: 'Card database', faq: 'Rules FAQ', errata: 'Card errata', page: 'Official site', event: 'Events', tournament: 'Official tournament' };
+function NewsItem({ it, isNew, onRead }) {
+  const ctx = linkCtx('cyberpunk');
+  const meta = html`<div class="news-meta small"><span class="news-src">${KIND_LABEL[it.kind] || 'News'}</span> · ${newsDate(it.date)}${it.tags?.length ? ` · ${it.tags.slice(0, 2).join(', ')}` : ''}${isNew && html` <b class="new-badge">NEW</b>`}</div>`;
+  if (it.kind === 'post') return html`<article class="news-item post">
+    ${it.img && html`<button class="news-img" onClick=${onRead} aria-label=${'Read: ' + it.title}><img src=${it.img} alt=${it.imgAlt || ''} loading="lazy" /></button>`}
+    ${meta}<div class="news-title" role="heading" aria-level="3"><button onClick=${onRead}>${it.title}</button></div>
+    ${it.text && html`<p>${linkText(it.text, ctx)}</p>`}
+    <div class="row gap"><button class="btn small primary" onClick=${onRead}>Read</button><${Ext} href=${it.url}>Website<//></div>
+  </article>`;
+  return html`<article class=${'news-item ' + it.kind}>
+    ${meta}<div class="news-title" role="heading" aria-level="3">${it.title}</div>
+    ${it.text && it.kind !== 'errata' && html`<p class="small">${linkText(it.text, ctx)}</p>`}
+    ${it.kind === 'cards' && html`<${NewsCards} pids=${it.printings} ids=${it.cards} />`}
+    ${it.kind === 'errata' && html`${it.img && html`<img class="news-errata-img" src=${it.img} alt=${it.title} loading="lazy" />`}<p class="small">${linkText(it.text, ctx)}</p><${NewsCards} ids=${it.cards} />`}
+    ${it.kind === 'faq' && html`<div class="news-rulings">${it.rulings.map(r => html`<div class="ruling">${r.section && html`<b>${linkText(r.section, ctx)}</b> `}${linkText(r.text, ctx)}</div>`)}</div>
+      <div class="row gap"><button class="btn small" onClick=${() => openRules({ view: 'official' })}>Open in Rules</button></div>`}
+    ${it.kind === 'tournament' && html`<div class="list">${(it.decks || []).map(d => html`<div class="news-deck">
+      <span class="news-place">#${d.place}</span>
+      <span class="grow left"><b>${d.name || d.player || 'Deck'}</b><div class="small muted">${[d.player && d.name ? d.player : '', d.legends.join(' · ')].filter(Boolean).join(' — ')}</div></span>
+      ${d.text && html`<button class="btn small" onClick=${() => openImport({ game: 'cyberpunk', text: `# ${d.name || d.player || 'Tournament deck'}\n${d.text}`, title: `${d.player || 'A player'}'s deck from ${it.title.replace(/^Top decks: /, '')}` })}>Save</button>`}
+      ${d.url && html`<${Ext} href=${d.url}>Open<//>`}</div>`)}</div>`}
+    ${['page', 'event', 'tournament'].includes(it.kind) && it.url && html`<div class="row gap"><${Ext} href=${it.url}>${it.kind === 'tournament' ? 'All decks on the website' : 'Open'}<//></div>`}
+  </article>`;
+}
+
+function ComingUp({ events, limit = 3 }) {
+  const [open, setOpen] = useState(null);
+  const today = todayIso();
+  const list = (events || []).filter(e => !e.end || e.end >= today).slice(0, limit);
+  if (!list.length) return null;
+  return html`<div class="news-box">
+    <h4>Coming up</h4>
+    ${list.map(e => {
+      const now = e.start && e.start <= today && (e.end || e.start) >= today;
+      const days = e.start ? daysBetween(today, e.start) : null;
+      return html`<div class="event-row">
+        <button class="event-head" onClick=${() => setOpen(open === e.key ? null : e.key)} aria-expanded=${open === e.key}>
+          <span class="event-date">${dateRange(e.start, e.end) || e.dateText}</span>
+          <span class="grow left"><b>${e.title}</b><div class="small muted">${e.venue}</div></span>
+          <span class=${cx('event-when small', now && 'now')}>${now ? 'Now' : days === 1 ? 'Tomorrow' : days != null && days < 60 ? `in ${days} days` : ''}</span>
+        </button>
+        ${open === e.key && html`<div class="event-more small">
+          ${e.offer && html`<p>${e.offer}</p>`}${(e.info || []).map(x => html`<p class="muted">${x}</p>`)}
+          <div class="row gap wrap">${(e.links || []).map(l => html`<${Ext} href=${l.url}>${l.label}<//>`)}</div></div>`}
+      </div>`;
+    })}
+  </div>`;
+}
+
+function MyPriceJumps({ coll, onOpen, full }) {
+  const [h, setH] = useState(db.history.cyberpunk);
+  useEffect(() => { let on = true; loadHistory('cyberpunk').then(x => on && setH(x)); return () => { on = false; }; }, []);
+  const rows = useMemo(() => (h ? priceChanges({ h, period: 7, mine: true, coll, game: 'cyberpunk' }) : []), [h, coll]);
+  if (h === undefined) return null;
+  const n = full ? 10 : 3;
+  const up = rows.filter(r => r.total > 0).slice(0, n), down = rows.filter(r => r.total < 0).slice(0, n);
+  const row = r => { const c = cardOf(r.pid); return html`<button class="list-row change-row" onClick=${() => onOpen({ card: c.id, pid: r.pid })}>
+    <span class="grow left"><b>${fullName(c)}</b><div class="small muted">${eur(r.from)} → ${eur(r.to)}${r.qty > 1 ? ` · you have ${r.qty}` : ''}</div></span><span class="right"><${Delta} d=${r.d} pct=${r.pct} /></span></button>`; };
+  return html`<div class="news-box">
+    <h4>My cards this week</h4>
+    ${!rows.length ? html`<p class="small muted">${h ? 'No price changes on your cards in the last 7 days.' : 'Price changes show up after a few daily price updates.'}</p>`
+      : html`${up.length > 0 && html`<div class="small muted">Went up</div><div class="list">${up.map(row)}</div>`}
+        ${down.length > 0 && html`<div class="small muted">Went down</div><div class="list">${down.map(row)}</div>`}`}
+    <div class="row gap"><button class="btn small" onClick=${() => { setGame('cyberpunk'); location.hash = '#prices'; }}>All price changes</button></div>
+  </div>`;
+}
+
+function NewsView({ news, onSeen }) {
+  const s = useStore();
+  const [topic, setTopic] = useState('all');
+  const [reading, setReading] = useState(null);
+  const [openCard, setOpenCard] = useState(null);
+  const [more, setMore] = useState(20);
+  const [prevSeen] = useState(() => s.settings.newsSeen || new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10));
+  const latest = news?.items?.[0]?.date;
+  useEffect(() => { if (latest && latest > (store.state.settings.newsSeen || '')) onSeen(latest); }, [latest]);
+  if (news === undefined) return html`<div class="page"><div class="spinner" /></div>`;
+  if (!news) return html`<div class="page"><h2>Cyberpunk TCG news</h2><p class="muted">News couldn’t be loaded. It’s updated once a day (about 15:30 Japan time); check your connection and try again.</p></div>`;
+  const items = news.items.filter(it => inTopic(it, topic));
+  const nearest = news.events?.find(e => e.key === news.japan?.nearest);
+  return html`<div class="page news">
+    <div class="row"><h2 class="grow">Cyberpunk TCG news</h2><span class="small muted">Updated ${shortDate(news.updatedAt.slice(0, 10))}</span></div>
+    <div class="chips news-topics">${NEWS_TOPICS.map(([k, label]) => html`<button class=${cx('chip', topic === k && 'on')} onClick=${() => { setTopic(k); setMore(20); }}>${label}</button>`)}</div>
+
+    ${(topic === 'all' || topic === 'events') && html`<${ComingUp} events=${news.events} limit=${topic === 'events' ? 10 : 3} />`}
+    ${(topic === 'all' || topic === 'prices') && html`<${MyPriceJumps} coll=${s.coll} onOpen=${setOpenCard} full=${topic === 'prices'} />`}
+    ${topic === 'japan' && html`<div class="news-box">
+      <h4>Japan</h4>
+      <p class="small">${news.japan?.storesNote} <span class="muted">(${shortDate(news.japan?.storesChecked || '2026-12-09')})</span></p>
+      ${nearest && html`<p class="small">Closest big event: <b>${nearest.title}</b> — ${dateRange(nearest.start, nearest.end)}, ${nearest.venue}.</p>`}
+      <div class="row gap wrap"><${Ext} href=${SITE + '/stores'}>Store locator<//><${Ext} href="https://melee.gg">Event finder (Melee)<//></div>
+      <p class="small muted">Below: official news that mentions Japan or Asia.</p>
+    </div>`}
+
+    ${topic !== 'prices' && html`<div class="news-feed">
+      ${items.slice(0, more).map(it => html`<${NewsItem} key=${it.id} it=${it} isNew=${it.date > prevSeen} onRead=${() => setReading(it)} />`)}
+      ${!items.length && html`<p class="muted small">${topic === 'japan' ? 'Nothing about Japan or Asia yet.' : 'Nothing here yet.'}</p>`}
+      ${items.length > more && html`<button class="btn" onClick=${() => setMore(more + 20)}>Show more (${items.length - more})</button>`}
+    </div>`}
+
+    ${topic === 'rules' && news.errata?.length > 0 && html`<div class="news-box">
+      <h4>All card errata (${news.errata.length})</h4>
+      ${news.errata.map(e => html`<div class="errata-row">${e.card ? html`<button class="lk lk-card" onClick=${() => peek({ card: e.card })}><b>${e.title}</b></button>` : html`<b>${e.title}</b>`}<p class="small">${e.text}</p></div>`)}
+      <div class="row gap"><${Ext} href=${SITE + '/errata'}>Errata page<//></div>
+    </div>`}
+
+    <p class="small muted">From the official Cyberpunk TCG site: blog, events, errata, Rules FAQ, card database${news.sources?.tournaments === 'ok' ? ', tournament decks' : ''}. Updated once a day.</p>
+    ${reading && html`<${PostSheet} item=${reading} onClose=${() => setReading(null)} />`}
+    ${openCard && html`<${CardSheet} cardId=${openCard.card} focus=${openCard.pid} onClose=${() => setOpenCard(null)} />`}
   </div>`;
 }
 
@@ -1759,7 +1984,7 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
 function hashTab() {
   if (location.hash.startsWith('#deck=')) {
@@ -1789,9 +2014,10 @@ function App() {
   const [visit, setVisit] = useState(0);   // remounts a tab opened again from another screen (e.g. a word on a card page)
   const [msg, setMsg] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
+  const [news, setNews] = useState(undefined);   // official news (News tab); undefined = loading, null = unavailable
 
   useEffect(() => {
-    loadData().then(() => setReady(true)).catch(e => setFail(e.message));
+    loadData().then(() => { setReady(true); loadNews().then(setNews); }).catch(e => setFail(e.message));
     initSync();
     const h = () => { const t = hashTab(); if (t) { setTab(t); setVisit(v => v + 1); } };
     addEventListener('hashchange', h);
@@ -1802,6 +2028,7 @@ function App() {
     return () => { removeEventListener('hashchange', h); removeEventListener('beforeinstallprompt', bip); };
   }, []);
   const go = t => { setTab(t); history.replaceState(null, '', '#' + t); };
+  const unread = !!(news?.items?.[0]?.date && news.items[0].date > (s.settings.newsSeen || '') && tab !== 'news');
 
   if (fail) return html`<div class="page"><h2>Couldn’t load card data</h2><p class="err">${fail}</p><button class="btn" onClick=${() => location.reload()}>Retry</button></div>`;
   if (!ready) return html`<div class="boot"><div class="spinner"></div><p>Loading cards & prices…</p></div>`;
@@ -1810,11 +2037,12 @@ function App() {
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
+      ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}
       ${tab === 'rules' && html`<${RulesView} key=${visit} />`}
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
-    <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><${Icon} name=${k} /><span>${label}</span></button>`)}</nav>
+    <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><span class="tab-ic"><${Icon} name=${k} />${k === 'news' && unread && html`<i class="tab-dot" aria-label="new"></i>`}</span><span>${label}</span></button>`)}</nav>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}

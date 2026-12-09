@@ -53,8 +53,22 @@ export async function loadData() {
     if (!db.prByCard.has(p.c)) db.prByCard.set(p.c, []);
     db.prByCard.get(p.c).push(p);
   }
+  db.setPriced = new Set(db.printings.filter(p => price(p.id) != null).map(p => p.set));
   db.ready = true;
   return db;
+}
+
+// ---------------------------------------------------------------- editions (overall groups of Cyberpunk products)
+export const EDITIONS = [['retail', 'Retail'], ['beta', 'Beta'], ['promo', 'Promos & events'], ['upcoming', 'Upcoming']];
+const PROMO_SET = /promo|open|brawl|showdown|judge|demo|kickstarter|prize|event|invitational|championship/i;
+/** Overall group of a set: Retail (main set, starters, box toppers, pre-release…), Beta, Promos & events, or
+ *  Upcoming = nothing from it is on Cardmarket yet (e.g. prize cards not handed out yet, a set before release). */
+export function editionOf(setKey) {
+  const name = db.sets[setKey]?.name || setKey;
+  if (!db.setPriced?.has(setKey) && !/judge/i.test(name)) return 'upcoming';
+  if (/\bbeta\b/i.test(name)) return 'beta';
+  if (/\bretail\b/i.test(name)) return 'retail';
+  return PROMO_SET.test(name) ? 'promo' : 'retail';
 }
 export const hasGame = game => !!db.games[game]?.loaded;
 
@@ -291,4 +305,23 @@ export async function loadExplain(game) {
     db.explain[game] = r.ok ? await r.json() : null;
   } catch { db.explain[game] = null; }
   return db.explain[game];
+}
+
+// ---------------------------------------------------------------- Cyberpunk TCG news (built daily by scripts/build-news.mjs)
+let newsCache = null, postsCache = null;
+/** { updatedAt, items: [{ id, kind, date, topics, title, text, … }], events, errata, japan } or null. */
+export async function loadNews(force = false) {
+  if (newsCache && !force) return newsCache;
+  try {
+    const r = await fetch(`data/news/cyberpunk.json?v=${bust()}`);
+    newsCache = r.ok ? await r.json() : null;
+  } catch { newsCache = null; }
+  return newsCache;
+}
+/** Full text (markdown) of a recent official blog post. */
+export async function loadNewsPost(slug) {
+  try {
+    postsCache = postsCache || await fetch(`data/news/posts.json?v=${bust()}`).then(r => (r.ok ? r.json() : {}));
+  } catch { postsCache = {}; }
+  return postsCache[slug] || null;
 }

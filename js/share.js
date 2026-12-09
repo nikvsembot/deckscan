@@ -114,6 +114,7 @@ function nameIndex(game) {
   for (const c of db.cards) {
     if ((c.game || 'cyberpunk') !== game) continue;
     put(fullName(c), c.id);
+    if (c.s) put(`${c.n} ${c.s}`, c.id);   // "Name: Subtitle" as the official site writes it
     put(c.n, c.id);
     if (c.n.includes(' // ')) put(c.n.split(' // ')[0], c.id);
   }

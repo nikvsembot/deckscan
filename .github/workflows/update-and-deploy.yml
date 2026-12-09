@@ -102,6 +102,20 @@ jobs:
             rm -rf data/rules && (cp -r .cache/rules-last data/rules || true)
           fi
 
+      - name: Cyberpunk TCG news for the News tab (keeps the last good copy if the official site is down)
+        run: |
+          mkdir -p .cache
+          # what's already been seen (first-seen dates); the copy on the price-history branch is the backup
+          if [ ! -f .cache/news-state.json ]; then
+            curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/price-history/news-state.json" -o .cache/news-state.tmp && mv .cache/news-state.tmp .cache/news-state.json || true
+          fi
+          if node scripts/build-news.mjs .cache/news-state.json && [ -f data/news/cyberpunk.json ]; then
+            rm -rf .cache/news-last && cp -r data/news .cache/news-last
+          else
+            echo "::warning::News download failed; using the last good copy"
+            rm -rf data/news && (cp -r .cache/news-last data/news || true)
+          fi
+
       - name: Price history (kept on the price-history branch)
         continue-on-error: true
         run: |
@@ -113,6 +127,8 @@ jobs:
             git -C hist rm -rfq .
           fi
           node scripts/history.mjs hist
+          cp .cache/news-state.json hist/news-state.json 2>/dev/null || true
+          mkdir -p hist/ref && (cp data/news/cyberpunk.json hist/ref/cyberpunk-news.json 2>/dev/null || true)
           cd hist
           git add -A
           if git -c user.name="deckscan bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Prices $(date -u +%F)"; then
