@@ -404,7 +404,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
   const tagTap = onTag || (t => openLibrary({ tags: [t] }));   // default: Library filtered to that tag
   return html`<${Sheet} title=${fullName(c)} onClose=${onClose}>
     <div class="card-detail">
-      <button class="thumb-btn" aria-label="Show the card bigger" onClick=${() => setBig(true)}><${Thumb} pid=${sel} big /><span class="zoom-badge"><${Icon} name="search" size="14" /></span></button>
+      <button class="thumb-btn" aria-label="Show the card bigger" onClick=${() => setBig(true)}><${Thumb} pid=${sel} big /></button>
       ${big && html`<${Lightbox} pid=${sel} onClose=${() => setBig(false)} />`}
       <div class="meta">
         <div><${Dot} color=${c.c} /> ${c.game === 'mtg' ? c.tl : `${c.c} ${c.t}`}</div>
@@ -414,6 +414,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
         ${c.tags.length > 0 && html`<div class="card-tags">${c.tags.map(t => html`<button class="lk small" title=${`Show ${tagLabel(game, t)} cards`} onClick=${() => tagTap(t)}>${tagLabel(game, t)}</button>`)}</div>`}
         <div class="big-num">${eur(price(sel))}</div>
         <a class="btn small" href=${cmLink(sel)} target="_blank" rel="noopener">Cardmarket <${Icon} name="ext" size="14" /></a>
+        <button class="btn small" onClick=${() => setBig(true)}><${Icon} name="search" size="14" /> Zoom card</button>
         ${onAdd && html`<button class="btn small primary" onClick=${() => onAdd(sel)}><${Icon} name="plus" size="14" /> Add to collection</button>`}
       </div>
     </div>
