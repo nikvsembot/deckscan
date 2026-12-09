@@ -160,15 +160,16 @@ function Stepper({ value, onChange, min = 0, max = 99, label }) {
 }
 
 const Dot = ({ color }) => html`<i class="dot" style=${{ background: COLORS[color] || '#888' }} title=${color}></i>`;
-/** A deck's colours and how much of each: "■ Red 27 · ■ Yellow 18" (Magic: share of mana symbols, "■ White 62%").
- *  Before there are cards it's just the Legends' / commander's colours. `full` adds the unit and % (deck header). */
+/** A deck's colour code (one letter per Legend: "RRY"; Magic: commander's colours "WBR") and how many cards of each
+ *  colour ("■ Red 32 · ■ Yellow 13"; Magic counts mana symbols, shown in the deck header only). */
+const DeckCode = ({ code }) => code.length > 0 && html`<span class="deck-code" title=${code.map(x => x.c).join(', ')}>${code.map(x => html`<b style=${{ background: COLORS[x.c] || '#888' }}>${x.l}</b>`)}</span>`;
 function DeckColors({ split, full = false }) {
-  const { parts, total, unit } = split;
-  if (!parts.length) return null;
-  if (!total) return html`<span class="deck-cols">${parts.map(p => html`<${Dot} color=${p.c} />`)}<span>${parts.map(p => p.c).join(' / ')}</span></span>`;
-  const mtg = unit !== 'cards';
-  return html`<span class="deck-cols">${parts.map((p, i) => html`${i > 0 && html`<span class="muted sep">·</span>`}<span class="deck-col"><${Dot} color=${p.c} /> ${p.c} ${full
-    ? html`<b>${p.n}</b> <span class="muted">(${p.pct}%)</span>` : mtg ? `${p.pct}%` : html`${p.n} <span class="muted">(${p.pct}%)</span>`}</span>`)}</span>`;
+  const { parts, total, unit, code } = split;
+  if (!parts.length && !code.length) return null;
+  const counts = total > 0 && (full || unit === 'cards');
+  return html`<span class="deck-cols"><${DeckCode} code=${code} />${counts
+    ? parts.map((p, i) => html`${i > 0 && html`<span class="muted sep">·</span>`}<span class="deck-col"><${Dot} color=${p.c} /> ${p.c} ${p.n}</span>`)
+    : html`<span class="deck-col">${parts.map(p => p.c).join(' / ')}</span>`}</span>`;
 }
 /** Hard-stop colour segments sized by the split (equal when there are no cards yet). */
 const splitBg = (split, dir) => {
@@ -184,9 +185,9 @@ const splitBg = (split, dir) => {
 const DeckStripe = ({ split }) => html`<i class="deck-stripe" aria-hidden="true" style=${{ background: splitBg(split, 'to bottom') }}></i>`;
 /** Deck header: a ratio bar + "Red 27 cards · 60%". */
 const DeckSplit = ({ split }) => html`<div class="deck-split">
-  ${split.total > 0 && html`<div class="split-bar" role="img" aria-label=${split.parts.map(p => `${p.c} ${p.pct}%`).join(', ')} style=${{ background: splitBg(split, 'to right') }}></div>`}
+  ${split.total > 0 && html`<div class="split-bar" role="img" aria-label=${split.parts.map(p => `${p.c} ${p.n}`).join(', ')} style=${{ background: splitBg(split, 'to right') }}></div>`}
   <${DeckColors} split=${split} full />
-  ${split.total > 0 && html`<div class="small muted">${split.unit === 'cards' ? 'Cards of each colour in the deck (Legends not counted)' : 'Mana symbols of each colour in the cards’ costs'}</div>`}
+  ${split.total > 0 && html`<div class="small muted">${split.unit === 'cards' ? 'Letters = your Legends’ colours · numbers = cards of each colour (Legends not counted)' : 'Letters = commander’s colours · numbers = mana symbols of each colour in the cards’ costs'}</div>`}
 </div>`;
 
 /** Cyberpunk | Magic switch (only games whose data is built). */
@@ -867,7 +868,7 @@ function ImportDeck({ game, onDone, onClose, initial = '', shared = false }) {
     <textarea class="input share-text" placeholder=${'3 Card Name\n2 Another Card'} value=${text} onInput=${e => setText(e.target.value)} />
     ${parsed && html`<div class="checks">
       <div class=${cx('check', count ? 'ok' : 'bad')}><${Icon} name=${count ? 'check' : 'x'} size="14" /> ${count} cards found${game === 'cyberpunk' ? ` + ${parsed.legends.length} Legends` : parsed.commander ? ` · commander ${db.cardById.get(parsed.commander)?.n}` : ''}</div>
-      ${pSplit?.parts.length > 0 && html`<div class="check"><${DeckColors} split=${pSplit} /></div>`}
+      ${(pSplit?.parts.length > 0 || pSplit?.code.length > 0) && html`<div class="check"><${DeckColors} split=${pSplit} /></div>`}
       ${parsed.unknown.length > 0 && html`<div class="check bad"><${Icon} name="x" size="14" /> Not recognised (${parsed.unknown.length}): ${parsed.unknown.slice(0, 12).join(' · ')}${parsed.unknown.length > 12 ? ' …' : ''}</div>`}
       ${parsed.guide && html`<div class="check ok"><${Icon} name="check" size="14" /> How-to-play guide included${parsed.guide.quick ? ' (quick + full)' : ''}</div>`}
     </div>`}
@@ -896,7 +897,7 @@ function SuggestedDecks({ game, decks, onOpen }) {
       const p = parseDeck(sd.text, game), split = deckColorSplit({ game, legends: p.legends, main: p.main, commander: p.commander });
       return html`<button class="deck-row" onClick=${() => save(sd)}>
         <${DeckStripe} split=${split} />
-        <div class="grow left"><div class="name">${sd.name}</div>${split.parts.length > 0 && html`<div class="small"><${DeckColors} split=${split} /></div>`}<div class="small muted">${saved ? 'In your decks — tap to open' : 'Tap to save a copy to your decks'}</div></div>
+        <div class="grow left"><div class="name">${sd.name}</div>${(split.parts.length > 0 || split.code.length > 0) && html`<div class="small"><${DeckColors} split=${split} /></div>`}<div class="small muted">${saved ? 'In your decks — tap to open' : 'Tap to save a copy to your decks'}</div></div>
         <span class=${saved ? 'ok-badge' : 'chip'}>${saved ? html`<${Icon} name="check" size="14" /> Saved` : 'Save'}</span>
       </button>`;
     })}</div>
@@ -944,7 +945,7 @@ function DecksView() {
       return html`<button class="deck-row" onClick=${() => setEdit(d.id)}>
         <${DeckStripe} split=${split} />
         <div class="grow left"><div class="name">${d.name}</div>
-          ${split.parts.length > 0 && html`<div class="small"><${DeckColors} split=${split} /></div>`}
+          ${(split.parts.length > 0 || split.code.length > 0) && html`<div class="small"><${DeckColors} split=${split} /></div>`}
           <div class="small muted">${deckGame(d) === 'mtg' ? MTG_FORMATS[d.format || 'limited'].name : (d.legends || []).map(id => db.cardById.get(id)?.n).filter(Boolean).join(' · ') || 'No Legends yet'}</div>
           <div class="small">${chk.mainCount} cards · ${need.ownedCopies}/${need.totalCopies} owned</div></div>
         <div class="col-end">${chk.legal ? html`<span class="ok-badge"><${Icon} name="check" size="14" /> Legal</span>` : html`<span class="bad-badge">${chk.problems} issue${chk.problems === 1 ? '' : 's'}</span>`}
@@ -1071,7 +1072,7 @@ function DeckEditor({ deck, onBack }) {
       <input class="input grow" value=${deck.name} onChange=${e => save({ name: e.target.value || 'Deck' })} aria-label="Deck name" />
       <button class="icon-btn" aria-label="Send this deck" onClick=${() => setShare(true)}><${Icon} name="share" /></button>
       <button class="icon-btn" aria-label="Delete deck" onClick=${() => setDel(true)}><${Icon} name="x" /></button></div>
-    <div class="deck-head-cols">${split.parts.length ? html`<${DeckSplit} split=${split} />` : html`<span class="small muted">${isMtg ? 'Colours show once the deck has cards' : 'Colours show once you pick Legends'}</span>`}</div>
+    <div class="deck-head-cols">${split.parts.length || split.code.length ? html`<${DeckSplit} split=${split} />` : html`<span class="small muted">${isMtg ? 'Colours show once the deck has cards' : 'Colours show once you pick Legends'}</span>`}</div>
     ${share && html`<${SendDeck} deck=${deck} onClose=${() => setShare(false)} />`}
     ${isMtg && html`<label class="field">Format
       <select class="select" value=${deck.format || 'limited'} onChange=${e => save({ format: e.target.value })}>${Object.entries(MTG_FORMATS).map(([k, f]) => html`<option value=${k}>${f.name}</option>`)}</select></label>`}

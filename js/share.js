@@ -61,7 +61,8 @@ export function exportText(game, coll, decks) {
   for (const d of myDecks) {
     const need = deckNeeds(d, coll);
     const sp = deckColorSplit(d);
-    const colTxt = !sp.parts.length ? '' : sp.total ? `colours ${sp.parts.map(p => `${p.c} ${p.n}`).join(' / ')} ${sp.unit}; ` : `colours ${sp.parts.map(p => p.c).join('/')}; `;
+    const code = sp.code.map(x => x.l).join('');
+    const colTxt = (code ? `${deckGame(d) === 'mtg' ? 'colours' : 'Legends'} ${code}; ` : '') + (sp.total ? `${sp.unit} ${sp.parts.map(p => `${p.c} ${p.n}`).join(' / ')}; ` : '');
     out.push(deckText(d), `(${colTxt}owned ${need.ownedCopies}/${need.totalCopies}${need.missingCost > 0 ? `, missing cards cost ${eur(need.missingCost)}` : ''}; how-to-play guide: ${hasGuide(d) ? 'yes' : 'not yet'})`, '');
   }
   out.push('END OF EXPORT');

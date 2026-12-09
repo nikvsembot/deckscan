@@ -58,14 +58,28 @@ export function deckColorSplit(deck) {
   }
   const rank = c => (order.includes(c) ? order.indexOf(c) : 99);
   const cols = [...new Set([...base.filter(c => c !== 'Colorless'), ...Object.keys(n)])].sort((a, b) => rank(a) - rank(b));
-  if (!cols.length) return { parts: base.map(c => ({ c, n: 0, pct: 0 })), total: 0, unit };
+  const code = deckCode(deck, base);
+  if (!cols.length) return { parts: base.map(c => ({ c, n: 0, pct: 0 })), total: 0, unit, code };
   const total = cols.reduce((a, c) => a + (n[c] || 0), 0);
   // whole percentages that add up to 100 (largest remainder)
   const raw = cols.map(c => (total ? (100 * (n[c] || 0)) / total : 0));
   const pct = raw.map(Math.floor);
   let left = total ? 100 - pct.reduce((a, x) => a + x, 0) : 0;
   for (const i of raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).map(x => x[1])) { if (left-- <= 0) break; pct[i]++; }
-  return { parts: cols.map((c, i) => ({ c, n: n[c] || 0, pct: pct[i] })), total, unit };
+  return { parts: cols.map((c, i) => ({ c, n: n[c] || 0, pct: pct[i] })), total, unit, code };
+}
+
+const CP_LETTER = { Red: 'R', Blue: 'B', Green: 'G', Yellow: 'Y' };
+const MTG_LETTER = { White: 'W', Blue: 'U', Black: 'B', Red: 'R', Green: 'G', Colorless: 'C' };
+/** Colour code like the user writes it: Cyberpunk one letter per Legend, most common colour first ("RRY", "BBY");
+ *  Magic the commander's colour identity in WUBRG letters ("WBR"). → [{ c, l }] */
+export function deckCode(deck, base = deckColors(deck)) {
+  if (deckGame(deck) === 'mtg') return base.map(c => ({ c, l: MTG_LETTER[c] || '?' }));
+  const cols = (deck.legends || []).map(id => db.cardById.get(id)?.c).filter(Boolean);
+  const k = {};
+  for (const c of cols) k[c] = (k[c] || 0) + 1;
+  const rank = c => (CP_ORDER.includes(c) ? CP_ORDER.indexOf(c) : 99);
+  return cols.sort((a, b) => k[b] - k[a] || rank(a) - rank(b)).map(c => ({ c, l: CP_LETTER[c] || c[0] }));
 }
 
 export function checkDeck(deck) {

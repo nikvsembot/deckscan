@@ -77,6 +77,9 @@ main { padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
 .deck-cols { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--text); white-space: nowrap; }
 .deck-cols { flex-wrap: wrap; row-gap: 2px; }
 .deck-col { display: inline-flex; align-items: center; gap: 4px; }
+.deck-code { display: inline-flex; gap: 2px; margin-right: 8px; }
+.deck-code b { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 2px; border-radius: 1px; color: #111; font-size: 11px; font-weight: 800; line-height: 1; }
+.deck-head-cols .deck-code b { min-width: 20px; height: 20px; font-size: 12px; }
 .deck-cols .sep { margin: 0 3px; font-weight: 400; }
 .deck-cols b { font-weight: 700; }
 .deck-split .deck-cols { font-weight: 600; }
