@@ -313,3 +313,9 @@ button.sym-btn { border: 0; font-family: inherit; cursor: pointer; }
 .rp-card.lk { display: inline; text-align: left; }
 .word-peek .word-s { margin-bottom: 8px; }
 .word-peek .row { margin-top: 10px; }
+
+/* Send deck */
+.check-row { align-items: center; margin: 4px 0 10px; cursor: pointer; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--acc); }
+.send-link { min-height: 64px; white-space: pre-wrap; word-break: break-all; }
+.sheet-body > .btn { width: 100%; margin-top: 8px; }

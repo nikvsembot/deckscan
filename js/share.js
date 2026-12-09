@@ -159,3 +159,31 @@ export function parseDeck(text, game) {
   if (guideText) { const g = splitGuide(guideText.join('\n')); if (g.quick || g.full) deck.guide = { ...g, updated: Date.now() }; }
   return deck;
 }
+
+// ---------------------------------------------------------------- send a deck to a friend: one link that opens it in their Deckscan
+// #deck=<c|m><z|t><base64url>: c = Cyberpunk, m = Magic; z = deflate-raw packed, t = plain. The payload is the same text
+// Import deck reads (list + optional guide), so it survives card-data updates and works on any copy of the app.
+const b64url = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0));
+const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+
+/** Deck list (+ guide) as plain text, for anyone: friends without the app, Claude, forums. */
+export const deckShareText = (d, withGuide = true) => deckText(d) + (withGuide && hasGuide(d) ? `\n\n${guideToText(d.guide)}` : '');
+
+export async function deckLink(d, withGuide = true) {
+  const bytes = new TextEncoder().encode(deckShareText(d, withGuide));
+  let packed = bytes, mode = 't';
+  try { packed = await pipe(bytes, new CompressionStream('deflate-raw')); mode = 'z'; } catch { /* old browser: send it unpacked */ }
+  return `${location.origin}${location.pathname}#deck=${deckGame(d) === 'mtg' ? 'm' : 'c'}${mode}${b64url(packed)}`;
+}
+
+/** { game, text } from a #deck= link, or null. */
+export async function readDeckLink(hash) {
+  const m = String(hash || '').match(/^#deck=([cm])([zt])([A-Za-z0-9_-]+)/);
+  if (!m) return null;
+  try {
+    let bytes = unb64url(m[3]);
+    if (m[2] === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
+    return { game: m[1] === 'm' ? 'mtg' : 'cyberpunk', text: new TextDecoder().decode(bytes) };
+  } catch { return null; }
+}

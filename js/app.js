@@ -10,7 +10,7 @@ import { store } from './store.js';
 import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame } from './decks.js';
-import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText } from './share.js';
+import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText, deckLink, readDeckLink, deckShareText } from './share.js';
 import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
 import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 
@@ -65,6 +65,7 @@ const Icon = ({ name, size = 22 }) => {
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
     ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
     copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+    share: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
     check: 'M5 12l5 5L20 7',
     prices: 'M3 20h18M5 16l4-5 4 3 6-8M15 6h4v4',
     ask: 'M4 5h16v11H9l-5 4zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15v.01',
@@ -731,8 +732,35 @@ function CopySheet({ title, text, onClose, note }) {
   <//>`;
 }
 
-function ImportDeck({ game, onDone, onClose }) {
-  const [text, setText] = useState('');
+/** Send a deck to a friend: a link that opens it in their Deckscan (share sheet on phones), or the list as text. */
+function SendDeck({ deck, onClose }) {
+  const game = deckGame(deck);
+  const withGuideAvail = hasGuide(deck);
+  const [guide, setGuide] = useState(withGuideAvail);
+  const [link, setLink] = useState('');
+  const [done, setDone] = useState('');
+  useEffect(() => { let on = true; setLink(''); deckLink(deck, guide).then(l => on && setLink(l)); return () => { on = false; }; }, [guide, deck.updated]);
+  const msg = `${deck.name}: my ${GAMES[game].name} deck. Tap to open it in Deckscan:`;
+  const copy = (text, what) => (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => setDone(what), () => setDone('fail'));
+  const share = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: deck.name, text: msg, url: link }); setDone('shared'); }
+      catch (e) { if (e?.name !== 'AbortError') copy(`${msg} ${link}`, 'link'); }
+    } else copy(`${msg} ${link}`, 'link');
+  };
+  return html`<${Sheet} title=${`Send “${deck.name}”`} onClose=${onClose}>
+    <p class="small muted">Your friend taps the link and the deck opens in their Deckscan app, ready to save. It doesn’t touch your account or theirs until they tap Save.</p>
+    ${withGuideAvail && html`<label class="row gap check-row"><input type="checkbox" checked=${guide} onChange=${e => setGuide(e.target.checked)} /> Include the how-to-play guide</label>`}
+    <div class="row gap"><button class="btn primary grow" disabled=${!link} onClick=${share}><${Icon} name="share" size="18" /> Send link</button>
+      <button class="btn grow" disabled=${!link} onClick=${() => copy(link, 'link')}><${Icon} name="copy" size="16" /> Copy link</button></div>
+    <button class="btn" onClick=${() => copy(deckShareText(deck, guide), 'text')}>Copy as text (for anyone, or Claude)</button>
+    ${done && html`<p class=${cx('small', done === 'fail' ? 'err' : 'muted')}>${{ shared: 'Sent.', link: 'Link copied. Paste it in a chat with your friend.', text: 'Deck list copied.', fail: 'Couldn’t copy. Long-press the link below to copy it.' }[done]}</p>`}
+    ${link && html`<textarea class="input share-text send-link" readonly value=${link} onFocus=${e => e.target.select()} />`}
+  <//>`;
+}
+
+function ImportDeck({ game, onDone, onClose, initial = '', shared = false }) {
+  const [text, setText] = useState(initial);
   const [name, setName] = useState('');
   const parsed = useMemo(() => (text.trim() ? parseDeck(text, game) : null), [text, game]);
   const count = parsed ? Object.values(parsed.main).reduce((a, n) => a + n, 0) : 0;
@@ -743,8 +771,9 @@ function ImportDeck({ game, onDone, onClose }) {
     store.saveDeck(d);
     onDone(d.id);
   };
-  return html`<${Sheet} title=${`Import a ${GAMES[game].name} deck`} onClose=${onClose}>
-    <p class="small muted">Paste a deck list, e.g. from Claude: one card per line like <b>3 Card Name</b>${game === 'cyberpunk' ? ', Legends under a "Legends:" line' : ', commander as "Commander: Name"'}.</p>
+  return html`<${Sheet} title=${shared ? `A ${GAMES[game].name} deck was shared with you` : `Import a ${GAMES[game].name} deck`} onClose=${onClose}>
+    ${shared ? html`<p class="small muted">Check it below and tap <b>Save deck</b> to add it to your decks. Its <b>Missing</b> tab will show which cards you still need.</p>`
+      : html`<p class="small muted">Paste a deck list, e.g. from Claude: one card per line like <b>3 Card Name</b>${game === 'cyberpunk' ? ', Legends under a "Legends:" line' : ', commander as "Commander: Name"'}.</p>`}
     <input class="input" placeholder=${parsed?.name || 'Deck name'} value=${name} onInput=${e => setName(e.target.value)} />
     <textarea class="input share-text" placeholder=${'3 Card Name\n2 Another Card'} value=${text} onInput=${e => setText(e.target.value)} />
     ${parsed && html`<div class="checks">
@@ -782,13 +811,28 @@ function SuggestedDecks({ game, decks, onOpen }) {
     <h3>Your decks</h3>`;
 }
 
+let pendingDeckLink = null;   // "#deck=…" from a link a friend sent
 function DecksView() {
   const s = useStore();
   const [edit, setEdit] = useState(null);
   const [sheet, setSheet] = useState(null);
+  const [incoming, setIncoming] = useState(null);   // { game, text }
   const game = useGame(s);
+  useEffect(() => {
+    const take = async () => {
+      if (!pendingDeckLink) return;
+      const got = await readDeckLink(pendingDeckLink);
+      pendingDeckLink = null;
+      if (!got) return toast('That deck link is broken or cut off. Ask for it again.');
+      if (!hasGame(got.game)) return toast(`This is a ${GAMES[got.game].name} deck, and the ${GAMES[got.game].name} cards aren’t loaded.`);
+      setGame(got.game); setEdit(null); setIncoming(got);
+    };
+    take();
+    addEventListener('deckscan:deck-link', take);
+    return () => removeEventListener('deckscan:deck-link', take);
+  }, []);
   const decks = Object.values(s.decks).filter(d => deckGame(d) === game).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  if (edit && s.decks[edit]) return html`<${DeckEditor} deck=${s.decks[edit]} onBack=${() => setEdit(null)} />`;
+  if (edit && s.decks[edit] && !incoming) return html`<${DeckEditor} deck=${s.decks[edit]} onBack=${() => setEdit(null)} />`;
   const create = () => {
     const d = { id: uid(), game, name: `${GAMES[game].name} deck ${decks.length + 1}`, legends: [], main: {}, created: Date.now(), ...(game === 'mtg' ? { format: 'limited' } : {}) };
     store.saveDeck(d); setEdit(d.id);
@@ -798,6 +842,7 @@ function DecksView() {
     <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${create}><${Icon} name="plus" size="18" /> New deck</button></div>
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
+    ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
@@ -928,9 +973,9 @@ function DeckEditor({ deck, onBack }) {
   return html`<div class="page">
     <div class="row gap"><button class="btn small" onClick=${onBack}>‹ Decks</button>
       <input class="input grow" value=${deck.name} onChange=${e => save({ name: e.target.value || 'Deck' })} aria-label="Deck name" />
-      <button class="icon-btn" aria-label="Copy deck list" onClick=${() => setShare(true)}><${Icon} name="copy" /></button>
+      <button class="icon-btn" aria-label="Send this deck" onClick=${() => setShare(true)}><${Icon} name="share" /></button>
       <button class="icon-btn" aria-label="Delete deck" onClick=${() => setDel(true)}><${Icon} name="x" /></button></div>
-    ${share && html`<${CopySheet} title=${`Deck list — ${deck.name}`} text=${deckText(deck)} onClose=${() => setShare(false)} />`}
+    ${share && html`<${SendDeck} deck=${deck} onClose=${() => setShare(false)} />`}
     ${isMtg && html`<label class="field">Format
       <select class="select" value=${deck.format || 'limited'} onChange=${e => save({ format: e.target.value })}>${Object.entries(MTG_FORMATS).map(([k, f]) => html`<option value=${k}>${f.name}</option>`)}</select></label>`}
     ${isMtg && MTG_FORMATS[deck.format || 'limited'].commander && html`<label class="field">Commander
@@ -1590,6 +1635,12 @@ function SettingsView({ installEvt }) {
 const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
 function hashTab() {
+  if (location.hash.startsWith('#deck=')) {
+    pendingDeckLink = location.hash;
+    history.replaceState(null, '', '#decks');   // don't keep the long link in the address bar
+    dispatchEvent(new Event('deckscan:deck-link'));
+    return 'decks';
+  }
   const t = location.hash.slice(1);
   if (t === 'ask') { pendingRules = { ...(pendingRules || {}), view: 'ask' }; return 'rules'; }
   return TABS.some(x => x[0] === t) ? t : null;
