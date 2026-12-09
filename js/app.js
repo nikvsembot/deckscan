@@ -209,13 +209,60 @@ function tagsMentioned(game, text) {
   if (!text) return [];
   return gameTags(game).filter(t => new RegExp(game === 'mtg' ? `\\b${reEsc(t)}s?\\b` : `\\b${reEsc(t.toUpperCase())}\\b`).test(text));
 }
-let pendingLib = null;   // { tags } from a card page's "Works with" → Library
+// Keywords (Cyberpunk: {Blocker}, {Quick}, {Go Solo}…; Magic: Flying, Trample…). Needs the card texts (loadTexts).
+// 'has' = the card has it (keyword at the start of a line / in a Magic keyword line), 'gives' = it gives it to something
+// ("this Unit has {Adrenaline}", "gains flying"), 'mentions' = anything else ("attack ready Units with {Blocker}").
+const kwWords = game => (LEARN[game]?.words || []).filter(w => w.g === 'keys' && w.t !== 'Keyword');
+const kwName = t => t.replace(/[{}]/g, '');
+const GIVES = /\b(give|gives|gain|gains|has|have|get|gets|with cost \d+ or (less|more))\b[^.]*$/i;
+function kwStatus(game, term, text) {
+  if (!text) return null;
+  let best = null;
+  const rank = { has: 3, gives: 2, mentions: 1 };
+  const note = st => { if (!best || rank[st] > rank[best]) best = st; };
+  for (const line of text.split('\n')) {
+    if (game === 'cyberpunk') {
+      let i = line.indexOf(term);
+      while (i >= 0) {
+        const pre = line.slice(0, i);
+        if (/^((\{[^}]+\}|\d+\s*€\$|,)\s*)*$/.test(pre.trim())) note('has');
+        else if (!/with\s*$/i.test(pre) && GIVES.test(pre.split(/[.:]/).pop())) note('gives');
+        else note('mentions');
+        i = line.indexOf(term, i + 1);
+      }
+    } else {
+      const kw = new RegExp(`^${reEsc(term)}(?![a-z])`, 'i');
+      const bare = line.replace(/\([^)]*\)/g, '').trim();
+      const parts = bare.split(/[,;]\s*/);
+      if (parts.some(p => kw.test(p.trim()) && /^[A-Za-z' -]+(\s+(\d+|X|(\{[^}]+\})+))?(\s*[—-].*)?\.?$/.test(p.trim()) && p.trim().split(/\s+/).length <= 4)) { note('has'); continue; }
+      const m = new RegExp(`(?<![a-z])${reEsc(term)}(?![a-z])`, 'i').exec(bare);
+      if (m) note(GIVES.test(bare.slice(0, m.index).split(/[.:]/).pop()) ? 'gives' : 'mentions');
+    }
+  }
+  return best;
+}
+const kwCache = new Map();
+/** { has, gives, mentions }: card ids for a keyword (cached per game + term). Empty until the texts are loaded. */
+function kwCards(game, term) {
+  const texts = db.texts[game];
+  const key = `${game}|${term}`;
+  if (!texts) return { has: [], gives: [], mentions: [] };
+  if (kwCache.has(key)) return kwCache.get(key);
+  const res = { has: [], gives: [], mentions: [] };
+  for (const c of db.cards) if (c.game === game) { const st = kwStatus(game, term, texts[c.id]); if (st) res[st].push(c.id); }
+  kwCache.set(key, res);
+  return res;
+}
+const hasKw = (c, term) => { const r = kwCards(c.game || 'cyberpunk', term); return r.has.includes(c.id) || r.gives.includes(c.id); };
+
+let pendingLib = null;   // { tags } or { kw } from a card page / word sheet → Library
 const openLibrary = f => { pendingLib = f; if (location.hash === '#library') dispatchEvent(new Event('deckscan:lib')); else location.hash = '#library'; };
 
 function matchesStats(c, stats) {
   for (const [key, buckets] of Object.entries(stats || {})) {
     if (!buckets?.length) continue;
     if (key === 'tags') { if (!buckets.some(t => c.tags?.includes(t))) return false; continue; }
+    if (key === 'kw') { if (!buckets.some(t => hasKw(c, t))) return false; continue; }
     const n = statOf(c, key);
     if (n == null || !buckets.some(b => inBucket(n, b))) return false;
   }
@@ -258,10 +305,20 @@ function StatFilters({ game, value, onChange, hint = [], hintLabel = '' }) {
   const shown = allTags ? tags : [...new Set([...tags.slice(0, 16), ...picked])];
   const setTags = v => onChange({ ...value, tags: v });
   const label = t => tagLabel(game, t);
+  // keywords: counted from the card texts, most common first
+  const [texts, setTexts] = useState(db.texts[game]);
+  const [allKw, setAllKw] = useState(false);
+  useEffect(() => { let on = true; loadTexts(game).then(t => on && setTexts(t)); return () => { on = false; }; }, [game]);
+  const kws = useMemo(() => (texts ? kwWords(game).map(w => [w.t, (({ has, gives }) => has.length + gives.length)(kwCards(game, w.t))])
+    .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]) : []), [texts, game]);
+  const pickedKw = value.kw || [];
+  const shownKw = allKw ? kws : [...new Set([...kws.slice(0, 12), ...pickedKw])];
+  const setKw = v => onChange({ ...value, kw: v });
   return html`<div class="statf">
     <div class="row gap wrap">
-      <button class=${cx('chip', (openF || n > 0) && 'on')} onClick=${() => setOpenF(!openF)}>${[...defs.map(d => d.label), tagWord].join(' · ')}${n ? ` (${n})` : ''} ${openF ? '▴' : '▾'}</button>
+      <button class=${cx('chip', (openF || n > 0) && 'on')} onClick=${() => setOpenF(!openF)}>${[...defs.map(d => d.label), tagWord, 'Keywords'].join(' · ')}${n ? ` (${n})` : ''} ${openF ? '▴' : '▾'}</button>
       ${!openF && picked.map(t => html`<button class="chip on" aria-label=${`Remove ${t}`} onClick=${() => setTags(picked.filter(x => x !== t))}>${label(t)} ×</button>`)}
+      ${!openF && pickedKw.map(t => html`<button class="chip on" aria-label=${`Remove ${kwName(t)}`} onClick=${() => setKw(pickedKw.filter(x => x !== t))}>${kwName(t)} ×</button>`)}
       ${n > 0 && html`<button class="chip" onClick=${() => onChange({})}>Clear</button>`}
     </div>
     ${openF && defs.map(d => html`<div class="statf-row"><span class="statf-label small muted">${d.label}</span>
@@ -271,6 +328,9 @@ function StatFilters({ game, value, onChange, hint = [], hintLabel = '' }) {
     ${openF && tags.length > 0 && html`<div class="statf-row statf-tags"><span class="statf-label small muted">${tagWord}</span>
       <${ChipToggle} options=${shown} value=${picked} onChange=${setTags} render=${label} />
       ${tags.length > 16 && html`<button class="lk small" onClick=${() => setAllTags(!allTags)}>${allTags ? 'Fewer' : `All ${tags.length}`}</button>`}</div>`}
+    ${openF && kws.length > 0 && html`<div class="statf-row statf-tags"><span class="statf-label small muted">Keywords</span>
+      <${ChipToggle} options=${shownKw} value=${pickedKw} onChange=${setKw} render=${kwName} />
+      ${kws.length > 12 && html`<button class="lk small" onClick=${() => setAllKw(!allKw)}>${allKw ? 'Fewer' : `All ${kws.length}`}</button>`}</div>`}
   </div>`;
 }
 
@@ -378,7 +438,7 @@ function CardRules({ c, onTag }) {
       : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
     ${plain && html`<div class="explain"><b>In plain words:</b> ${linkText(plain, linkCtx(game, { self: c.id }))}</div>`}
     ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
-      <button class="lk kw-t" onClick=${() => openRules({ view: 'words', word: w.t })}>${inl(w.t)}</button> ${inl(w.s, t => openRules({ view: 'words', word: t }))}</div>`)}</div>`}
+      <button class="lk kw-t" onClick=${() => peek({ word: w.t, game })}>${inl(w.t)}</button> ${inl(w.s, t => peek({ word: t, game }))}</div>`)}</div>`}
     ${works.length > 0 && html`<div class="works-with"><div class="label">Works with</div>
       <div class="chips">${works.map(t => html`<button class="chip" onClick=${() => onTag(t)}>${tagLabel(game, t)} cards</button>`)}</div></div>`}
     <h4>Ask Claude</h4>
@@ -637,7 +697,7 @@ function LibraryView() {
   const game = useGame(s);
   useEffect(() => { setColors([]); setTypes([]); setSetF(''); setStats({}); if (game === 'mtg' && sort === 'ram') setSort('value'); }, [game]);
   useEffect(() => {
-    const take = () => { if (!pendingLib) return; setStats({ tags: pendingLib.tags }); setQ(''); setOpen(null); pendingLib = null; window.scrollTo(0, 0); };
+    const take = () => { if (!pendingLib) return; const { tags, kw } = pendingLib; setStats({ ...(tags ? { tags } : {}), ...(kw ? { kw } : {}) }); setQ(''); setOpen(null); pendingLib = null; window.scrollTo(0, 0); };
     take();
     addEventListener('deckscan:lib', take);
     return () => removeEventListener('deckscan:lib', take);
@@ -1248,9 +1308,35 @@ function linkText(text, ctx) {
 const linkCtx = (game, extra = {}) => ({ game, seen: new Set(), ...extra });
 
 /** A game word on its own sheet (tapped in a guide, card text or answer). */
+function KwCards({ game, term }) {
+  const s = useStore();
+  const [texts, setTexts] = useState(db.texts[game]);
+  const [mine, setMine] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => { let on = true; loadTexts(game).then(t => on && setTexts(t)); return () => { on = false; }; }, [game]);
+  if (!texts) return html`<div class="spinner small" />`;
+  const r = kwCards(game, term);
+  const own = id => ownedByCard(id, s.coll);
+  const sortIds = ids => ids.map(id => db.cardById.get(id)).filter(Boolean).filter(c => !mine || own(c.id) > 0)
+    .sort((a, b) => (b.c === a.c ? 0 : a.c < b.c ? -1 : 1) || (a.cost ?? 99) - (b.cost ?? 99) || fullName(a).localeCompare(fullName(b)));
+  const row = c => html`<button class="list-row kw-card" onClick=${() => peek({ card: c.id })}>
+    <${Dot} color=${c.c} /><span class="grow left">${fullName(c)}<span class="small muted"> ${c.t}${c.cost != null ? ` · ${c.game === 'mtg' ? 'MV' : 'cost'} ${c.cost}` : ''}</span></span>
+    <span class=${cx('own', own(c.id) > 0 ? 'yes' : 'no')}>${own(c.id) > 0 ? `own ${own(c.id)}` : 'none'}</span></button>`;
+  const withIt = sortIds([...r.has, ...r.gives]), mention = sortIds(r.mentions);
+  const name = kwName(term);
+  return html`<div class="kw-cards">
+    <div class="row gap wrap"><h4 class="grow">Cards with ${name} (${withIt.length})</h4>
+      <button class=${cx('chip', mine && 'on')} onClick=${() => setMine(!mine)}>Only cards I own</button></div>
+    ${withIt.length ? html`<div class="list">${withIt.map(row)}</div>` : html`<p class="small muted">${mine ? 'You don’t own any yet.' : 'No cards in the app have it.'}</p>`}
+    ${mention.length > 0 && html`<button class="lk small" onClick=${() => setMore(!more)}>${more ? 'Hide' : 'Show'} ${mention.length} more that mention ${name}</button>
+      ${more && html`<div class="list">${mention.map(row)}</div>`}`}
+  </div>`;
+}
+
 function WordSheet({ game, term, onClose }) {
   const w = findWord(game, term);
   if (!w) return null;
+  const isKw = w.g === 'keys' && w.t !== 'Keyword';
   const ctx = linkCtx(game);
   return html`<${Sheet} title=${w.t.replace(/[{}]/g, '')} onClose=${onClose}>
     <div class="word-peek">
@@ -1258,9 +1344,11 @@ function WordSheet({ game, term, onClose }) {
       ${w.d && html`<div class="word-more"><${LearnText} text=${w.d} onWord=${t => peek({ word: t, game })} /></div>`}
       ${w.rule && html`<p class="small muted">Official rules ${w.rule}</p>`}
       <div class="row gap wrap">
+        ${isKw && html`<button class="btn small" onClick=${() => { onClose(); setGame(game); loadTexts(game).then(() => openLibrary({ kw: [w.t] })); }}>Show in Library</button>`}
         <button class="btn small" onClick=${() => { onClose(); openRules({ view: 'words', word: w.t }); }}>Open in Rules</button>
         <button class="btn small" onClick=${() => { onClose(); openRules({ ask: `What does “${w.t.replace(/[{}]/g, '')}” mean in ${game === 'mtg' ? 'Magic: The Gathering' : 'the Cyberpunk TCG'}? Explain simply with an example.`, view: 'ask' }); }}><${Icon} name="ask" size="14" /> Ask about this</button>
       </div>
+      ${isKw && html`<${KwCards} game=${game} term=${w.t} />`}
     </div>
   <//>`;
 }
@@ -1381,6 +1469,7 @@ function WordCard({ w, open, onToggle, onWord, onAsk, onRule, game }) {
       ${w.d && html`<${LearnText} text=${w.d} onWord=${onWord} />`}
       ${w.aka?.length > 0 && html`<p class="small muted">Also: ${w.aka.join(', ')}</p>`}
       <div class="row gap wrap">
+        ${w.g === 'keys' && w.t !== 'Keyword' && html`<button class="btn small" onClick=${() => peek({ word: w.t, game })}>Cards with ${kwName(w.t)}</button>`}
         ${w.rule && game === 'cyberpunk' && html`<button class="btn small" onClick=${() => onRule(firstRule(w.rule))}>Official rule ${w.rule}</button>`}
         <button class="btn small" onClick=${() => onAsk(`What does “${w.t.replace(/[{}]/g, '')}” mean in ${game === 'mtg' ? 'Magic: The Gathering' : 'the Cyberpunk TCG'}? Explain simply with an example.`)}><${Icon} name="ask" size="14" /> Ask about this</button>
       </div></div>`}
@@ -1653,9 +1742,12 @@ function App() {
   const [ready, setReady] = useState(false);
   const [fail, setFail] = useState('');
   const [tab, setTab] = useState(() => hashTab() || 'scan');
-  const [peekTo, setPeek] = useState(null);   // { card } or { word, game } opened from a link anywhere
-  useEffect(() => { const h = e => setPeek(e.detail); addEventListener('deckscan:peek', h); return () => removeEventListener('deckscan:peek', h); }, []);
-  useEffect(() => setPeek(null), [tab]);
+  // { card } or { word, game } opened from a link anywhere; a stack, so closing a card goes back to the list it came from
+  const [peeks, setPeeks] = useState([]);
+  useEffect(() => { const h = e => setPeeks(st => [...st.slice(-8), e.detail]); addEventListener('deckscan:peek', h); return () => removeEventListener('deckscan:peek', h); }, []);
+  useEffect(() => setPeeks([]), [tab]);
+  const peekTo = peeks[peeks.length - 1];
+  const closePeek = () => setPeeks(st => st.slice(0, -1));
   const [visit, setVisit] = useState(0);   // remounts a tab opened again from another screen (e.g. a word on a card page)
   const [msg, setMsg] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
@@ -1686,8 +1778,8 @@ function App() {
     </main>
     <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><${Icon} name=${k} /><span>${label}</span></button>`)}</nav>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
-    ${peekTo?.card && html`<${CardSheet} key=${peekTo.card} cardId=${peekTo.card} onClose=${() => setPeek(null)} />`}
-    ${peekTo?.word && html`<${WordSheet} key=${peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${() => setPeek(null)} />`}
+    ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
+    ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}
   </div>`;
 }
 

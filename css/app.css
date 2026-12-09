@@ -319,3 +319,12 @@ button.sym-btn { border: 0; font-family: inherit; cursor: pointer; }
 .check-row input { width: 18px; height: 18px; accent-color: var(--acc); }
 .send-link { min-height: 64px; white-space: pre-wrap; word-break: break-all; }
 .sheet-body > .btn { width: 100%; margin-top: 8px; }
+
+/* cards with a keyword (word sheet) */
+.kw-cards { margin-top: 14px; }
+.kw-cards h4 { margin: 0; }
+.kw-cards .row { align-items: center; margin-bottom: 8px; }
+.kw-cards .list { display: grid; gap: 4px; margin-bottom: 8px; }
+.kw-card { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.kw-card .own { flex: none; }
+.kw-cards h4::after { display: none; }
