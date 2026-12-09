@@ -38,6 +38,36 @@ export function deckColors(deck) {
   return cols.length ? cols : cmd || main.length ? ['Colorless'] : [];
 }
 
+const MTG_ORDER = ['White', 'Blue', 'Black', 'Red', 'Green'];
+/** How the deck splits between its colours.
+ *  Cyberpunk: copies of each colour in the main deck (Legends not counted).
+ *  Magic: coloured mana symbols in the cards' costs ({1}{W}{W} = 2 White; a {W/B} hybrid counts for both).
+ *  → { parts: [{ c, n, pct }], total, unit }. Colours of the Legends / commander with no cards yet show with n 0. */
+export function deckColorSplit(deck) {
+  const isMtg = deckGame(deck) === 'mtg';
+  const order = isMtg ? MTG_ORDER : CP_ORDER;
+  const unit = isMtg ? 'mana symbols' : 'cards';
+  const base = deckColors(deck);
+  const n = {};
+  for (const [id, k] of Object.entries(deck.main || {})) {
+    const c = db.cardById.get(id);
+    if (!c || !(k > 0)) continue;
+    if (!isMtg) { if (c.c) n[c.c] = (n[c.c] || 0) + k; continue; }
+    for (const sym of String(c.mc || '').match(/\{[^}]+\}/g) || [])
+      for (const l of new Set(sym.slice(1, -1).split('/'))) if (MTG_NAMES[l]) n[MTG_NAMES[l]] = (n[MTG_NAMES[l]] || 0) + k;
+  }
+  const rank = c => (order.includes(c) ? order.indexOf(c) : 99);
+  const cols = [...new Set([...base.filter(c => c !== 'Colorless'), ...Object.keys(n)])].sort((a, b) => rank(a) - rank(b));
+  if (!cols.length) return { parts: base.map(c => ({ c, n: 0, pct: 0 })), total: 0, unit };
+  const total = cols.reduce((a, c) => a + (n[c] || 0), 0);
+  // whole percentages that add up to 100 (largest remainder)
+  const raw = cols.map(c => (total ? (100 * (n[c] || 0)) / total : 0));
+  const pct = raw.map(Math.floor);
+  let left = total ? 100 - pct.reduce((a, x) => a + x, 0) : 0;
+  for (const i of raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).map(x => x[1])) { if (left-- <= 0) break; pct[i]++; }
+  return { parts: cols.map((c, i) => ({ c, n: n[c] || 0, pct: pct[i] })), total, unit };
+}
+
 export function checkDeck(deck) {
   return deckGame(deck) === 'mtg' ? checkMtg(deck) : checkCyberpunk(deck);
 }

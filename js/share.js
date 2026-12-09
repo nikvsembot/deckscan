@@ -1,7 +1,7 @@
 // Talking to Claude without an API: "Copy for Claude" turns the collection + decks into compact text to paste
 // into a Claude chat, and importDeck() reads a deck list Claude (or any site) wrote back.
 import { db, cardOf, fullName, setShort, price, eur, gameOf, GAMES, pricesDate } from './data.js';
-import { checkDeck, deckGame, MTG_FORMATS, deckNeeds, deckColors } from './decks.js';
+import { checkDeck, deckGame, MTG_FORMATS, deckNeeds, deckColorSplit } from './decks.js';
 
 const FORMAT_NOTE = {
   cyberpunk: 'Deck rules: 3 Legends with different names, 40–50 other cards, max 3 copies of a card, RAM per colour = sum of the Legends\' RAM.',
@@ -60,8 +60,9 @@ export function exportText(game, coll, decks) {
   out.push('', `DECKS — ${myDecks.length}`);
   for (const d of myDecks) {
     const need = deckNeeds(d, coll);
-    const cols = deckColors(d);
-    out.push(deckText(d), `(${cols.length ? `colours ${cols.join('/')}; ` : ''}owned ${need.ownedCopies}/${need.totalCopies}${need.missingCost > 0 ? `, missing cards cost ${eur(need.missingCost)}` : ''}; how-to-play guide: ${hasGuide(d) ? 'yes' : 'not yet'})`, '');
+    const sp = deckColorSplit(d);
+    const colTxt = !sp.parts.length ? '' : sp.total ? `colours ${sp.parts.map(p => `${p.c} ${p.n}`).join(' / ')} ${sp.unit}; ` : `colours ${sp.parts.map(p => p.c).join('/')}; `;
+    out.push(deckText(d), `(${colTxt}owned ${need.ownedCopies}/${need.totalCopies}${need.missingCost > 0 ? `, missing cards cost ${eur(need.missingCost)}` : ''}; how-to-play guide: ${hasGuide(d) ? 'yes' : 'not yet'})`, '');
   }
   out.push('END OF EXPORT');
   return out.join('\n');

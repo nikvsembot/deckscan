@@ -75,7 +75,12 @@ main { padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
 /* deck colours, worked out from the Legends / commander */
 .deck-stripe { flex: none; align-self: stretch; width: 5px; margin: -3px 0 -3px -2px; }
 .deck-cols { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--text); white-space: nowrap; }
-.deck-cols > span { margin-left: 2px; }
+.deck-cols { flex-wrap: wrap; row-gap: 2px; }
+.deck-col { display: inline-flex; align-items: center; gap: 4px; }
+.deck-cols .sep { margin: 0 3px; font-weight: 400; }
+.deck-cols b { font-weight: 700; }
+.deck-split .deck-cols { font-weight: 600; }
+.split-bar { height: 8px; margin-bottom: 7px; border-radius: 1px; }
 .deck-head-cols { margin: 4px 0 12px; font-size: 14px; }
 .deck-head-cols .dot { width: 11px; height: 11px; }
 .pr-row.sel { border-color: var(--acc2); }
