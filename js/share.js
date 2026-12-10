@@ -181,13 +181,51 @@ export async function deckLink(d, withGuide = true) {
   return `${location.origin}${location.pathname}#deck=${deckGame(d) === 'mtg' ? 'm' : 'c'}${mode}${b64url(packed)}`;
 }
 
-/** { game, text } from a #deck= link, or null. */
-export async function readDeckLink(hash) {
-  const m = String(hash || '').match(/^#deck=([cm])([zt])([A-Za-z0-9_-]+)/);
+/**
+ * Inflates as much of a deflate-raw stream as is there. Chat apps and SMS often cut long links, and the deck list
+ * comes first, so a cut link usually still holds the whole list. Returns { bytes, complete }.
+ */
+async function inflatePart(bytes) {
+  const ds = new DecompressionStream('deflate-raw');
+  const w = ds.writable.getWriter(), r = ds.readable.getReader();
+  const parts = [];
+  const reading = (async () => { try { for (;;) { const { done, value } = await r.read(); if (done) break; parts.push(value); } } catch {} })();
+  for (let i = 0; i < bytes.length; i += 256) await w.write(bytes.subarray(i, i + 256)).catch(() => {});
+  await new Promise(res => setTimeout(res, 40));                 // let what can be decoded come out
+  const complete = await w.close().then(() => true, () => false);
+  await Promise.race([reading, new Promise(res => setTimeout(res, 200))]);
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return { bytes: out, complete };
+}
+
+const GUIDE_START = /\n(Quick guide|Full guide):\n/;
+
+/**
+ * { game, text, cut, listComplete, guideLost } from a #deck= link (or any text containing one), or null when there's
+ * no link at all. cut = part of the link went missing on the way; text then holds what came through: the full deck
+ * list when listComplete (the guide, which comes after it, is dropped), else only the first part of the list.
+ */
+export async function readDeckLink(input) {
+  const m = String(input || '').match(/#deck=([cm])([zt])([A-Za-z0-9_-]*)/);
   if (!m) return null;
-  try {
-    let bytes = unb64url(m[3]);
-    if (m[2] === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
-    return { game: m[1] === 'm' ? 'mtg' : 'cyberpunk', text: new TextDecoder().decode(bytes) };
-  } catch { return null; }
+  const game = m[1] === 'm' ? 'mtg' : 'cyberpunk';
+  let b64 = m[3];
+  if (b64.length % 4 === 1) b64 = b64.slice(0, -1);              // a cut can leave half a character
+  let bytes;
+  try { bytes = unb64url(b64); } catch { return { game, text: '', cut: true, listComplete: false }; }
+  let text, complete = true;
+  if (m[2] === 'z') {
+    if (typeof DecompressionStream === 'undefined') return { game, text: '', cut: false, oldBrowser: true };
+    const r = await inflatePart(bytes);
+    complete = r.complete;
+    text = new TextDecoder().decode(r.bytes);
+  } else text = new TextDecoder().decode(bytes);
+  if (complete) return { game, text, cut: false, listComplete: true };
+  // Cut: throw away the half line at the end, and a guide that only partly arrived.
+  const nl = text.lastIndexOf('\n');
+  text = nl >= 0 ? text.slice(0, nl) : '';
+  const g = text.search(GUIDE_START);
+  if (g >= 0) return { game, text: text.slice(0, g), cut: true, listComplete: true, guideLost: true };
+  return { game, text, cut: true, listComplete: false };
 }

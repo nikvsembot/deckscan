@@ -844,7 +844,9 @@ function SendDeck({ deck, onClose }) {
   const copy = (text, what) => (navigator.clipboard?.writeText(text) || Promise.reject()).then(() => setDone(what), () => setDone('fail'));
   const share = async () => {
     if (navigator.share) {
-      try { await navigator.share({ title: deck.name, text: msg, url: link }); setDone('shared'); }
+      // Share the link inside plain text, exactly like "Copy link" + paste: given as a separate url, some apps
+      // shorten or rewrite it and the deck doesn't arrive.
+      try { await navigator.share({ text: `${msg}\n${link}` }); setDone('shared'); }
       catch (e) { if (e?.name !== 'AbortError') copy(`${msg} ${link}`, 'link'); }
     } else copy(`${msg} ${link}`, 'link');
   };
@@ -855,12 +857,36 @@ function SendDeck({ deck, onClose }) {
       <button class="btn grow" disabled=${!link} onClick=${() => copy(link, 'link')}><${Icon} name="copy" size="16" /> Copy link</button></div>
     <button class="btn" onClick=${() => copy(deckShareText(deck, guide), 'text')}>Copy as text (for anyone, or Claude)</button>
     ${done && html`<p class=${cx('small', done === 'fail' ? 'err' : 'muted')}>${{ shared: 'Sent.', link: 'Link copied. Paste it in a chat with your friend.', text: 'Deck list copied.', fail: 'Couldn’t copy. Long-press the link below to copy it.' }[done]}</p>`}
+    ${link && link.length > 1500 && html`<p class="small warn-text">This link is ${link.length.toLocaleString('en')} characters long${guide ? ' because of the guide' : ''}. Some chat apps and SMS cut long links — your friend will still get the deck list${guide ? ', but maybe not the guide' : ''}. To be safe, ${guide ? 'untick the guide, or ' : ''}use <b>Copy as text</b>.</p>`}
     ${link && html`<textarea class="input share-text send-link" readonly value=${link} onFocus=${e => e.target.select()} />`}
   <//>`;
 }
 
-function ImportDeck({ game, onDone, onClose, initial = '', shared = false, heading = '' }) {
+/** What to tell the friend when a shared link was cut on the way. */
+function linkNote(x) {
+  if (!x?.cut) return '';
+  return x.listComplete
+    ? `The link was cut off on the way (chat apps shorten long links), but the whole deck list came through${x.guideLost ? '. The how-to-play guide didn’t — ask your friend for it with “Copy as text” if you want it' : ''}.`
+    : 'The link was cut off on the way (chat apps shorten long links), so only the start of the deck list came through. Check the cards below, or ask your friend to send it with “Copy as text”.';
+}
+
+function ImportDeck({ game, onDone, onClose, initial = '', shared = false, heading = '', linkNote: note0 = '' }) {
   const [text, setText] = useState(initial);
+  const [note, setNote] = useState(note0);
+  const [gameIn, setGameIn] = useState(game);
+  game = gameIn;
+  // A deck link pasted here (or a whole shared message with the link in it) is opened like a tapped link.
+  useEffect(() => {
+    if (!/#deck=[cm][zt]/.test(text)) return;
+    let on = true;
+    readDeckLink(text).then(got => {
+      if (!on || !got) return;
+      if (!got.text.trim()) { setNote(got.oldBrowser ? 'This browser can’t open deck links — open the link in Chrome.' : 'That link was cut off on the way and too little of it arrived. Ask your friend for the deck with “Copy as text”.'); return; }
+      if (got.game !== gameIn) { setGame(got.game); setGameIn(got.game); }
+      setText(got.text); setNote(linkNote(got) || 'Deck link opened.');
+    });
+    return () => { on = false; };
+  }, [text]);
   const [name, setName] = useState('');
   const parsed = useMemo(() => (text.trim() ? parseDeck(text, game) : null), [text, game]);
   const count = parsed ? Object.values(parsed.main).reduce((a, n) => a + n, 0) : 0;
@@ -875,8 +901,9 @@ function ImportDeck({ game, onDone, onClose, initial = '', shared = false, headi
   return html`<${Sheet} title=${heading || (shared ? `A ${GAMES[game].name} deck was shared with you` : `Import a ${GAMES[game].name} deck`)} onClose=${onClose}>
     ${shared ? html`<p class="small muted">Check it below and tap <b>Save deck</b> to add it to your decks. Its <b>Missing</b> tab will show which cards you still need.</p>`
       : html`<p class="small muted">Paste a deck list, e.g. from Claude: one card per line like <b>3 Card Name</b>${game === 'cyberpunk' ? ', Legends under a "Legends:" line' : ', commander as "Commander: Name"'}.</p>`}
+    ${note && html`<p class=${cx('small', /cut off|too little|can’t/.test(note) ? 'warn-text' : 'muted')}>${note}</p>`}
     <input class="input" placeholder=${parsed?.name || 'Deck name'} value=${name} onInput=${e => setName(e.target.value)} />
-    <textarea class="input share-text" placeholder=${'3 Card Name\n2 Another Card'} value=${text} onInput=${e => setText(e.target.value)} />
+    <textarea class="input share-text" placeholder=${'3 Card Name\n2 Another Card\n(or paste a deck link)'} value=${text} onInput=${e => setText(e.target.value)} />
     ${parsed && html`<div class="checks">
       <div class=${cx('check', count ? 'ok' : 'bad')}><${Icon} name=${count ? 'check' : 'x'} size="14" /> ${count} cards found${game === 'cyberpunk' ? ` + ${parsed.legends.length} Legends` : parsed.commander ? ` · commander ${db.cardById.get(parsed.commander)?.n}` : ''}</div>
       ${(pSplit?.parts.length > 0 || pSplit?.code.length > 0) && html`<div class="check"><${DeckColors} split=${pSplit} /></div>`}
@@ -920,7 +947,8 @@ function DecksView() {
   const s = useStore();
   const [edit, setEdit] = useState(null);
   const [sheet, setSheet] = useState(null);
-  const [incoming, setIncoming] = useState(null);   // { game, text }
+  const [incoming, setIncoming] = useState(null);   // { game, text, cut, listComplete, guideLost }
+  const [linkProblem, setLinkProblem] = useState(null);
   const game = useGame(s);
   useEffect(() => {
     const take = async () => {
@@ -928,7 +956,10 @@ function DecksView() {
       if (!pendingDeckLink) return;
       const got = await readDeckLink(pendingDeckLink);
       pendingDeckLink = null;
-      if (!got) return toast('That deck link is broken or cut off. Ask for it again.');
+      const found = got?.text ? parseDeck(got.text, got.game) : null;
+      if (!got || got.oldBrowser || !found || (!Object.keys(found.main).length && !found.legends.length && !found.commander)) {
+        return setLinkProblem(got?.oldBrowser ? 'old' : 'cut');
+      }
       if (!hasGame(got.game)) return toast(`This is a ${GAMES[got.game].name} deck, and the ${GAMES[got.game].name} cards aren’t loaded.`);
       setGame(got.game); setEdit(null); setIncoming(got);
     };
@@ -947,7 +978,14 @@ function DecksView() {
     <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${create}><${Icon} name="plus" size="18" /> New deck</button></div>
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
-    ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared heading=${incoming.title} onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
+    ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared heading=${incoming.title} linkNote=${linkNote(incoming)} onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
+    ${linkProblem && html`<${Sheet} title="The deck link didn't come through" onClose=${() => setLinkProblem(null)}>
+      ${linkProblem === 'old'
+        ? html`<p>This browser is too old to open deck links. Open the link in Chrome, or ask your friend for the deck as text.</p>`
+        : html`<p>The link was cut off on the way — chat apps and SMS often shorten long links — and too little of it arrived to rebuild the deck.</p>
+          <p class="small muted">Ask your friend to open the deck → share icon → <b>Copy as text</b> and send you that. Then here: <b>Import deck</b> → paste → <b>Save deck</b>. Or they can send the link again with “Include the how-to-play guide” unticked — it's much shorter.</p>`}
+      <button class="btn primary" onClick=${() => { setLinkProblem(null); setSheet('import'); }}>Open Import deck</button>
+    <//>`}
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
