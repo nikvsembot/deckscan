@@ -307,6 +307,7 @@ function Menu({ g, onClose, onNew, onLog }) {
   const [declare, setDeclare] = useState(false);
   return html`<div class="g-menu" onClick=${e => e.target === e.currentTarget && onClose()}><div class="g-menu-box">
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
+    <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
     <button class="btn" onClick=${() => { onLog(); onClose(); }}>Game log</button>
     ${!g.winner && (declare
       ? html`<p class="small muted">Who wins? (e.g. the other player conceded or couldn't draw a card)</p>
@@ -383,6 +384,9 @@ export function GameView() {
   const [showLog, setShowLog] = useState(false);
   useWakeLock(!!g && !g.winner && !setup);
   useEffect(() => { setPick(null); setSwapFrom(null); setConfirmEnd(null); }, [g?.t?.n, g?.winner]);
+  // The board uses the whole screen: the app's top bar hides (the ☰ menu is in the Game menu, or swipe from the left edge).
+  const board = !setup && !!g;
+  useEffect(() => { document.documentElement.classList.toggle('g-board', board); return () => document.documentElement.classList.remove('g-board'); }, [board]);
   if (setup || !g) {
     return html`<${Setup} onStart=${(players, first) => { saved = { g: newGame({ players, first }), undo: [] }; emit(); setSetup(false); }}
       onCancel=${g && !g.winner ? () => setSetup(false) : null} />`;

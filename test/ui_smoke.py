@@ -41,6 +41,13 @@ if HAS_MTG:
     decks['m1'] = {'id': 'm1', 'game': 'mtg', 'format': 'limited', 'name': 'Strixhaven sealed', 'legends': [], 'main': mmain, 'updated': 2}
 state = {'coll': coll, 'decks': decks, 'settings': {'images': True}, 'session': []}
 
+def go(page, section):
+    """Opens a section through the ☰ side menu (the app has no bottom tab bar since 11 Dec 2026)."""
+    page.locator('.menu-btn').click()
+    page.wait_for_selector('.drawer.on')
+    page.locator(f'.drawer-item:has(span.grow:text-is("{section}"))').click()
+    page.wait_for_selector('.drawer.on', state='detached')
+
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True)
@@ -61,7 +68,7 @@ with sync_playwright() as p:
     page.locator('.pr-row.sel .stepper button[aria-label="More"]').first.click()
     after = page.locator('.pr-row.sel .stepper b').first.inner_text()
     page.locator('.sheet .icon-btn[aria-label="Close"]').click()
-    page.get_by_role('button', name='Decks').click()
+    go(page, 'Decks')
     page.wait_for_selector('.deck-row')
     page.screenshot(path=f'{OUT}/decks.png')
     page.locator('.deck-row').first.click()
@@ -73,7 +80,7 @@ with sync_playwright() as p:
     page.locator('.tabs2 button', has_text='Missing').click()
     page.screenshot(path=f'{OUT}/deck-missing.png', full_page=True)
     missing_total = page.locator('.stat-row .total').inner_text() if page.locator('.stat-row .total').count() else 'none'
-    page.get_by_role('button', name='Prices').click()
+    go(page, 'Prices')
     page.wait_for_selector('.chart, .chart-empty')
     page.wait_for_timeout(300)
     page.screenshot(path=f'{OUT}/prices.png', full_page=True)
@@ -98,7 +105,7 @@ with sync_playwright() as p:
     legends = [l[2:].split(' — ')[0] for l in exp.splitlines() if l.startswith('# ') and 'Legend' in l][:3]
     others = [l[2:].split(' — ')[0] for l in exp.splitlines() if l.startswith('# ') and 'Legend' not in l][:5]
     deck_list = 'Imported test\nLegends:\n' + '\n'.join('1 ' + n for n in legends) + '\nMain:\n' + '\n'.join(f'3x {n}' for n in others) + '\n2 Not A Real Card'
-    page.get_by_role('button', name='Decks').click()
+    go(page, 'Decks')
     page.get_by_role('button', name='Import deck').click()
     page.locator('.sheet textarea').fill(deck_list)
     found = page.locator('.sheet .checks').inner_text()
@@ -110,12 +117,12 @@ with sync_playwright() as p:
     api = page.evaluate("window.deckscan.importDeck('Commander: Nobody\\n4 Also Nobody', 'cyberpunk', 'api test')")
     print('export chars', len(exp), '| import preview:', found.replace('\n', ' / '), '| api:', api)
     print('imported deck checks:', imported_checks.replace('\n', ' / ')[:300])
-    page.get_by_role('button', name='Settings').click()
+    go(page, 'Settings')
     page.wait_for_selector('.settings')
     page.screenshot(path=f'{OUT}/settings.png', full_page=True)
     mtg = {}
     if HAS_MTG:
-        page.get_by_role('button', name='Library').click()
+        go(page, 'Library')
         page.locator('.seg button', has_text='Magic').click()
         page.wait_for_selector('.lib-row')
         mtg['library_rows'] = page.locator('.lib-row').count()
@@ -125,7 +132,7 @@ with sync_playwright() as p:
         mtg['sheet_meta'] = page.locator('.card-detail .meta').inner_text().replace('\n', ' | ')
         page.screenshot(path=f'{OUT}/mtg-sheet.png')
         page.locator('.sheet .icon-btn[aria-label="Close"]').click()
-        page.get_by_role('button', name='Decks').click()
+        go(page, 'Decks')
         page.wait_for_selector('.deck-row')
         mtg['deck_list'] = page.locator('.deck-row').all_inner_texts()
         page.locator('.deck-row').first.click(); page.wait_for_selector('.checks')
@@ -134,7 +141,7 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)
         mtg['constructed_checks'] = page.locator('.check').all_inner_texts()
         page.screenshot(path=f'{OUT}/mtg-deck.png', full_page=True)
-        page.get_by_role('button', name='Scan').click()
+        go(page, 'Scan')
         page.wait_for_selector('.cam-game .seg')
         mtg['scan_game_switch'] = page.locator('.cam-game .seg button.on').inner_text()
         page.screenshot(path=f'{OUT}/mtg-scan.png')

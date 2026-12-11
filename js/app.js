@@ -76,6 +76,7 @@ const Icon = ({ name, size = 22 }) => {
     game: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
     rules: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4',
     chev: 'M9 6l6 6-6 6',
+    menu: 'M4 7h16M4 12h16M4 17h16',
   }[name];
   return html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${p} /></svg>`;
 };
@@ -2025,6 +2026,35 @@ function SettingsView({ installEvt }) {
 
 // ---------------------------------------------------------------- shell
 const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TAB_NAME = Object.fromEntries(TABS);
+// The side menu (☰, like the chat list in the Claude app): sections in groups.
+const MENU = [['Collection', ['scan', 'library', 'prices']], ['Play', ['decks', 'game', 'rules']], ['More', ['news', 'settings']]];
+const WIDE = '(min-width: 1024px)';   // wide screens keep the menu open at the side
+function useWide() {
+  const [w, setW] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => { const m = matchMedia(WIDE), h = () => setW(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); }, []);
+  return w;
+}
+/** Anything open on top of the screen (card page, picture, game picker…) — then an edge swipe doesn't open the menu. */
+const overlayOpen = () => !!document.querySelector('.sheet-bg, .lightbox, .g-menu, .g-pick, .g-win');
+
+function SideMenu({ open, tab, wide, unread, gameOn, onPick, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => { if (open && !wide) ref.current?.querySelector('.drawer-item.on, .drawer-item')?.focus({ preventScroll: true }); }, [open]);
+  return html`<div class=${cx('drawer-scrim', open && 'on')} onClick=${onClose} aria-hidden="true"></div>
+    <nav ref=${ref} class=${cx('drawer', open && 'on')} aria-label="Sections" onKeyDown=${e => e.key === 'Escape' && onClose()}>
+      <div class="drawer-head"><span class="drawer-logo">Deckscan</span>
+        <button class="icon-btn drawer-x" aria-label="Close menu" onClick=${onClose}><${Icon} name="x" /></button></div>
+      <div class="drawer-list">${MENU.map(([group, keys]) => html`<div class="drawer-group">
+        <div class="drawer-label">${group}</div>
+        ${keys.map(k => html`<button class=${cx('drawer-item', tab === k && 'on')} aria-current=${tab === k ? 'page' : null} onClick=${() => onPick(k)}>
+          <${Icon} name=${k} size="20" /><span class="grow">${TAB_NAME[k]}</span>
+          ${k === 'news' && unread && html`<span class="drawer-badge">New</span>`}
+          ${k === 'game' && gameOn && html`<span class="drawer-badge ok">In progress</span>`}
+        </button>`)}
+      </div>`)}</div>
+    </nav>`;
+}
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
 function hashTab() {
   if (location.hash.startsWith('#deck=')) {
@@ -2069,10 +2099,68 @@ function App() {
   }, []);
   const go = t => { setTab(t); history.replaceState(null, '', '#' + t); };
   const unread = !!(news?.items?.[0]?.date && news.items[0].date > (s.settings.newsSeen || '') && tab !== 'news');
+  const gameOn = tab !== 'game' && gameInProgress();
+
+  // ☰ side menu. On a phone, opening it adds a history step, so the phone's Back button closes it.
+  const wide = useWide();
+  const [drawer, setDrawer] = useState(false);
+  const nav = useRef({});
+  nav.current.open = () => {
+    if (wide || nav.current.isOpen) return;
+    try { history.pushState({ deckscanMenu: 1 }, ''); nav.current.pushed = true; } catch { nav.current.pushed = false; }
+    setDrawer(true);
+  };
+  nav.current.close = then => {
+    setDrawer(false);
+    if (!nav.current.pushed) { then?.(); return; }
+    nav.current.pushed = false;
+    nav.current.after = then || null;
+    history.back();
+    setTimeout(() => { const f = nav.current.after; nav.current.after = null; f?.(); }, 500);   // in case Back never reports back
+  };
+  nav.current.isOpen = drawer && !wide;
+  useEffect(() => {
+    const pop = () => {
+      if (nav.current.pushed) { nav.current.pushed = false; setDrawer(false); }   // the phone's Back button
+      const f = nav.current.after; nav.current.after = null; f?.();
+    };
+    const openEvt = () => nav.current.open();
+    // swipe right from the left edge opens it; swipe left closes it (like the Claude app)
+    let sx = null, sy = 0, mode = '';
+    const ts = e => {
+      sx = null;
+      if (e.touches.length !== 1 || matchMedia(WIDE).matches) return;
+      const t = e.touches[0];
+      if (nav.current.isOpen) mode = 'close';
+      else if (t.clientX <= 24 && !overlayOpen()) mode = 'open';
+      else return;
+      sx = t.clientX; sy = t.clientY;
+    };
+    const tm = e => {
+      if (sx == null) return;
+      const t = e.touches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+      if (dy > 40 && dy > Math.abs(dx)) { sx = null; return; }
+      if (mode === 'open' && dx > 48) { sx = null; nav.current.open(); }
+      else if (mode === 'close' && dx < -48) { sx = null; nav.current.close(); }
+    };
+    addEventListener('popstate', pop);
+    addEventListener('deckscan:menu', openEvt);
+    addEventListener('touchstart', ts, { passive: true });
+    addEventListener('touchmove', tm, { passive: true });
+    return () => { removeEventListener('popstate', pop); removeEventListener('deckscan:menu', openEvt); removeEventListener('touchstart', ts); removeEventListener('touchmove', tm); };
+  }, []);
+  useEffect(() => { if (wide && drawer) nav.current.close(); }, [wide]);
+  const pick = k => (nav.current.isOpen ? nav.current.close(() => k !== tab && go(k)) : k !== tab && go(k));
 
   if (fail) return html`<div class="page"><h2>Couldn’t load card data</h2><p class="err">${fail}</p><button class="btn" onClick=${() => location.reload()}>Retry</button></div>`;
   if (!ready) return html`<div class="boot"><div class="spinner"></div><p>Loading cards & prices…</p></div>`;
-  return html`<div class="app">
+  return html`<div class=${cx('app', wide && 'wide')}>
+    <header class="topbar">
+      <button class="menu-btn" aria-label="Open menu" aria-expanded=${drawer && !wide} onClick=${() => nav.current.open()}>
+        <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn) && html`<i class=${cx('tab-dot', !unread && 'game')} aria-label=${unread ? 'new news' : 'game in progress'}></i>`}</span></button>
+      <div class="topbar-title"><${Icon} name=${tab} size="18" /><span>${TAB_NAME[tab]}</span></div>
+    </header>
+    <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} onPick=${pick} onClose=${() => nav.current.close()} />
     <main class=${'tab-' + tab}>
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'game' && html`<${GameView} />`}
@@ -2083,7 +2171,6 @@ function App() {
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
-    <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><span class="tab-ic"><${Icon} name=${k} />${k === 'news' && unread && html`<i class="tab-dot" aria-label="new"></i>`}${k === 'game' && tab !== 'game' && gameInProgress() && html`<i class="tab-dot game" aria-label="game in progress"></i>`}</span><span>${label}</span></button>`)}</nav>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}

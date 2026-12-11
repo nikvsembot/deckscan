@@ -271,12 +271,13 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 .btn.primary, .icon-btn.add { background: var(--pri-bg); color: var(--pri-ink); border-color: var(--pri-bd); clip-path: var(--pri-clip); box-shadow: var(--pri-shadow); font-family: var(--pri-font); }
 .input, .select { background: var(--panel); }
 
-.tabbar { background: var(--tab-bg); border-top: var(--tab-bd); box-shadow: var(--tab-shadow); }
-.tabbar button { font-size: calc(var(--fs) * .7); color: var(--tab-fg); font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); }
-.tabbar button.on { color: var(--tab-on); background: var(--tab-on-bg); }
-/* 8 tabs: keep every name whole on narrow phones */
-@media (max-width: 480px) { .tabbar button { padding: 0 1px; font-size: min(calc(var(--fs) * .7), 2.5vw); letter-spacing: 0; } }
-@media (max-width: 480px) { [data-style="magic"] .tabbar button { font-size: min(calc(var(--fs) * .7), 2.15vw); } }
+.topbar { background: var(--tab-bg); border-bottom: var(--tab-bd); }
+.topbar-title { font-family: var(--font-head); font-weight: var(--head-weight); text-transform: var(--head-case); letter-spacing: var(--head-track); }
+.topbar-title svg, .drawer-logo { color: var(--total-color); }
+.drawer { background-color: var(--panel); border-right: var(--tab-bd); }
+.drawer-logo { font-family: var(--font-head); font-weight: var(--head-weight); text-shadow: var(--total-shadow); }
+.drawer-item { font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); }
+.drawer-label { font-family: var(--font-label); letter-spacing: var(--label-track); }
 
 /* ------------------------------------------------------------------ touches that only the real screens get */
 [data-style="arasaka"] h2::before, [data-style="relic"] h2::before { content: ''; flex: none; width: .5em; height: .5em; background: var(--frame); }
@@ -289,12 +290,11 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 [data-style="militech"] h2 { width: fit-content; padding: 3px 26px 2px 10px; background: var(--frame); color: #000;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%); }
 [data-style="militech"] h2.grow { flex: 0 1 auto; margin-right: auto; }
-[data-style="militech"] .tabbar button.on svg { color: #000; }
 [data-style="rebecca"] h2 { color: #3d4c90; }
 [data-style="neon"] h2 { color: #ff7ab0; text-shadow: 0 0 12px rgba(255, 79, 147, .75); }
 [data-style="glitch"] h2 { text-shadow: -2px 0 0 rgba(255, 43, 214, .9), 2px 0 0 rgba(41, 231, 240, .9); }
 [data-style="magic"] h2::after { content: ''; flex: 1; min-width: 20px; height: 1px; background: linear-gradient(90deg, var(--frame), transparent); }
-[data-style="magic"] .tabbar button.on { text-shadow: 0 0 10px color-mix(in srgb, var(--acc) 60%, transparent); }
+[data-style="magic"] .drawer-item.on { text-shadow: 0 0 10px color-mix(in srgb, var(--acc) 60%, transparent); }
 
 /* the camera stays dark whatever the look */
 .cam, .tray .last { color-scheme: dark; }
