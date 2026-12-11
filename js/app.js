@@ -14,6 +14,7 @@ import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLi
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText, deckLink, readDeckLink, deckShareText } from './share.js';
 import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
 import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
+import { GameView, gameInProgress } from './game.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -72,6 +73,7 @@ const Icon = ({ name, size = 22 }) => {
     prices: 'M3 20h18M5 16l4-5 4 3 6-8M15 6h4v4',
     ask: 'M4 5h16v11H9l-5 4zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15v.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+    game: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
     rules: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4',
     chev: 'M9 6l6 6-6 6',
   }[name];
@@ -2022,7 +2024,7 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
 function hashTab() {
   if (location.hash.startsWith('#deck=')) {
@@ -2073,6 +2075,7 @@ function App() {
   return html`<div class="app">
     <main class=${'tab-' + tab}>
       ${tab === 'scan' && html`<${ScanView} />`}
+      ${tab === 'game' && html`<${GameView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}
@@ -2080,7 +2083,7 @@ function App() {
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
-    <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><span class="tab-ic"><${Icon} name=${k} />${k === 'news' && unread && html`<i class="tab-dot" aria-label="new"></i>`}</span><span>${label}</span></button>`)}</nav>
+    <nav class="tabbar">${TABS.map(([k, label]) => html`<button class=${cx(tab === k && 'on')} onClick=${() => go(k)} aria-current=${tab === k ? 'page' : null}><span class="tab-ic"><${Icon} name=${k} />${k === 'news' && unread && html`<i class="tab-dot" aria-label="new"></i>`}${k === 'game' && tab !== 'game' && gameInProgress() && html`<i class="tab-dot game" aria-label="game in progress"></i>`}</span><span>${label}</span></button>`)}</nav>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}

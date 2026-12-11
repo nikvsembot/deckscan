@@ -274,6 +274,9 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 .tabbar { background: var(--tab-bg); border-top: var(--tab-bd); box-shadow: var(--tab-shadow); }
 .tabbar button { font-size: calc(var(--fs) * .7); color: var(--tab-fg); font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); }
 .tabbar button.on { color: var(--tab-on); background: var(--tab-on-bg); }
+/* 8 tabs: keep every name whole on narrow phones */
+@media (max-width: 480px) { .tabbar button { padding: 0 1px; font-size: min(calc(var(--fs) * .7), 2.5vw); letter-spacing: 0; } }
+@media (max-width: 480px) { [data-style="magic"] .tabbar button { font-size: min(calc(var(--fs) * .7), 2.15vw); } }
 
 /* ------------------------------------------------------------------ touches that only the real screens get */
 [data-style="arasaka"] h2::before, [data-style="relic"] h2::before { content: ''; flex: none; width: .5em; height: .5em; background: var(--frame); }
