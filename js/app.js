@@ -1069,6 +1069,66 @@ function SuggestedDecks({ game, decks, onOpen }) {
 }
 
 let pendingDeckLink = null;   // "#deck=…" from a link a friend sent
+/** Copies of each card the picked decks use: added up ('sum' — all built at the same time) or the most any one deck needs ('max'). */
+function combineDecks(decks, how) {
+  const per = new Map();
+  for (const d of decks) {
+    const add = (id, n) => { if (!n) return; const a = per.get(id) || []; a.push({ deck: d, n }); per.set(id, a); };
+    for (const id of d.legends || []) add(id, 1);
+    if (d.commander) add(d.commander, 1);
+    for (const [id, n] of Object.entries(d.main || {})) add(id, n);
+  }
+  return [...per].map(([id, uses]) => ({ id, card: db.cardById.get(id), uses, need: how === 'sum' ? uses.reduce((a, u) => a + u.n, 0) : Math.max(...uses.map(u => u.n)) }))
+    .filter(x => x.card);
+}
+
+/** "Can I build these together?" and the shopping list: free counting against the Library, cheapest Cardmarket version for what's short. */
+function DeckCheck({ game, decks, mode, onClose, onOpenCard }) {
+  const s = useStore();
+  const [picked, setPicked] = useState(() => new Set(mode === 'shop' ? decks.map(d => d.id) : []));
+  const [how, setHow] = useState(mode === 'shop' ? 'max' : 'sum');
+  const [copied, setCopied] = useState(false);
+  const chosen = decks.filter(d => picked.has(d.id));
+  const rows = combineDecks(chosen, how).map(r => ({ ...r, have: ownedByCard(r.id, s.coll) }));
+  const short = rows.filter(r => r.need > r.have).map(r => {
+    const buy = r.need - r.have, cheap = cheapest(r.id);
+    return { ...r, buy, cheap, cost: cheap ? cheap.v * buy : 0 };
+  }).sort((a, b) => b.cost - a.cost || fullName(a.card).localeCompare(fullName(b.card)));
+  const shared = rows.filter(r => r.uses.length > 1 && r.need <= r.have).sort((a, b) => fullName(a.card).localeCompare(fullName(b.card)));
+  const total = short.reduce((a, r) => a + r.cost, 0), copies = short.reduce((a, r) => a + r.buy, 0);
+  const toggle = id => setPicked(st => { const n = new Set(st); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const listText = short.map(r => `${r.buy} ${fullName(r.card)}`).join('\n');
+  const breakdown = r => r.uses.map(u => `${u.deck.name} ${u.n}`).join(' + ');
+  const enough = mode === 'together' ? chosen.length >= 2 : chosen.length >= 1;
+  return html`<${Sheet} title=${mode === 'shop' ? 'Shopping list' : 'Can I build these together?'} onClose=${onClose}>
+    <p class="small muted">${mode === 'shop'
+      ? 'Cards your decks need that your Library doesn’t have enough of, with the cheapest version on Cardmarket (trend price).'
+      : 'Pick the decks you want sleeved up at the same time. The app adds up the copies they need and checks your Library — free, no Claude.'}</p>
+    <div class="dc-decks">${decks.map(d => html`<label class=${cx('dc-deck', picked.has(d.id) && 'on')}>
+      <input type="checkbox" checked=${picked.has(d.id)} onChange=${() => toggle(d.id)} /><span class="grow">${d.name}</span><${DeckCode} code=${deckColorSplit(d).code} /></label>`)}</div>
+    ${mode === 'shop' && html`<div class="seg small-seg dc-how">
+      <button class=${cx(how === 'max' && 'on')} onClick=${() => setHow('max')}>Each deck on its own</button>
+      <button class=${cx(how === 'sum' && 'on')} onClick=${() => setHow('sum')}>All at the same time</button></div>`}
+    ${!enough ? html`<p class="muted">${mode === 'together' ? 'Pick at least 2 decks.' : 'Pick at least 1 deck.'}</p>` : html`
+      <div class=${cx('dc-verdict', short.length ? 'bad' : 'ok')}>${short.length
+        ? html`<b>${mode === 'together' ? `✗ ${plural(short.length, 'card')} short` : `${plural(copies, 'copy', 'copies')} to buy`}</b> · ${eur(total)}${mode === 'together' ? ' to buy what’s missing' : ' in all'}`
+        : html`<b>✓ ${mode === 'together' ? `You can build all ${chosen.length} at the same time` : 'You already own everything for these decks'}</b>`}</div>
+      ${short.length > 0 && html`<h4>${mode === 'together' ? 'Not enough copies' : 'To buy'}</h4>
+        <div class="list">${short.map(r => html`<div class="deck-card">
+          <button class="deck-open grow" onClick=${() => onOpenCard(r.id)}><${Thumb} pid=${r.cheap?.pid || thumbPid(r.id)} small />
+            <span><${Dot} color=${r.card.c} /> ${fullName(r.card)}
+              <div class="small muted">${r.uses.length > 1 ? `${breakdown(r)} = ${r.need}` : `${r.uses[0].deck.name} needs ${r.need}`} · you own ${r.have} → <b>${r.buy} more</b>${r.cheap ? ` · ${eur(r.cheap.v)} each` : ''}</div></span></button>
+          <b>${r.cheap ? eur(r.cost) : '–'}</b>
+          <a class="icon-btn" aria-label="Open on Cardmarket" href=${r.cheap ? cmLink(r.cheap.pid) : CM_SEARCH(r.card.n, game)} target="_blank" rel="noopener"><${Icon} name="ext" size="18" /></a></div>`)}</div>
+        <div class="stat-row"><span>Total</span><b class="total">${eur(total)}</b></div>
+        <button class="btn" onClick=${() => { navigator.clipboard?.writeText(listText).then(() => setCopied(true)).catch(() => {}); }}><${Icon} name="copy" size="16" /> ${copied ? 'Copied' : 'Copy the list'}</button>`}
+      ${mode === 'together' && shared.length > 0 && html`<h4>Shared, and you have enough</h4>
+        <div class="list">${shared.map(r => html`<button class="deck-open dc-ok" onClick=${() => onOpenCard(r.id)}><span class="grow"><${Dot} color=${r.card.c} /> ${fullName(r.card)}</span>
+          <span class="small muted">${breakdown(r)} = ${r.need} · you own ${r.have} ✓</span></button>`)}</div>`}`}
+  <//>`;
+}
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
 function DecksView() {
   const s = useStore();
   const [edit, setEdit] = useState(null);
@@ -1103,6 +1163,9 @@ function DecksView() {
     <${GameSwitch} value=${game} onChange=${setGame} />
     <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${create}><${Icon} name="plus" size="18" /> New deck</button></div>
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
+    ${decks.length > 0 && html`<div class="row gap">${decks.length > 1 && html`<button class="btn grow" onClick=${() => setSheet('together')}>Can I build these together?</button>`}
+      <button class="btn grow" onClick=${() => setSheet('shop')}>Shopping list</button></div>`}
+    ${(sheet === 'together' || sheet === 'shop') && html`<${DeckCheck} game=${game} decks=${decks} mode=${sheet} onClose=${() => setSheet(null)} onOpenCard=${id => peek({ card: id })} />`}
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
     ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared heading=${incoming.title} linkNote=${linkNote(incoming)} onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
     ${linkProblem && html`<${Sheet} title="The deck link didn't come through" onClose=${() => setLinkProblem(null)}>

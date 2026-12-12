@@ -11,6 +11,8 @@
 //   6.3   min / max Gig; 6.6 value-pair; 6.7 swap (not a steal); 6.8 steal.
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
+import { db } from './data.js';
+import { remindersFor } from './reminders.js';
 
 const KEY = 'deckscan.game', HIST = 'deckscan.games', SETUP = 'deckscan.gameSetup';
 export const DICE = [4, 6, 8, 10, 12, 20];
@@ -77,9 +79,11 @@ function newGame({ players, first }) {
   return g;
 }
 /** Start phase of the turn player (8.6): win check first, then note whether both fixer areas are empty. */
+const happened = (g, ev) => { g.ev = [ev]; g.evN = (g.evN || 0) + 1; };
 function startTurn(g) {
   const p = g.t.p;
   g.rolled = false;
+  happened(g, { k: 'start', p });
   g.starts.push(!g.fixer[0].length && !g.fixer[1].length);
   log(g, `Round ${roundOf(g)} — ${name(g, p)}, turn ${turnsOf(g, p)}.`);
   if (g.gigs[p].length >= 7) win(g, p, `${g.gigs[p].length} Gigs at the start of their turn`);
@@ -109,18 +113,23 @@ function findDie(g, id) {
 const rollIn = (p, d, v) => act(g => {
   g.fixer[p] = g.fixer[p].filter((x, i, a) => i !== a.indexOf(d));
   g.gigs[p].push({ id: ++g.seq, d, v, o: p }); g.last = g.seq;
+  happened(g, { k: 'roll', p, d, v });
   if (p === g.t.p) g.rolled = true;
   log(g, `${name(g, p)} rolled in d${d}: ${v}.`);
 });
-const setVal = (id, v) => act(g => { const f = findDie(g, id); if (!f) return; log(g, `${name(g, f.p)}'s d${f.die.d}: ${f.die.v} → ${v}.`); f.die.v = v; g.last = id; });
+const setVal = (id, v) => act(g => { const f = findDie(g, id); if (!f) return; log(g, `${name(g, f.p)}'s d${f.die.d}: ${f.die.v} → ${v}.`); happened(g, { k: 'set', p: f.p, by: g.t.p, d: f.die.d, v }); f.die.v = v; g.last = id; });
 const steal = id => act(g => {
   const f = findDie(g, id); if (!f) return;
   g.gigs[f.p].splice(f.i, 1); g.gigs[other(f.p)].push(f.die); g.last = f.die.id;
+  happened(g, { k: 'steal', by: other(f.p), from: f.p, d: f.die.d, v: f.die.v });
   log(g, `${name(g, other(f.p))} stole ${name(g, f.p)}'s ${dieLabel(f.die)}.`);
 });
+/** Mark a Legend face-up / face-down (its reminders only count while it's face-up). */
+const toggleUp = (p, id) => act(g => { const u = new Set(g.players[p].up || []); if (u.has(id)) u.delete(id); else u.add(id); g.players[p].up = [...u]; });
 const swap = (idA, idB) => act(g => {
   const a = findDie(g, idA), b = findDie(g, idB); if (!a || !b || a.p === b.p) return;
   g.gigs[a.p][a.i] = b.die; g.gigs[b.p][b.i] = a.die; g.last = a.die.id;
+  happened(g, { k: 'swap', by: g.t.p });
   log(g, `Swapped ${name(g, a.p)}'s ${dieLabel(a.die)} with ${name(g, b.p)}'s ${dieLabel(b.die)}.`);
 });
 
@@ -225,6 +234,9 @@ function Picker({ g, pick, onClose, onSwapStart }) {
 function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfirmEnd, drag, onPress }) {
   const pl = g.players[p], color = GAME_COLORS[pl.color] || GAME_COLORS.yellow;
   const active = g.t.p === p && !g.winner;
+  const deck = pl.deck ? store.state.decks?.[pl.deck] : null;
+  const rem = remindersFor(g, p, deck, name);
+  const [seen, setSeen] = useState(0);   // the event number whose reminder was closed
   const gigs = g.gigs[p], fixer = g.fixer[p];
   const counts = {}; for (const d of gigs) counts[d.v] = (counts[d.v] || 0) + 1;
   const pairs = Object.values(counts).reduce((a, n) => a + Math.floor(n / 2), 0);
@@ -292,12 +304,15 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
     <div class="g-stats">
       <div class="g-cred"><b>${cred(g, p)}</b><span>Street Cred</span></div>
       <div class="g-count">
-        <div class="g-name"><i style=${`background:${color}`}></i>${name(g, p)}${g.first === p ? html`<small> · 1st</small>` : ''}</div>
+        <div class="g-name"><i style=${`background:${color}`}></i>${name(g, p)}${g.first === p ? html`<small> · 1st</small>` : ''}
+          ${deck && html`<button class=${'g-tips-btn' + (rem.now.length ? ' has' : '')} aria-label="Reminders from your deck" onClick=${() => setPick({ kind: 'tips', p })}>💡${rem.now.length ? ' ' + rem.now.length : ''}</button>`}</div>
         <div class="g-pips" aria-label=${`${gigs.length} of 7 Gigs`}>${Array.from({ length: Math.max(7, gigs.length) }, (_, i) => html`<i class=${i < gigs.length ? 'on' : ''}></i>`)}<span>${gigs.length}/7</span>${pairs > 0 && html`<em>${pairs} pair${pairs > 1 ? 's' : ''}</em>`}</div>
       </div>
       ${active ? html`<button class="g-end" onClick=${end}>End turn</button>`
         : !g.winner ? html`<div class="g-wait">Waiting</div>` : ''}
     </div>
+    ${rem.on.length > 0 && seen !== g.evN && !g.winner && html`<div class="g-remind">${rem.on.map(t => html`<div>💡 ${t}</div>`)}
+      <button class="g-remind-x" aria-label="Close" onClick=${() => setSeen(g.evN)}>✕</button></div>`}
     <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '')} ref=${gigRef}>
       ${mine.length > 0 && html`<div class="g-group">${mine.map(dieBtn)}</div>`}
       ${taken.length > 0 ? html`<div class=${'g-group g-taken' + (dropOn ? ' on' : '')} style=${`--oc:${rivalColor}`}>
@@ -308,7 +323,8 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       <span class="g-fix-label">${fixer.length ? (needRoll ? 'Roll in:' : 'Fixer') : 'Fixer area empty'}</span>
       ${fixer.map(d => html`<button class=${'g-fdie' + (d === 20 && fixer.some(x => x !== 20) ? ' locked' : '')} onClick=${() => tapFixer(d)} aria-label=${`Roll in d${d}`}><${Die} d=${d} color=${color} outline size=${40} /></button>`)}
     </div>
-    ${pick && pick.p === p && (pick.kind === 'd20'
+    ${pick && pick.p === p && pick.kind === 'tips' && html`<${Tips} g=${g} p=${p} deck=${deck} rem=${rem} onClose=${() => setPick(null)} />`}
+    ${pick && pick.p === p && pick.kind !== 'tips' && (pick.kind === 'd20'
       ? html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && setPick(null)}><div class="g-pick-box">
           <div class="g-pick-head">The d20 comes in last<button class="g-x" aria-label="Close" onClick=${() => setPick(null)}>✕</button></div>
           <p class="small">You can only roll in the d20 when it's the last die in your fixer area (rule 8.6.5.1.1).</p>
@@ -320,6 +336,23 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       <div class="g-pick-acts"><button class="btn small primary" onClick=${() => setConfirmEnd(null)}>Roll in first</button>
         <button class="btn small" onClick=${() => { setConfirmEnd(null); act(endTurn); }}>End turn anyway</button></div></div></div>`}
   </section>`;
+}
+
+/** 💡 Reminders from a player's deck: mark face-up Legends, what just happened, what's true right now. */
+function Tips({ g, p, deck, rem, onClose }) {
+  const up = new Set(g.players[p].up || []);
+  const legends = (deck.legends || []).map(id => db.cardById.get(id)).filter(Boolean);
+  return html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && onClose()}>
+    <div class="g-pick-box">
+      <div class="g-pick-head">💡 <b>${deck.name}</b><button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
+      ${legends.length > 0 && html`<div class="g-pick-sub">Your Legends — tap the ones that are face-up</div>
+        <div class="g-legends">${legends.map(c => html`<button class=${up.has(c.id) ? 'on' : ''} aria-pressed=${up.has(c.id)} onClick=${() => toggleUp(p, c.id)}>
+          <b>${c.n}</b><small>${up.has(c.id) ? 'face-up ✓' : 'face-down'}</small></button>`)}</div>`}
+      ${rem.on.length > 0 && html`<div class="g-pick-sub">Just happened</div><ul class="g-tips now">${rem.on.map(t => html`<li>${t}</li>`)}</ul>`}
+      <div class="g-pick-sub">Right now</div>
+      ${rem.now.length ? html`<ul class="g-tips">${rem.now.map(t => html`<li>${t}</li>`)}</ul>` : html`<p class="small muted">Nothing from this deck depends on the dice right now.</p>`}
+      <p class="small muted">From the card texts. Units, Programs and Gear only count if they're in your hand or on the field — the app can't see that.</p>
+    </div></div>`;
 }
 
 function hintFor(g, swapFrom) {
