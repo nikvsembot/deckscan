@@ -73,6 +73,7 @@ const Icon = ({ name, size = 22 }) => {
     check: 'M5 12l5 5L20 7',
     prices: 'M3 20h18M5 16l4-5 4 3 6-8M15 6h4v4',
     ask: 'M4 5h16v11H9l-5 4zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4M12 15v.01',
+    chats: 'M3 4h13v9H7.5L3 16.5zM8 16.5h8.5L21 20V8.5h-5M6.5 7.5h6M6.5 10h4',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     game: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
     rules: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4',
@@ -493,7 +494,7 @@ function CardRules({ c, onTag }) {
       ? html`<${ModelPick} value=${model} onChange=${v => { setModel(v); setAiModel(v); }} />
         <button class="btn primary ask-btn" disabled=${busy} onClick=${askInApp}>${busy ? 'Thinking…' : 'Ask'}</button>
         <p class="small muted">Claude checks the exact text of every card you mention${game === 'cyberpunk' ? ' and the official rules' : ' and its official rulings'}.${spent ? ` Spent here: ≈ ${money(spent)}.` : ''}</p>
-        ${chatId && html`<p class="small muted">Saved on this phone — <button class="lk" onClick=${() => { pendingChat = chatId; openRules({ view: 'ask' }); }}>Saved chats</button> (Rules → Ask).</p>`}`
+        ${chatId && html`<p class="small muted">Saved on this phone — <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button>.</p>`}`
       : html`<a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${() => { navigator.clipboard?.writeText(prompt).catch(() => {}); setAsked(true); }}>Ask Claude <${Icon} name="ext" size="14" /></a>
         <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
@@ -1599,15 +1600,24 @@ let pendingChat = null;  // id of a saved chat to open in Ask (from a card page,
 const chatDate = t => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; };
 const money = x => `$${x < 0.01 ? x.toFixed(4) : x < 0.1 ? x.toFixed(3) : x.toFixed(2)}`;   // Haiku answers cost a fraction of a cent
 
-/** Every in-app answer is saved on this device (js/asks.js); open one to read it again (free) or ask a follow-up. */
-function SavedChats({ onOpen, onClose }) {
+/** ☰ → Saved chats: every in-app answer is saved on this device (js/asks.js). Tap one to read it again (free) or ask a follow-up in Rules → Ask. */
+function ChatsView() {
+  const open = c => { pendingChat = c.id; openRules({ view: 'ask' }); };
+  return html`<div class="page chats-page">
+    <h2>Saved chats</h2>
+    <p class="small muted">Every answer Claude gives in the app — in Rules → Ask and on card pages — is kept here, on this phone only. Tap a chat to read it again (free) or ask a follow-up.</p>
+    <button class="btn primary" onClick=${() => openRules({ view: 'ask' })}><${Icon} name="ask" size="16" /> Ask a new question</button>
+    <${ChatList} onOpen=${open} />
+  </div>`;
+}
+function ChatList({ onOpen }) {
   const [list, setList] = useState(listChats);
   const [del, setDel] = useState(null);   // id waiting for "Delete?"
   const [clear, setClear] = useState(false);
   useEffect(() => onChats(() => setList(listChats())), []);
   const total = list.reduce((a, c) => a + (c.cost || 0), 0);
-  return html`<${Sheet} title="Saved chats" onClose=${onClose}>
-    ${!list.length ? html`<p class="muted">No saved chats yet. Every answer Claude gives in the app — here and on card pages — is saved on this phone.</p>`
+  return html`<div class="chat-wrap">
+    ${!list.length ? html`<p class="muted">No saved chats yet.${aiKey() ? '' : ' They’re saved when Claude answers inside the app, which needs an API key (Settings → Claude answers in the app).'}</p>`
     : html`<p class="small muted">${list.length} ${list.length === 1 ? 'chat' : 'chats'} on this phone (≈ ${money(total)} in all). Reading one again is free; a follow-up is a new question.</p>
       <div class="chat-list">${list.map(c => {
         const n = c.thread.filter(m => m.role === 'user').length;
@@ -1624,7 +1634,7 @@ function SavedChats({ onOpen, onClose }) {
       })}</div>
       <button class="btn small danger chat-clear" onClick=${() => setClear(true)}>Delete all saved chats…</button>`}
     ${clear && html`<${Confirm} text=${`Delete all ${list.length} saved chats from this phone? This can't be undone.`} yes="Delete all" onYes=${() => { clearChats(); setClear(false); }} onClose=${() => setClear(false)} />`}
-  <//>`;
+  </div>`;
 }
 
 /** Claude's answer as text: paragraphs, numbered steps and **bold**. */
@@ -2029,16 +2039,13 @@ function AskView({ embedded = false, seed = null }) {
   const [copied, setCopied] = useState(false);
   const [chatId, setChatId] = useState(null);   // the saved chat this conversation goes into
   const [opened, setOpened] = useState(null);   // date of a saved chat opened from the list
-  const [showSaved, setShowSaved] = useState(false);
   const [model, setModel] = useState(aiModel);
-  const [nChats, setNChats] = useState(() => listChats().length);
-  useEffect(() => onChats(() => setNChats(listChats().length)), []);
   const first = useRef(true);
   const openChat = c => {
     if (!c) return;
     if (c.game !== game) { pendingChat = c.id; setGame(c.game); return; }   // the game effect below opens it after the switch
     setAttached((c.cards || []).filter(id => db.cardById.has(id))); setThread(c.thread || []); setSpent(c.cost || 0);
-    setChatId(c.id); setOpened(c.upd || c.at); setErr(''); setQ(''); setShowSaved(false);
+    setChatId(c.id); setOpened(c.upd || c.at); setErr(''); setQ('');
     window.scrollTo(0, 0);
   };
   const takePending = () => { const id = pendingChat; pendingChat = null; return id && listChats().find(c => c.id === id); };
@@ -2080,9 +2087,7 @@ function AskView({ embedded = false, seed = null }) {
   return html`<div class=${cx(!embedded && 'page', 'ask-page')}>
     ${!embedded && html`<${GameSwitch} value=${game} onChange=${setGame} />`}
     ${!embedded && html`<h2>Ask about cards & rules</h2>`}
-    ${(nChats > 0 || hasKey) && html`<div class="row gap saved-bar"><button class="btn small" onClick=${() => setShowSaved(true)}><${Icon} name="ask" size="14" /> Saved chats${nChats ? ` (${nChats})` : ''}</button>
-      ${thread.length > 0 && html`<span class="small muted">${opened ? `Saved chat from ${chatDate(opened)}` : chatId ? 'Saved on this phone' : ''}</span>`}</div>`}
-    ${showSaved && html`<${SavedChats} onOpen=${openChat} onClose=${() => setShowSaved(false)} />`}
+    ${chatId && html`<p class="small muted saved-bar">${opened ? `Saved chat from ${chatDate(opened)}` : 'Saved on this phone'} · <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button></p>`}
     <p class="small muted">Add the cards involved and ask what happens. Claude reads the exact text of every card${game === 'cyberpunk' ? ', the official rules and the official rulings' : ' (any Magic card ever printed) and its official rulings'}, then answers short and simple.</p>
     <div class="ask-cards">
       ${names.map(c => html`<span class="chip on ask-card">${fullName(c)}<button aria-label=${'Remove ' + fullName(c)} onClick=${() => setAttached(a => a.filter(x => x !== c.id))}><${Icon} name="x" size="12" /></button></span>`)}
@@ -2213,10 +2218,10 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['news', 'News'], ['rules', 'Rules'], ['chats', 'Saved chats'], ['decks', 'Decks'], ['settings', 'Settings']];
 const TAB_NAME = Object.fromEntries(TABS);
 // The side menu (☰, like the chat list in the Claude app): sections in groups.
-const MENU = [['Collection', ['scan', 'library', 'prices']], ['Play', ['decks', 'game', 'rules']], ['More', ['news', 'settings']]];
+const MENU = [['Collection', ['scan', 'library', 'prices']], ['Play', ['decks', 'game', 'rules', 'chats']], ['More', ['news', 'settings']]];
 const WIDE = '(min-width: 1024px)';   // wide screens keep the menu open at the side
 function useWide() {
   const [w, setW] = useState(() => matchMedia(WIDE).matches);
@@ -2226,7 +2231,7 @@ function useWide() {
 /** Anything open on top of the screen (card page, picture, game picker…) — then an edge swipe doesn't open the menu. */
 const overlayOpen = () => !!document.querySelector('.sheet-bg, .lightbox, .g-menu, .g-pick, .g-win');
 
-function SideMenu({ open, tab, wide, unread, gameOn, onPick, onClose }) {
+function SideMenu({ open, tab, wide, unread, gameOn, nChats, onPick, onClose }) {
   const ref = useRef(null);
   useEffect(() => { if (open && !wide) ref.current?.querySelector('.drawer-item.on, .drawer-item')?.focus({ preventScroll: true }); }, [open]);
   return html`<div class=${cx('drawer-scrim', open && 'on')} onClick=${onClose} aria-hidden="true"></div>
@@ -2239,6 +2244,7 @@ function SideMenu({ open, tab, wide, unread, gameOn, onPick, onClose }) {
           <${Icon} name=${k} size="20" /><span class="grow">${TAB_NAME[k]}</span>
           ${k === 'news' && unread && html`<span class="drawer-badge">New</span>`}
           ${k === 'game' && gameOn && html`<span class="drawer-badge ok">In progress</span>`}
+          ${k === 'chats' && nChats > 0 && html`<span class="drawer-badge dim">${nChats}</span>`}
         </button>`)}
       </div>`)}</div>
     </nav>`;
@@ -2304,6 +2310,8 @@ function App() {
   const go = t => { setTab(t); history.replaceState(null, '', '#' + t); };
   const unread = !!(news?.items?.[0]?.date && news.items[0].date > (s.settings.newsSeen || '') && tab !== 'news');
   const gameOn = tab !== 'game' && gameInProgress();
+  const [nChats, setNChats] = useState(() => listChats().length);
+  useEffect(() => onChats(() => setNChats(listChats().length)), []);
 
   // ☰ side menu. On a phone, opening it adds a history step, so the phone's Back button closes it.
   const wide = useWide();
@@ -2364,7 +2372,7 @@ function App() {
         <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn) && html`<i class=${cx('tab-dot', !unread && 'game')} aria-label=${unread ? 'new news' : 'game in progress'}></i>`}</span></button>
       <div class="topbar-title"><${Icon} name=${tab} size="18" /><span>${TAB_NAME[tab]}</span></div>
     </header>
-    <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} onPick=${pick} onClose=${() => nav.current.close()} />
+    <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} nChats=${nChats} onPick=${pick} onClose=${() => nav.current.close()} />
     <main class=${'tab-' + tab}>
       ${sy.joined && tab !== 'game' && html`<button class="joined-bar" onClick=${() => setJoinedInfo(true)}><${Icon} name="share" size="14" /><span class="grow">Shared library: <b>${sy.joined.name ? sy.joined.name + '’s' : 'host’s'}</b> cards & decks</span><span class="small">Info</span></button>`}
       ${tab === 'scan' && html`<${ScanView} />`}
@@ -2373,6 +2381,7 @@ function App() {
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}
       ${tab === 'rules' && html`<${RulesView} key=${visit} />`}
+      ${tab === 'chats' && html`<${ChatsView} />`}
       ${tab === 'decks' && html`<${DecksView} />`}
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
