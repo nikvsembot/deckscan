@@ -8,7 +8,7 @@ import {
 import { RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS, loadRules, searchRules } from './ai.js';
 import { store } from './store.js';
-import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines } from './sync.js';
+import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines, startLibraryShare, stopLibraryShare, libraryLink, watchSharedLibrary } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame, deckColorSplit } from './decks.js';
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText, deckLink, readDeckLink, deckShareText } from './share.js';
@@ -727,6 +727,7 @@ function LibraryView() {
   const [colors, setColors] = useState([]);
   const [types, setTypes] = useState([]);
   const [share, setShare] = useState(false);
+  const [sendLib, setSendLib] = useState(false);
   const [owned, setOwned] = useState(true);
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
@@ -777,8 +778,12 @@ function LibraryView() {
       <div><div class="label">${GAMES[game].name} collection value</div><div class="total">${eur(totals.v)}</div></div>
       <div class="right small muted">${totals.n} cards<br />${totals.u} different<br />prices ${pricesDate(game)}</div>
     </div>
-    <button class="btn ask-claude" onClick=${() => setShare(true)}><${Icon} name="copy" size="16" /> Copy for Claude — ask for deck advice</button>
+    <div class="row gap lib-actions">
+      <button class="btn ask-claude grow" onClick=${() => setShare(true)}><${Icon} name="copy" size="16" /> Copy for Claude — deck advice</button>
+      <button class="btn grow" onClick=${() => setSendLib(true)}><${Icon} name="share" size="16" /> Share my library</button>
+    </div>
     ${share && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setShare(false)} />`}
+    ${sendLib && html`<${ShareLibrarySheet} onClose=${() => setSendLib(false)} />`}
     <input class="input" type="search" placeholder="Search cards, tags…" value=${q} onInput=${e => setQ(e.target.value)} />
     <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
     <${ChipToggle} options=${GAME_TYPES[game]} value=${types} onChange=${setTypes} />
@@ -817,6 +822,128 @@ function LibraryView() {
     </div>
     ${rows.length > 400 && html`<p class="muted center small">Showing 400 of ${rows.length}. Search to narrow down.</p>`}
     ${open && html`<${CardSheet} cardId=${open.card} focus=${open.pid} onClose=${() => setOpen(null)} />`}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- share the library (live, read-only link)
+function ShareLibrarySheet({ onClose }) {
+  const sy = useSync();
+  const sh = sy.libShare;
+  const first = (sy.user?.name || '').split(/\s+/)[0];
+  const [name, setName] = useState(sh?.name || first || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState('');
+  const [confirmStop, setConfirmStop] = useState(false);
+  useEffect(() => { if (sh?.name != null) setName(sh.name); }, [sh?.id]);
+  const link = sh?.id ? libraryLink(sh.id) : '';
+  const msg = `${sh?.name ? sh.name + '’s' : 'My'} card library in Deckscan (always up to date):`;
+  const run = async f => { setBusy(true); setErr(''); try { await f(); } catch (e) { setErr(e.message || String(e)); } setBusy(false); };
+  const copy = () => (navigator.clipboard?.writeText(`${msg} ${link}`) || Promise.reject()).then(() => setDone('copied'), () => setDone('fail'));
+  const send = async () => {
+    if (!navigator.share) return copy();
+    try { await navigator.share({ text: `${msg}\n${link}` }); setDone('shared'); } catch (e) { if (e?.name !== 'AbortError') copy(); }
+  };
+  if (!sy.user) return html`<${Sheet} title="Share my library" onClose=${onClose}>
+    <p>A link that shows your cards, counts and values to anyone you send it to — always up to date.</p>
+    <p class="small muted">It reads from your synced library, so sign in first.</p>
+    <button class="btn primary" onClick=${() => { onClose(); location.hash = '#settings'; }}>Go to Settings → Sign in with Google</button>
+  <//>`;
+  return html`<${Sheet} title="Share my library" onClose=${onClose}>
+    <p class="small muted">Anyone with the link sees your cards, how many you have, today’s prices and the total value — for Cyberpunk and Magic. Not your decks, guides or account, and they can’t change anything. It updates by itself when your cards change. Turn it off any time.</p>
+    <label class="label" for="share-name">Your name on the page</label>
+    <div class="row gap"><input id="share-name" class="input grow" maxlength="40" value=${name} placeholder="e.g. Nikita" onInput=${e => setName(e.target.value)} />
+      ${sh?.id && name.trim() !== (sh.name || '') && html`<button class="btn" disabled=${busy} onClick=${() => run(() => startLibraryShare(name))}>Save</button>`}</div>
+    ${!sh?.id ? html`<button class="btn primary" disabled=${busy} onClick=${() => run(() => startLibraryShare(name))}>${busy ? 'Making the link…' : 'Make my library link'}</button>`
+      : html`<div class="share-link"><input class="input" readonly value=${link} onFocus=${e => e.target.select()} /></div>
+        <div class="row gap"><button class="btn primary grow" onClick=${send}><${Icon} name="share" size="16" /> Send link</button>
+          <button class="btn grow" onClick=${copy}><${Icon} name=${done === 'copied' ? 'check' : 'copy'} size="16" /> ${done === 'copied' ? 'Copied' : 'Copy link'}</button></div>
+        <p class="small muted">${sy.shareError ? html`<span class="warn-text">Not updated: ${sy.shareError}</span>` : sy.sharePushed ? `Up to date (${new Date(sy.sharePushed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : 'Updates a few seconds after your cards change.'}
+          <a class="lk" href=${'#lib=' + sh.id} onClick=${onClose}>See what they see</a></p>
+        ${confirmStop ? html`<div class="row gap"><span class="small grow">The link will stop working for everyone.</span>
+            <button class="btn danger" disabled=${busy} onClick=${() => run(async () => { await stopLibraryShare(); setConfirmStop(false); })}>Stop sharing</button>
+            <button class="btn" onClick=${() => setConfirmStop(false)}>Keep</button></div>`
+          : html`<button class="btn small" onClick=${() => setConfirmStop(true)}>Stop sharing…</button>`}`}
+    ${err && html`<p class="small bad-text">${err}</p>`}
+  <//>`;
+}
+
+const agoText = t => {
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
+/** What a #lib=<id> link opens: someone's library, read-only and live. */
+function SharedLibraryView({ id, onBack }) {
+  const s = useStore();
+  const [data, setData] = useState(undefined);   // undefined = loading, null = gone, { error }
+  const [game, setGameL] = useState(null);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('value');
+  useEffect(() => {
+    let un = null, on = true;
+    setData(undefined);
+    watchSharedLibrary(id, d => on && setData(d)).then(u => { un = u; if (!on) u(); });
+    return () => { on = false; un?.(); };
+  }, [id]);
+  const coll = useMemo(() => Object.fromEntries((data?.items || []).filter(i => db.prById.has(i.p)).map(i => [i.p, { n: i.n || 0, f: i.f || 0 }])), [data]);
+  const games = Object.keys(GAMES).filter(g => hasGame(g) && Object.keys(coll).some(p => gameOf(p) === g));
+  const g = game && games.includes(game) ? game : games[0] || 'cyberpunk';
+  const val = pid => { const e = coll[pid] || {}; return (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0); };
+  const totals = useMemo(() => {
+    let v = 0, n = 0, u = 0;
+    for (const [pid, e] of Object.entries(coll)) { if (gameOf(pid) !== g) continue; n += e.n + e.f; u++; v += val(pid); }
+    return { v, n, u };
+  }, [coll, g]);
+  const rows = useMemo(() => {
+    const ids = q.trim() ? new Set(filterCards({ q, game: g }).map(c => c.id)) : null;
+    const list = Object.keys(coll).map(pid => db.prById.get(pid)).filter(p => p && gameOf(p.id) === g && (!ids || ids.has(p.c)));
+    const by = {
+      value: (a, b) => val(b.id) - val(a.id) || (price(b.id) || 0) - (price(a.id) || 0),
+      price: (a, b) => (price(b.id) || 0) - (price(a.id) || 0),
+      name: (a, b) => fullName(cardOf(a.id)).localeCompare(fullName(cardOf(b.id))),
+      number: (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, '')),
+    }[sort];
+    return list.sort(by);
+  }, [coll, g, q, sort]);
+  const back = html`<button class="btn" onClick=${onBack}><${Icon} name="library" size="16" /> My own library</button>`;
+  if (data === undefined) return html`<div class="page"><div class="spinner" /><p class="muted center">Opening the shared library…</p></div>`;
+  if (!data || data.error) return html`<div class="page"><h2>This library link doesn’t work</h2>
+    <p class="muted">${data?.error || 'The owner stopped sharing, or the link was copied incompletely. Ask them to send it again.'}</p>${back}</div>`;
+  return html`<div class="page shared-lib">
+    <div class="shared-head"><h2>${data.name ? `${data.name}’s library` : 'Shared library'}</h2>
+      <div class="small muted">Live · updated ${agoText(data.updated)} · read-only</div></div>
+    ${games.length > 1 && html`<div class="seg" role="tablist">${games.map(x => html`<button role="tab" aria-selected=${g === x} class=${cx(g === x && 'on')} onClick=${() => setGameL(x)}>${GAMES[x].name}</button>`)}</div>`}
+    <div class="stat-row">
+      <div><div class="label">${GAMES[g].name} collection value</div><div class="total">${eur(totals.v)}</div></div>
+      <div class="right small muted">${totals.n} cards<br />${totals.u} different<br />prices ${pricesDate(g)}</div>
+    </div>
+    <input class="input" type="search" placeholder="Search their cards…" value=${q} onInput=${e => setQ(e.target.value)} />
+    <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
+      <option value="value">Sort: € worth of their copies</option><option value="price">Sort: € price per card</option>
+      <option value="name">Sort: name</option><option value="number">Sort: set & number</option>
+    </select>
+    ${!games.length && html`<p class="muted center">No cards in this library yet.</p>`}
+    ${games.length > 0 && !rows.length && html`<p class="muted center">No cards match.</p>`}
+    <div class="list">
+      ${rows.slice(0, 600).map(p => {
+        const c = cardOf(p.id), e = coll[p.id], mine = store.qty(p.id);
+        return html`<button class="lib-row" onClick=${() => peek({ card: c.id })}>
+          <${Thumb} pid=${p.id} />
+          <div class="grow left">
+            <div class="name">${fullName(c)}</div>
+            <div class="small muted">${prLabel(p)} · ${p.r}</div>
+            <div class="small">${eur(price(p.id))} each${mine ? html` <span class="muted">· you have ${mine}</span>` : ''}</div>
+          </div>
+          <div class="col-end">
+            <span class="qty">×${e.n}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>
+            <b>${eur(val(p.id))}</b>
+          </div>
+        </button>`;
+      })}
+    </div>
+    ${rows.length > 600 && html`<p class="muted center small">Showing 600 of ${rows.length}. Search to narrow down.</p>`}
+    <div class="center">${back}</div>
   </div>`;
 }
 
@@ -2059,7 +2186,10 @@ function SideMenu({ open, tab, wide, unread, gameOn, onPick, onClose }) {
     </nav>`;
 }
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
+let sharedLibId = '';   // "#lib=<id>": someone's shared library
 function hashTab() {
+  const lib = location.hash.match(/^#lib=([A-Za-z0-9]{8,40})/);
+  if (lib) { sharedLibId = lib[1]; return 'shared'; }
   if (location.hash.startsWith('#deck=')) {
     pendingDeckLink = location.hash;
     history.replaceState(null, '', '#decks');   // don't keep the long link in the address bar
@@ -2161,13 +2291,14 @@ function App() {
     <header class="topbar">
       <button class="menu-btn" aria-label="Open menu" aria-expanded=${drawer && !wide} onClick=${() => nav.current.open()}>
         <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn) && html`<i class=${cx('tab-dot', !unread && 'game')} aria-label=${unread ? 'new news' : 'game in progress'}></i>`}</span></button>
-      <div class="topbar-title"><${Icon} name=${tab} size="18" /><span>${TAB_NAME[tab]}</span></div>
+      <div class="topbar-title"><${Icon} name=${tab === 'shared' ? 'library' : tab} size="18" /><span>${tab === 'shared' ? 'Shared library' : TAB_NAME[tab]}</span></div>
     </header>
     <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} onPick=${pick} onClose=${() => nav.current.close()} />
     <main class=${'tab-' + tab}>
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'game' && html`<${GameView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
+      ${tab === 'shared' && html`<${SharedLibraryView} id=${sharedLibId} onBack=${() => go('library')} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}
       ${tab === 'rules' && html`<${RulesView} key=${visit} />`}

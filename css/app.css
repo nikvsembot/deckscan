@@ -501,3 +501,6 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-setup > .btn { width: 100%; margin-top: 6px; }
 .g-past .g-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .explain.pending { opacity: .9; } .explain.pending .lk { font-weight: 600; }
+.lib-actions .btn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.share-link .input { width: 100%; font-size: 13px; }
+.shared-head h2 { margin-bottom: 2px; } .shared-lib > .select { width: 100%; }

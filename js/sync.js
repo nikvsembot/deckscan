@@ -4,6 +4,7 @@ import { FIREBASE_CONFIG, GOOGLE_CLIENT_ID } from './config.js';
 import { store } from './store.js';
 
 let fb = null, auth = null, fsdb = null, unsubs = [];
+let fsReadyResolve; const fsReady = new Promise(r => { fsReadyResolve = r; });   // Firestore started (or failed: null)
 export const sync = {
   status: FIREBASE_CONFIG ? 'starting' : 'off', // off | starting | signedout | syncing | synced | error
   user: null, error: null, signingIn: false,
@@ -28,9 +29,11 @@ export async function initSync() {
     try {
       fsdb = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
     } catch { fsdb = fb.initializeFirestore(app, {}); }
+    fsReadyResolve(fsdb);
     fb.onAuthStateChanged(auth, user => (user ? attach(user) : detach()));
     finishGoogleRedirect();
   } catch (e) {
+    fsReadyResolve(null);
     if (pendingSignIn) signInLog('Firebase start-up: ' + e.message);
     sync.set({ status: 'error', error: e.message });
   }
@@ -187,8 +190,15 @@ async function attach(user) {
       if (n + f > 0) coll[d.id] = { n, f, t: x.t?.toMillis?.() || Date.now() };
     });
     store.replaceColl(coll);
+    queueSharePush(coll);
     sync.set({ status: snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'syncing' : 'synced' });
   }, e => sync.set({ status: 'error', error: e.message })));
+  // Library link settings (synced, so every signed-in device keeps the shared copy up to date)
+  unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...base, 'meta', 'libShare'), snap => {
+    const x = snap.exists() ? snap.data() : null;
+    sync.set({ libShare: x?.id ? x : null });
+    if (x?.id) queueSharePush(store.state.coll);
+  }, () => {}));
   unsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'decks'), snap => {
     const decks = {};
     snap.forEach(d => { decks[d.id] = d.data(); });
@@ -200,5 +210,63 @@ function detach() {
   for (const u of unsubs) u();
   unsubs = [];
   store.remote = null;
-  sync.set({ status: 'signedout', user: null });
+  clearTimeout(shareTimer);
+  sync.set({ status: 'signedout', user: null, libShare: null });
+}
+
+// ---------------------------------------------------------------- library link (read-only, live)
+// A public copy of the collection at shares/{id} = { owner, name, items: [{ p, n, f }], updated }. Anyone with the
+// link (#lib=<id>) can read that one document; only the owner can write it (Firestore rules). The id is random and
+// can't be listed, so the link is the key. Turning sharing off deletes the copy; a new link gets a new id.
+let shareTimer = null;
+const sigKey = id => 'deckscan.shareSig.' + id;
+const shareItems = coll => Object.entries(coll).filter(([, e]) => (e.n || 0) + (e.f || 0) > 0).sort(([a], [b]) => (a < b ? -1 : 1))
+  .map(([p, e]) => ({ p, n: e.n || 0, f: e.f || 0 }));
+function queueSharePush(coll, now = false) {
+  const sh = sync.libShare, user = sync.user;
+  if (!sh?.id || !user || !fsdb) return;
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(async () => {
+    const items = shareItems(coll), sig = sh.name + '|' + items.map(i => `${i.p}:${i.n}:${i.f}`).join(',');
+    try { if (localStorage.getItem(sigKey(sh.id)) === sig) return; } catch {}
+    try {
+      await fb.setDoc(fb.doc(fsdb, 'shares', sh.id), { v: 1, owner: user.uid, name: sh.name || '', items, updated: fb.serverTimestamp() });
+      try { localStorage.setItem(sigKey(sh.id), sig); } catch {}
+      sync.set({ shareError: null, sharePushed: Date.now() });
+    } catch (e) { sync.set({ shareError: e.code || e.message }); }
+  }, now ? 0 : 3000);
+}
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
+/** Turn the library link on (or rename it). Needs sign-in. Returns the share id. */
+export async function startLibraryShare(name) {
+  if (!sync.user || !fsdb) throw new Error('Sign in first (Settings → Sign in with Google).');
+  const id = sync.libShare?.id || randomId();
+  const meta = { id, name: String(name || '').trim().slice(0, 40), at: Date.now() };
+  sync.set({ libShare: meta });
+  await fb.setDoc(fb.doc(fsdb, 'users', sync.user.uid, 'meta', 'libShare'), meta);
+  try { localStorage.removeItem(sigKey(id)); } catch {}
+  queueSharePush(store.state.coll, true);
+  return id;
+}
+/** Turn the library link off: the shared copy is deleted, so the old link stops working. */
+export async function stopLibraryShare() {
+  const sh = sync.libShare;
+  if (!sh?.id || !sync.user || !fsdb) return;
+  clearTimeout(shareTimer);
+  await fb.deleteDoc(fb.doc(fsdb, 'shares', sh.id));
+  await fb.deleteDoc(fb.doc(fsdb, 'users', sync.user.uid, 'meta', 'libShare'));
+  try { localStorage.removeItem(sigKey(sh.id)); } catch {}
+  sync.set({ libShare: null, shareError: null });
+}
+export const libraryLink = id => location.origin + location.pathname.replace(/index\.html$/, '') + '#lib=' + id;
+/** Watch someone's shared library (no sign-in needed). cb(data | null if gone | { error }). Returns an unsubscribe. */
+export async function watchSharedLibrary(id, cb) {
+  const stub = globalThis.__deckscanSharedStub;   // tests only
+  if (stub && id in stub) { setTimeout(() => cb(stub[id]), 0); return () => {}; }
+  const f = await fsReady;
+  if (!f) { cb({ error: 'Can’t reach the sync service right now.' }); return () => {}; }
+  return fb.onSnapshot(fb.doc(fsdb, 'shares', id), { includeMetadataChanges: true }, snap => {
+    if (!snap.exists() && snap.metadata.fromCache) return;   // wait for the server before saying it's gone
+    cb(snap.exists() ? { ...snap.data(), updated: snap.data().updated?.toMillis?.() || null } : null);
+  }, e => cb({ error: e.code === 'permission-denied' ? 'This link can’t be opened (sharing may not be switched on yet).' : (e.code || e.message) }));
 }
