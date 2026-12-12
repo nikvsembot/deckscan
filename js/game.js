@@ -189,7 +189,7 @@ function Picker({ g, pick, onClose, onSwapStart }) {
       <div class="g-pick-head"><b>d${die.d}</b> now <b>${die.v}</b>${die.o !== p ? html` <span class="muted">(${name(g, die.o)}'s die)</span>` : ''} — set it to:<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
       <div class=${'g-nums n' + die.d}>${Array.from({ length: die.d }, (_, i) => i + 1).map(v => html`<button class=${v === die.v ? 'on' : ''} style=${`--pc:${color(die.o)}`} disabled=${v === die.v} onClick=${() => { setVal(die.id, v); onClose(); }}>${v}</button>`)}</div>
       <div class="g-pick-acts">
-        <button class="btn small" onClick=${() => { steal(die.id); onClose(); }}>${name(g, rival)} steals it</button>
+        <button class="btn small" onClick=${() => { steal(die.id); onClose(); }}>${name(g, rival)} steals it${die.o === rival ? ' back' : ''}</button>
         ${g.gigs[rival].length > 0 && html`<button class="btn small" onClick=${() => { onSwapStart(die.id); onClose(); }}>Swap with ${name(g, rival)}'s die</button>`}
       </div>
     </div></div>`;
@@ -214,25 +214,45 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
   };
   const end = () => { if (needRoll) setConfirmEnd(p); else act(endTurn); };
   const swapTarget = swapFrom != null && findDie(g, swapFrom)?.p === other(p);
+  // your own dice, and the ones taken from the rival in a separate box (they keep the rival's colour)
+  const mine = gigs.filter(d => d.o === p), taken = gigs.filter(d => d.o !== p);
+  const rivalColor = GAME_COLORS[g.players[other(p)].color] || GAME_COLORS.yellow;
   const gigRef = useRef(null);
-  const [size, setSize] = useState(52);
+  const [lay, setLay] = useState({ s: 52, inline: false });
+  const size = lay.s;
+  const takenLabel = `Taken from ${name(g, other(p))} · ${taken.length}`;
   useEffect(() => {
     const el = gigRef.current; if (!el) return;
-    // biggest die size where every Gig fits in this half without scrolling (each die: picture + a small label under it)
+    // biggest die size where every Gig fits in this half without scrolling (each die: picture + a small label under it).
+    // Your dice and the "Taken from" box sit side by side when one row of each fits, otherwise one above the other.
     const fit = () => {
-      const W = el.clientWidth, H = el.clientHeight, n = Math.max(1, gigs.length);
+      const W = el.clientWidth, H = el.clientHeight;
       if (!W || !H) return;
-      let best = 26;
-      for (let s = 60; s >= 26; s -= 2) {
-        const cols = Math.max(1, Math.floor((W + 6) / (s + 10))), rows = Math.ceil(n / cols);
-        if (rows * (s + 17) + (rows - 1) * 4 <= H) { best = s; break; }
+      const nm = mine.length, nt = taken.length;
+      const BOX_H = 27, BOX_W = 15, GAP = 8;   // the box's label row + padding + border; gap between the two groups
+      const dw = s => s + 10, dh = s => s + 17;
+      const rows = (n, w, s) => (n ? Math.ceil(n / Math.max(1, Math.floor((w + 6) / dw(s)))) : 0);
+      const block = (r, s) => (r ? r * dh(s) + (r - 1) * 4 : 0);
+      const labelW = takenLabel.length * 6.8;
+      for (let s = 60; s >= 22; s -= 2) {
+        if (nm && nt && nm * dw(s) - 6 + GAP + Math.max(nt * dw(s) - 6, labelW) + BOX_W <= W && dh(s) + BOX_H <= H) return setLay({ s, inline: true });
+        const h = block(rows(nm || (nt ? 0 : 1), W, s), s) + (nt ? block(rows(nt, W - BOX_W, s), s) + BOX_H + (nm ? GAP : 0) : 0);
+        if (h <= H) return setLay({ s, inline: false });
       }
-      setSize(best);
+      setLay({ s: 22, inline: false });
     };
     fit();
     if (!window.ResizeObserver) return;
     const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
-  }, [gigs.length]);
+  }, [mine.length, taken.length, takenLabel]);
+  const dieBtn = d => {
+    const own = GAME_COLORS[g.players[d.o].color] || color;
+    const mark = d.v === d.d ? 'max' : d.v === 1 ? 'min' : '';
+    return html`<button class=${'g-die' + (swapFrom === d.id ? ' picked' : '')} onClick=${() => tapGig(d)} aria-label=${`${d.o !== p ? name(g, d.o) + "'s " : ''}d${d.d} showing ${d.v}${mark ? ', ' + mark : ''}`}>
+      <${Die} d=${d.d} v=${d.v} color=${own} mark=${mark} size=${size} />
+      <small class=${mark || (counts[d.v] > 1 ? 'pair' : '')}>${mark || (counts[d.v] > 1 ? 'pair' : `d${d.d}`)}</small>
+    </button>`;
+  };
   return html`<section class=${`g-half ${p === 1 ? 'top' : 'bottom'} ${active ? 'active' : ''}`} style=${`--pc:${color};--pc-ink:${inkOn(color)}`}>
     <div class="g-stats">
       <div class="g-cred"><b>${cred(g, p)}</b><span>Street Cred</span></div>
@@ -243,15 +263,11 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       ${active ? html`<button class="g-end" onClick=${end}>End turn</button>`
         : !g.winner ? html`<div class="g-wait">Waiting</div>` : ''}
     </div>
-    <div class=${'g-gigs' + (swapTarget ? ' swapping' : '')} ref=${gigRef}>
-      ${gigs.length ? gigs.map(d => {
-        const own = GAME_COLORS[g.players[d.o].color] || color;
-        const mark = d.v === d.d ? 'max' : d.v === 1 ? 'min' : '';
-        return html`<button class=${'g-die' + (swapFrom === d.id ? ' picked' : '')} onClick=${() => tapGig(d)} aria-label=${`d${d.d} showing ${d.v}${mark ? ', ' + mark : ''}`}>
-          <${Die} d=${d.d} v=${d.v} color=${own} mark=${mark} size=${size} />
-          <small class=${mark || (counts[d.v] > 1 ? 'pair' : '')}>${mark || (counts[d.v] > 1 ? 'pair' : `d${d.d}`)}</small>
-        </button>`;
-      }) : html`<p class="g-empty">No Gigs yet</p>`}
+    <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '')} ref=${gigRef}>
+      ${!gigs.length ? html`<p class="g-empty">No Gigs yet</p>` : html`
+        ${mine.length > 0 && html`<div class="g-group">${mine.map(dieBtn)}</div>`}
+        ${taken.length > 0 && html`<div class="g-group g-taken" style=${`--oc:${rivalColor}`}>
+          <div class="g-taken-label">${takenLabel}</div>${taken.map(dieBtn)}</div>`}`}
     </div>
     <div class=${'g-fixer' + (needRoll ? ' need' : '') + (fixer.length ? '' : ' empty')}>
       <span class="g-fix-label">${fixer.length ? (needRoll ? 'Roll in:' : 'Fixer') : 'Fixer area empty'}</span>

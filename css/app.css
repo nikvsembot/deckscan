@@ -479,7 +479,14 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-wait { font-size: 12px; color: var(--muted); padding: 0 6px; }
 .g-banner { font-size: 12px; text-align: center; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--pc) 18%, transparent); color: var(--text); }
 .g-banner.swap { background: color-mix(in srgb, var(--acc2) 22%, transparent); }
-.g-gigs { flex: 1 1 0; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 4px 6px; overflow: auto; }
+.g-gigs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; overflow: auto; }
+.g-group { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 4px 6px; }
+.g-gigs.inline { flex-direction: row; align-items: center; justify-content: center; }
+.g-gigs.inline .g-group { flex-wrap: nowrap; }
+.g-gigs.inline .g-taken { flex-wrap: wrap; max-width: max-content; }
+/* dice taken from the rival: their own box, in the rival's colour */
+.g-taken { padding: 2px 6px 4px; border: 1.5px dashed var(--oc); border-radius: 10px; background: color-mix(in srgb, var(--oc) 9%, transparent); }
+.g-taken-label { flex: 0 0 100%; text-align: center; font-size: 10px; line-height: 14px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--oc); }
 .g-gigs.swapping .g-die { animation: gpulse 1s ease-in-out infinite; }
 @keyframes gpulse { 50% { filter: drop-shadow(0 0 6px var(--pc)) brightness(1.25); } }
 .g-die { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 2px; background: none; border: 0; cursor: pointer; border-radius: 8px; }
