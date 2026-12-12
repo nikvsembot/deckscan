@@ -859,7 +859,7 @@ function ShareLibrarySheet({ onClose }) {
         <div class="row gap"><button class="btn primary grow" onClick=${send}><${Icon} name="share" size="16" /> Send link</button>
           <button class="btn grow" onClick=${copy}><${Icon} name=${done === 'copied' ? 'check' : 'copy'} size="16" /> ${done === 'copied' ? 'Copied' : 'Copy link'}</button></div>
         <p class="small muted">${sy.shareError ? html`<span class="warn-text">Not updated: ${sy.shareError}</span>` : sy.sharePushed ? `Up to date (${new Date(sy.sharePushed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : 'Updates a few seconds after your cards change.'}
-          <a class="lk" href=${'#lib=' + sh.id} onClick=${onClose}>See what they see</a></p>
+          ${' '}<a class="lk" href=${'#lib=' + sh.id} onClick=${onClose}>See what they see</a></p>
         ${confirmStop ? html`<div class="row gap"><span class="small grow">The link will stop working for everyone.</span>
             <button class="btn danger" disabled=${busy} onClick=${() => run(async () => { await stopLibraryShare(); setConfirmStop(false); })}>Stop sharing</button>
             <button class="btn" onClick=${() => setConfirmStop(false)}>Keep</button></div>`
@@ -936,7 +936,7 @@ function SharedLibraryView({ id, onBack }) {
             <div class="small">${eur(price(p.id))} each${mine ? html` <span class="muted">· you have ${mine}</span>` : ''}</div>
           </div>
           <div class="col-end">
-            <span class="qty">×${e.n}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>
+            <span class="qty">${e.n ? `×${e.n}` : ''}${e.f ? html` <span class="foil">${e.n ? '+' : '×'}${e.f}★</span>` : ''}</span>
             <b>${eur(val(p.id))}</b>
           </div>
         </button>`;
