@@ -491,8 +491,16 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 @keyframes gpulse { 50% { filter: drop-shadow(0 0 6px var(--pc)) brightness(1.25); } }
 .g-die { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 2px; background: none; border: 0; cursor: pointer; border-radius: 8px; }
 .g-die.picked { outline: 2px dashed var(--acc2); }
-.g-die small { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); line-height: 1.2; }
-.g-die small.max { color: var(--acc); font-weight: 800; } .g-die small.min { color: #ff8a93; font-weight: 800; } .g-die small.pair { color: var(--ok); font-weight: 700; }
+.g-die { position: relative; }
+/* the die type is always written under the die (the same d4 → d20 order every time) */
+.g-die small { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--text); line-height: 1.1; opacity: .85; }
+/* MAX / MIN / pair as a small badge on the die's corner */
+.g-tag { position: absolute; top: 0; right: 0; padding: 0 3px; border-radius: 4px; font-style: normal; font-size: 8.5px; font-weight: 900; line-height: 13px;
+  letter-spacing: .04em; text-transform: uppercase; background: #000; border: 1px solid currentColor; }
+.g-tag.max { color: var(--acc); } .g-tag.min { color: #ff8a93; } .g-tag.pair { color: var(--ok); }
+/* the die that changed last flashes once */
+.g-die.last { animation: glast 1.6s ease-out 1; }
+@keyframes glast { 0%, 35% { background: color-mix(in srgb, var(--acc2) 35%, transparent); box-shadow: 0 0 0 2px var(--acc2); } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
 .g-empty { margin: auto; color: var(--muted); font-size: 13px; }
 .g-fixer { display: flex; align-items: center; justify-content: center; gap: 3px; flex-wrap: nowrap; padding-top: 5px; border-top: 1px solid var(--line); min-height: 46px; flex: none; }
 .g-fixer.empty { min-height: 0; padding-top: 3px; } .g-fixer.empty .g-fix-label { font-size: 10px; }

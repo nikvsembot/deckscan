@@ -108,19 +108,19 @@ function findDie(g, id) {
 }
 const rollIn = (p, d, v) => act(g => {
   g.fixer[p] = g.fixer[p].filter((x, i, a) => i !== a.indexOf(d));
-  g.gigs[p].push({ id: ++g.seq, d, v, o: p });
+  g.gigs[p].push({ id: ++g.seq, d, v, o: p }); g.last = g.seq;
   if (p === g.t.p) g.rolled = true;
   log(g, `${name(g, p)} rolled in d${d}: ${v}.`);
 });
-const setVal = (id, v) => act(g => { const f = findDie(g, id); if (!f) return; log(g, `${name(g, f.p)}'s d${f.die.d}: ${f.die.v} → ${v}.`); f.die.v = v; });
+const setVal = (id, v) => act(g => { const f = findDie(g, id); if (!f) return; log(g, `${name(g, f.p)}'s d${f.die.d}: ${f.die.v} → ${v}.`); f.die.v = v; g.last = id; });
 const steal = id => act(g => {
   const f = findDie(g, id); if (!f) return;
-  g.gigs[f.p].splice(f.i, 1); g.gigs[other(f.p)].push(f.die);
+  g.gigs[f.p].splice(f.i, 1); g.gigs[other(f.p)].push(f.die); g.last = f.die.id;
   log(g, `${name(g, other(f.p))} stole ${name(g, f.p)}'s ${dieLabel(f.die)}.`);
 });
 const swap = (idA, idB) => act(g => {
   const a = findDie(g, idA), b = findDie(g, idB); if (!a || !b || a.p === b.p) return;
-  g.gigs[a.p][a.i] = b.die; g.gigs[b.p][b.i] = a.die;
+  g.gigs[a.p][a.i] = b.die; g.gigs[b.p][b.i] = a.die; g.last = a.die.id;
   log(g, `Swapped ${name(g, a.p)}'s ${dieLabel(a.die)} with ${name(g, b.p)}'s ${dieLabel(b.die)}.`);
 });
 
@@ -215,7 +215,8 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
   const end = () => { if (needRoll) setConfirmEnd(p); else act(endTurn); };
   const swapTarget = swapFrom != null && findDie(g, swapFrom)?.p === other(p);
   // your own dice, and the ones taken from the rival in a separate box (they keep the rival's colour)
-  const mine = gigs.filter(d => d.o === p), taken = gigs.filter(d => d.o !== p);
+  const bySize = (a, b) => a.d - b.d || a.id - b.id;   // always d4 → d20, so a die is in the same place every time
+  const mine = gigs.filter(d => d.o === p).sort(bySize), taken = gigs.filter(d => d.o !== p).sort(bySize);
   const rivalColor = GAME_COLORS[g.players[other(p)].color] || GAME_COLORS.yellow;
   const gigRef = useRef(null);
   const [lay, setLay] = useState({ s: 52, inline: false });
@@ -248,9 +249,12 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
   const dieBtn = d => {
     const own = GAME_COLORS[g.players[d.o].color] || color;
     const mark = d.v === d.d ? 'max' : d.v === 1 ? 'min' : '';
-    return html`<button class=${'g-die' + (swapFrom === d.id ? ' picked' : '')} onClick=${() => tapGig(d)} aria-label=${`${d.o !== p ? name(g, d.o) + "'s " : ''}d${d.d} showing ${d.v}${mark ? ', ' + mark : ''}`}>
+    const tag = mark || (counts[d.v] > 1 ? 'pair' : '');
+    return html`<button key=${`${d.id}:${d.v}`} class=${'g-die' + (swapFrom === d.id ? ' picked' : '') + (g.last === d.id ? ' last' : '')} onClick=${() => tapGig(d)}
+      aria-label=${`${d.o !== p ? name(g, d.o) + "'s " : ''}d${d.d} showing ${d.v}${tag ? ', ' + tag : ''}`}>
       <${Die} d=${d.d} v=${d.v} color=${own} mark=${mark} size=${size} />
-      <small class=${mark || (counts[d.v] > 1 ? 'pair' : '')}>${mark || (counts[d.v] > 1 ? 'pair' : `d${d.d}`)}</small>
+      ${tag && html`<i class=${'g-tag ' + tag}>${tag === 'pair' ? '×2' : tag}</i>`}
+      <small>d${d.d}</small>
     </button>`;
   };
   return html`<section class=${`g-half ${p === 1 ? 'top' : 'bottom'} ${active ? 'active' : ''}`} style=${`--pc:${color};--pc-ink:${inkOn(color)}`}>
