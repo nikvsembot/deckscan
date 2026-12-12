@@ -440,6 +440,8 @@ function CardRules({ c, onTag }) {
   const [thread, setThread] = useState([]);   // in-app answers: [{role, content}]
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [status, setStatus] = useState('');
+  const [spent, setSpent] = useState(0);
   useEffect(() => {
     let on = true;
     loadTexts(game).then(t => on && setTexts(t));
@@ -454,10 +456,8 @@ function CardRules({ c, onTag }) {
   const textSeen = new Set();
   const prompt = askPrompt(c, text, q);
   const hasKey = !!aiKey();
-  const [status, setStatus] = useState('');
-  const [spent, setSpent] = useState(0);
-  const askInApp = async () => {
-    const question = q.trim() || 'What does this card do, and when should I play it?';
+  const askInApp = async (asked0) => {
+    const question = (typeof asked0 === 'string' && asked0) || q.trim() || 'What does this card do, and when should I play it?';
     const msgs = [...thread, { role: 'user', content: question }];
     setThread(msgs); setQ(''); setBusy(true); setErr(''); setStatus('Thinking…');
     try {
@@ -470,7 +470,10 @@ function CardRules({ c, onTag }) {
   return html`<h4>What it does</h4>
     ${text ? html`<${RulesText} text=${text} link=${part => linkText(part, linkCtx(game, { self: c.id, seen: textSeen }))} onSym=${k => peek({ word: `{${k}}`, game })} />`
       : html`<p class="small muted">No rules text in the card data — read it on the card image above.</p>`}
-    ${plain && html`<div class="explain"><b>In plain words:</b> ${linkText(plain, linkCtx(game, { self: c.id }))}</div>`}
+    ${plain ? html`<div class="explain"><b>In plain words:</b> ${linkText(plain, linkCtx(game, { self: c.id }))}</div>`
+      : text && expl !== undefined && html`<div class="explain pending"><b>In plain words:</b> <span class="muted">not written yet — this card is new to the app.</span>
+        ${hasKey ? html` <button class="lk" disabled=${busy} onClick=${() => askInApp('Explain this card in plain words: what it does and when to play it.')}>Ask Claude to explain it</button>`
+          : html` <a class="lk" href=${'https://claude.ai/new?q=' + encodeURIComponent(askPrompt(c, text, ''))} target="_blank" rel="noopener">Ask Claude to explain it</a>`}</div>`}
     ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
       <button class="lk kw-t" onClick=${() => peek({ word: w.t, game })}>${inl(w.t)}</button> ${inl(w.s, t => peek({ word: t, game }))}</div>`)}</div>`}
     ${works.length > 0 && html`<div class="works-with"><div class="label">Works with</div>

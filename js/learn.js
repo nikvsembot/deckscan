@@ -257,6 +257,13 @@ const CP_WORDS = [
   { t: '{Adrenaline}', g: 'keys', rule: '11.27', m: '\\{adrenaline\\}',
     s: 'This Unit can attack the turn it’s played.',
     d: 'It still can’t use {Spend} that turn.' },
+  // Set 2 (Edgerunners: Burn Bright) — from the official preview post of 11 Dec 2026; not in the Comprehensive Rules yet
+  { t: 'Breach', aka: ['Breaching', 'Breached'], g: 'keys', m: '\\bbreach',
+    s: 'New in Set 2. {Spend} this Unit or Legend to [[Steal|steal]] a Rival [[Gig]] whose [[Value|value]] is exactly its power, straight from their [[Gig area]].',
+    d: 'It isn’t an attack: your Rival can’t block, can’t use {Quick} cards and can’t call a Legend in response. A Unit still has [[Lag]], so it can’t Breach the turn it’s played. Set it up by changing their Gig values or your Unit’s power (Gear). From the official Set 2 preview (11 Dec 2026); not in the Comprehensive Rules yet.' },
+  { t: 'Chrome', aka: ['Chrome 1', 'Chrome 2', 'Chrome 3', 'Chrome 4'], g: 'keys', m: '\\[chrome',
+    s: 'New in Set 2. “Chrome 2” means: this ability only works while the Unit or Legend has at least 2 [[Gear]] [[Equip|equipped]]. Chrome 3 needs 3, and so on.',
+    d: 'A Gear with Chrome counts itself: Zhuo’s Chrome 2 needs 1 other Gear already on that Unit. More Gear on one Unit means more to lose if it’s [[Defeat|defeated]]. From the official Set 2 preview (11 Dec 2026); not in the Comprehensive Rules yet.' },
 
   // actions
   { t: 'Draw', g: 'actions', rule: '11.8', m: '\\bdraws?\\b',

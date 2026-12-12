@@ -500,3 +500,4 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-first { display: flex; gap: 8px; margin-bottom: 12px; } .g-first .btn { flex: 1; }
 .g-setup > .btn { width: 100%; margin-top: 6px; }
 .g-past .g-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.explain.pending { opacity: .9; } .explain.pending .lk { font-weight: 600; }
