@@ -9,7 +9,7 @@
 import { db, loadTexts, fullName, GAMES } from './data.js';
 import { guidePassages } from './learn.js';
 
-const KEY = 'deckscan.claudeKey', MODEL = 'deckscan.claudeModel';
+const KEY = 'deckscan.claudeKey', MODEL = 'deckscan.claudeModel', SPENT = 'deckscan.claudeSpent';
 export const AI_MODELS = [
   ['claude-sonnet-5-5', 'Sonnet — best for rules and combos (about 1–5¢ a question)'],
   ['claude-haiku-5-5', 'Haiku — cheapest (a fraction of a cent), simpler questions'],
@@ -26,6 +26,9 @@ export const aiKey = () => ls.get(KEY);
 export const setAiKey = v => ls.set(KEY, v.trim());
 export const aiModel = () => ls.get(MODEL) || AI_MODELS[0][0];
 export const setAiModel = v => ls.set(MODEL, v);
+/** Everything spent on answers on this device so far (USD, estimated from the token counts). */
+export const aiSpent = () => +ls.get(SPENT) || 0;
+const addSpent = c => { if (c > 0) ls.set(SPENT, String(aiSpent() + c)); };
 const costOf = (model, u = {}) => {
   const p = PRICES[model] || PRICES['claude-sonnet-5-5'];
   return ((u.input_tokens || 0) * p.in + (u.output_tokens || 0) * p.out + (u.cache_creation_input_tokens || 0) * p.cw + (u.cache_read_input_tokens || 0) * p.cr) / 1e6;
@@ -51,6 +54,7 @@ async function call(body, signal) {
     if (r.status === 529 || r.status >= 500) throw new Error('Claude is busy right now — try again in a minute.');
     throw new Error(msg);
   }
+  addSpent(costOf(body.model, j.usage));
   return j;
 }
 

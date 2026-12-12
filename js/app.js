@@ -6,7 +6,8 @@ import {
   loadNews, loadNewsPost, EDITIONS, editionOf,
 } from './data.js';
 import { RulesText, askPrompt, cardFacts } from './rules.js';
-import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS, loadRules, searchRules } from './ai.js';
+import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, aiSpent, AI_MODELS, loadRules, searchRules, gameName } from './ai.js';
+import { listChats, saveChat, deleteChat, clearChats, onChats, newChatId, chatTitle } from './asks.js';
 import { store } from './store.js';
 import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines, startSharing, stopSharing, removeMember, joinLibrary, leaveLibrary, inviteLink, parseInvite } from './sync.js';
 import { Scanner } from './scanner.js';
@@ -442,6 +443,7 @@ function CardRules({ c, onTag }) {
   const [err, setErr] = useState('');
   const [status, setStatus] = useState('');
   const [spent, setSpent] = useState(0);
+  const [chatId, setChatId] = useState(null);   // the saved chat these answers go into
   useEffect(() => {
     let on = true;
     loadTexts(game).then(t => on && setTexts(t));
@@ -462,8 +464,9 @@ function CardRules({ c, onTag }) {
     setThread(msgs); setQ(''); setBusy(true); setErr(''); setStatus('Thinking…');
     try {
       const r = await askRules({ game, attached: [c.id], thread: msgs, onStatus: setStatus });
-      setThread([...msgs, { role: 'assistant', content: r.text }]);
-      setSpent(x => x + r.cost);
+      const done = [...msgs, { role: 'assistant', content: r.text }], id = chatId || newChatId(), total = spent + r.cost;
+      setThread(done); setSpent(total); setChatId(id);
+      saveChat({ id, game, cards: [c.id], thread: done, cost: total, from: 'card' });
     } catch (e) { setErr(e.message); setThread(thread); setQ(question); }
     setBusy(false); setStatus('');
   };
@@ -486,7 +489,8 @@ function CardRules({ c, onTag }) {
     <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'Your question about this card…'} value=${q} onInput=${e => setQ(e.target.value)} />
     ${hasKey
       ? html`<button class="btn primary ask-btn" disabled=${busy} onClick=${askInApp}>${busy ? 'Thinking…' : 'Ask'}</button>
-        <p class="small muted">Claude checks the exact text of every card you mention${game === 'cyberpunk' ? ' and the official rules' : ' and its official rulings'}.${spent ? ` Spent here: ≈ $${spent.toFixed(3)}.` : ''}</p>`
+        <p class="small muted">Claude checks the exact text of every card you mention${game === 'cyberpunk' ? ' and the official rules' : ' and its official rulings'}.${spent ? ` Spent here: ≈ $${spent.toFixed(3)}.` : ''}</p>
+        ${chatId && html`<p class="small muted">Saved on this phone — <button class="lk" onClick=${() => { pendingChat = chatId; openRules({ view: 'ask' }); }}>Saved chats</button> (Rules → Ask).</p>`}`
       : html`<a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${() => { navigator.clipboard?.writeText(prompt).catch(() => {}); setAsked(true); }}>Ask Claude <${Icon} name="ext" size="14" /></a>
         <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
@@ -1587,12 +1591,44 @@ function GoogleSignIn({ busy }) {
 
 // ---------------------------------------------------------------- Ask: rules questions about one or more cards
 let pendingAsk = null;   // set by "Ask about this card with other cards" on a card's page
+let pendingChat = null;  // id of a saved chat to open in Ask (from a card page, or one of the other game)
+
+const chatDate = t => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; };
+const money = x => `$${x < 0.1 ? x.toFixed(3) : x.toFixed(2)}`;
+
+/** Every in-app answer is saved on this device (js/asks.js); open one to read it again (free) or ask a follow-up. */
+function SavedChats({ onOpen, onClose }) {
+  const [list, setList] = useState(listChats);
+  const [del, setDel] = useState(null);   // id waiting for "Delete?"
+  const [clear, setClear] = useState(false);
+  useEffect(() => onChats(() => setList(listChats())), []);
+  const total = list.reduce((a, c) => a + (c.cost || 0), 0);
+  return html`<${Sheet} title="Saved chats" onClose=${onClose}>
+    ${!list.length ? html`<p class="muted">No saved chats yet. Every answer Claude gives in the app — here and on card pages — is saved on this phone.</p>`
+    : html`<p class="small muted">${list.length} ${list.length === 1 ? 'chat' : 'chats'} on this phone (≈ ${money(total)} in all). Reading one again is free; a follow-up is a new question.</p>
+      <div class="chat-list">${list.map(c => {
+        const n = c.thread.filter(m => m.role === 'user').length;
+        const cards = (c.cards || []).map(id => db.cardById.get(id)).filter(Boolean).map(x => x.n);
+        return html`<div class="chat-row" key=${c.id}>
+          <button class="chat-open" onClick=${() => onOpen(c)}>
+            <span class="chat-title">${chatTitle(c)}</span>
+            <span class="small muted">${chatDate(c.upd || c.at)} · ${gameName(c.game)}${cards.length ? ' · ' + cards.slice(0, 3).join(', ') + (cards.length > 3 ? '…' : '') : ''} · ${n} ${n === 1 ? 'question' : 'questions'} · ≈ ${money(c.cost || 0)}</span>
+          </button>
+          ${del === c.id
+            ? html`<span class="chat-del"><button class="btn small danger" onClick=${() => { deleteChat(c.id); setDel(null); }}>Delete</button><button class="btn small" onClick=${() => setDel(null)}>Keep</button></span>`
+            : html`<button class="icon-btn" aria-label="Delete this chat" onClick=${() => setDel(c.id)}><${Icon} name="x" size="16" /></button>`}
+        </div>`;
+      })}</div>
+      <button class="btn small danger chat-clear" onClick=${() => setClear(true)}>Delete all saved chats…</button>`}
+    ${clear && html`<${Confirm} text=${`Delete all ${list.length} saved chats from this phone? This can't be undone.`} yes="Delete all" onYes=${() => { clearChats(); setClear(false); }} onClose=${() => setClear(false)} />`}
+  <//>`;
+}
 
 /** Claude's answer as text: paragraphs, numbered steps and **bold**. */
 const richLine = (l, ctx) => l.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? html`<b>${linkText(part, ctx)}</b>` : linkText(part, ctx)));
 function Thread({ thread, busy, status, game }) {
   return html`<div class="ai-thread">${thread.map(m => html`<div class=${cx('ai-msg', m.role)}>${m.content.split(/\n+/).filter(Boolean).map(l =>
-      html`<p class=${/^\s*(\d+[.)]|[-•])\s/.test(l) ? 'step' : ''}>${richLine(l.replace(/^#+\s*/, ''), m.role === 'assistant' ? linkCtx(game) : null)}</p>`)}</div>`)}
+      html`<p class=${/^\s*(\d+[.)]|[-•])\s/.test(l) ? 'ai-step' : ''}>${richLine(l.replace(/^#+\s*/, ''), m.role === 'assistant' ? linkCtx(game) : null)}</p>`)}</div>`)}
     ${busy && html`<div class="ai-msg assistant"><div class="row gap"><div class="spinner small" /><span class="small muted">${status || 'Thinking…'}</span></div></div>`}</div>`;
 }
 
@@ -1973,10 +2009,28 @@ function AskView({ embedded = false, seed = null }) {
   const [pick, setPick] = useState(false);
   const [spent, setSpent] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [chatId, setChatId] = useState(null);   // the saved chat this conversation goes into
+  const [opened, setOpened] = useState(null);   // date of a saved chat opened from the list
+  const [showSaved, setShowSaved] = useState(false);
+  const [nChats, setNChats] = useState(() => listChats().length);
+  useEffect(() => onChats(() => setNChats(listChats().length)), []);
   const first = useRef(true);
-  useEffect(() => { pendingAsk = null; }, []);
+  const openChat = c => {
+    if (!c) return;
+    if (c.game !== game) { pendingChat = c.id; setGame(c.game); return; }   // the game effect below opens it after the switch
+    setAttached((c.cards || []).filter(id => db.cardById.has(id))); setThread(c.thread || []); setSpent(c.cost || 0);
+    setChatId(c.id); setOpened(c.upd || c.at); setErr(''); setQ(''); setShowSaved(false);
+    window.scrollTo(0, 0);
+  };
+  const takePending = () => { const id = pendingChat; pendingChat = null; return id && listChats().find(c => c.id === id); };
+  useEffect(() => { pendingAsk = null; if (pendingChat) openChat(takePending()); }, []);
   useEffect(() => { if (seed?.q) setQ(seed.q); }, [seed?.n]);
-  useEffect(() => { if (first.current) { first.current = false; return; } setAttached([]); setThread([]); setErr(''); }, [game]);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const c = pendingChat && takePending();
+    if (c && c.game === game) { openChat(c); return; }
+    setAttached([]); setThread([]); setErr(''); setSpent(0); setChatId(null); setOpened(null);
+  }, [game]);
   const hasKey = !!aiKey();
   const names = attached.map(id => db.cardById.get(id)).filter(Boolean);
   const ask = async () => {
@@ -1993,15 +2047,19 @@ function AskView({ embedded = false, seed = null }) {
     setThread(msgs); setQ(''); setBusy(true); setErr(''); setStatus('Thinking…');
     try {
       const r = await askRules({ game, attached, thread: msgs, onStatus: setStatus });
-      setThread([...msgs, { role: 'assistant', content: r.text }]);
-      setSpent(x => x + r.cost);
+      const done = [...msgs, { role: 'assistant', content: r.text }], id = chatId || newChatId(), total = spent + r.cost;
+      setThread(done); setSpent(total); setChatId(id);
+      saveChat({ id, game, cards: attached, thread: done, cost: total, from: 'ask' });
     } catch (e) { setErr(e.message); setThread(thread); setQ(question); }
     setBusy(false); setStatus('');
   };
-  const reset = () => { setThread([]); setAttached([]); setErr(''); setQ(''); };
+  const reset = () => { setThread([]); setAttached([]); setErr(''); setQ(''); setSpent(0); setChatId(null); setOpened(null); };
   return html`<div class=${cx(!embedded && 'page', 'ask-page')}>
     ${!embedded && html`<${GameSwitch} value=${game} onChange=${setGame} />`}
     ${!embedded && html`<h2>Ask about cards & rules</h2>`}
+    ${(nChats > 0 || hasKey) && html`<div class="row gap saved-bar"><button class="btn small" onClick=${() => setShowSaved(true)}><${Icon} name="ask" size="14" /> Saved chats${nChats ? ` (${nChats})` : ''}</button>
+      ${thread.length > 0 && html`<span class="small muted">${opened ? `Saved chat from ${chatDate(opened)}` : chatId ? 'Saved on this phone' : ''}</span>`}</div>`}
+    ${showSaved && html`<${SavedChats} onOpen=${openChat} onClose=${() => setShowSaved(false)} />`}
     <p class="small muted">Add the cards involved and ask what happens. Claude reads the exact text of every card${game === 'cyberpunk' ? ', the official rules and the official rulings' : ' (any Magic card ever printed) and its official rulings'}, then answers short and simple.</p>
     <div class="ask-cards">
       ${names.map(c => html`<span class="chip on ask-card">${fullName(c)}<button aria-label=${'Remove ' + fullName(c)} onClick=${() => setAttached(a => a.filter(x => x !== c.id))}><${Icon} name="x" size="12" /></button></span>`)}
@@ -2017,7 +2075,7 @@ function AskView({ embedded = false, seed = null }) {
       ${(thread.length > 0 || attached.length > 0) && html`<button class="btn" onClick=${reset}>New question</button>`}
     </div>
     <p class="small muted">${hasKey
-      ? `Answered here with your API key (${aiModel().includes('haiku') ? 'Haiku' : 'Sonnet'}; change in Settings).${spent ? ` This conversation: ≈ $${spent.toFixed(3)}.` : ''}`
+      ? `Answered here with your API key (${aiModel().includes('haiku') ? 'Haiku' : 'Sonnet'}; change in Settings).${spent ? ` This conversation: ≈ $${spent.toFixed(3)}.` : ''} Answers are saved on this phone.`
       : copied ? 'The question (with the cards and rules) is also copied — if Claude opens with an empty box, paste it.'
       : 'Without an API key this opens the Claude app with your question, the cards and the relevant rules (free). For answers right here, add a key in Settings.'}</p>
   </div>`;
@@ -2038,6 +2096,7 @@ function AiSettings() {
     <input class="input" type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onChange=${e => save(e.target.value)} />
     <label class="field">Model <select class="select" value=${model} onChange=${e => { setModel(e.target.value); setAiModel(e.target.value); }}>${AI_MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label>
     <div class="row gap">${key && html`<button class="btn" onClick=${check}>Test key</button><button class="btn" onClick=${() => save('')}>Remove key</button>`}<span class="small muted">${test}</span></div>
+    ${aiSpent() > 0 && html`<p class="small muted">Spent on answers on this phone so far: ≈ ${money(aiSpent())} (estimated from Claude's token counts; the Console shows the exact amount).</p>`}
   </section>`;
 }
 
