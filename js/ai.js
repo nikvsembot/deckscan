@@ -10,9 +10,11 @@ import { db, loadTexts, fullName, GAMES } from './data.js';
 import { guidePassages } from './learn.js';
 
 const KEY = 'deckscan.claudeKey', MODEL = 'deckscan.claudeModel', SPENT = 'deckscan.claudeSpent';
+export const HAIKU = 'claude-haiku-5-5', SONNET = 'claude-sonnet-5-5';
 export const AI_MODELS = [
-  ['claude-sonnet-5-5', 'Sonnet — best for rules and combos (about 1–5¢ a question)'],
-  ['claude-haiku-5-5', 'Haiku — cheapest (a fraction of a cent), simpler questions'],
+  ['auto', 'Auto — Haiku for one card or a word, Sonnet for 2+ cards, timing and combos (recommended)'],
+  [SONNET, 'Sonnet — best for rules and combos (about 1–5¢ a question)'],
+  [HAIKU, 'Haiku — cheapest (a fraction of a cent), simpler questions'],
 ];
 // USD per million tokens: input, output, cache write (5 min), cache read
 const PRICES = {
@@ -24,7 +26,9 @@ const ls = { get: k => { try { return localStorage.getItem(k) || ''; } catch { r
   set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
 export const aiKey = () => ls.get(KEY);
 export const setAiKey = v => ls.set(KEY, v.trim());
-export const aiModel = () => ls.get(MODEL) || AI_MODELS[0][0];
+export const aiModel = () => ls.get(MODEL) || 'auto';   // 'auto' | a model id
+// 12 Dec 2026: Auto became the default (the user: "I think this is best"); switch everyone to it once
+if (!ls.get('deckscan.autoSet')) { ls.set(MODEL, 'auto'); ls.set('deckscan.autoSet', '1'); }
 export const setAiModel = v => ls.set(MODEL, v);
 /** Everything spent on answers on this device so far (USD, estimated from the token counts). */
 export const aiSpent = () => +ls.get(SPENT) || 0;
@@ -60,7 +64,8 @@ async function call(body, signal) {
 
 /** Simple one-off question (used by "Test key"). */
 export async function askClaude(system, messages, signal) {
-  const j = await call({ model: aiModel(), max_tokens: 700, system, messages }, signal);
+  const m = aiModel();
+  const j = await call({ model: m === 'auto' ? HAIKU : m, max_tokens: 700, system, messages }, signal);
   return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
 }
 
@@ -73,6 +78,7 @@ const STOP = new Set(('the a an and or of to in on for with is are be it this th
   'his her its was were has have had not no yes will would how which who while each any all one get gets got card cards play played').split(' '));
 const stem = w => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
 const words = s => (String(s).toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => w.length > 2 && !STOP.has(w)).map(stem);
+export const textWords = words;   // also used to find similar saved chats (js/asks.js)
 function indexRules(rules) {
   if (rules._df) return;
   const df = new Map();
@@ -112,6 +118,33 @@ function localMatches(game, name, max = 4) {
   const all = n.split(' ');
   return cards.filter(c => all.every(w => norm(fullName(c)).includes(w))).slice(0, max);
 }
+// Cards named in a question ("Panam Palmer", "Panam Palmer: Strength Through Family", "Dum Dum"…).
+const normCache = new Map();
+const cardNorms = c => { let v = normCache.get(c.id); if (!v) normCache.set(c.id, v = [norm(fullName(c)), norm(c.n)]); return v; };
+export function cardsInText(game, text, max = 6) {
+  const q = ` ${norm(text)} `;
+  if (q.length < 6) return [];
+  const strong = [], weak = [];
+  for (const c of db.cards) {
+    if ((c.game || 'cyberpunk') !== game || (game === 'mtg' && /token/i.test(c.t || ''))) continue;
+    const [full, name] = cardNorms(c);
+    if (full !== name && q.includes(` ${full} `)) { strong.push(c); continue; }
+    const longEnough = game === 'mtg' ? name.includes(' ') || name.length >= 7 : name.length >= 4;
+    if (longEnough && q.includes(` ${name} `)) weak.push(c);
+  }
+  const named = new Set(strong.map(c => c.n));   // "Name — Subtitle" given: only that version
+  return [...strong, ...weak.filter(c => !named.has(c.n))].slice(0, max);
+}
+// Auto: Haiku for one card or a word, Sonnet when cards work together or the order of things matters.
+const HARD = /\b(whenever|in response|respond\w*|same time|at once|trigger\w*|chain\w*|combo\w*|twice|stack|interact\w*|in what order|what happens (if|when))\b/i;
+export function autoModel(game, question, attached = [], prevModel = null) {
+  const names = new Set([...attached.map(id => db.cardById.get(id)?.n), ...cardsInText(game, question).map(c => c.n)].filter(Boolean));
+  if (names.size >= 2) return { model: SONNET, why: `${names.size} cards` };
+  if (HARD.test(question)) return { model: SONNET, why: 'timing, triggers or combos' };
+  if (prevModel === SONNET) return { model: SONNET, why: 'follow-up to a Sonnet answer' };
+  return { model: HAIKU, why: names.size ? 'one card' : 'a simple question' };
+}
+
 function cpFacts(c) {
   return { name: fullName(c), color: c.c, type: c.t, cost: c.cost ?? undefined, power: c.pw ?? undefined, ram: c.ram ?? undefined, tags: c.tags?.length ? c.tags : undefined };
 }
@@ -198,7 +231,7 @@ function systemFor(game) {
   return `You are a friendly, precise rules judge inside Deckscan, a card-collection app. The player plays ${g} and asks about cards, rules and interactions between cards — sometimes one action that sets off a long chain of triggers.
 
 How to answer:
-- Look up the exact text of EVERY card involved with find_card before answering. Never rely on memory for card text or rulings.
+- Use the exact text of EVERY card involved. The app usually sends the text and official rulings of the cards named in the question, and rules passages that may apply — use those as they are. Call find_card only for a card whose text isn't included, and search_rules only for a rule that isn't included (fewer look-ups keep answers cheap). Never rely on memory for card text or rulings.
 ${game === 'mtg'
     ? '- Apply the Magic Comprehensive Rules (stack, triggers, replacement effects, state-based actions, layers). Use the card rulings find_card returns.'
     : '- Check every rule the answer depends on with search_rules (the official Comprehensive Rules and Rules FAQ). Card text overrides the rules; an official Rules FAQ ruling about a card settles that card.'}
@@ -223,6 +256,28 @@ async function attachedContext(game, ids) {
   return parts.length ? `Cards I'm asking about (looked up by the app):\n${parts.join('\n')}` : '';
 }
 
+/** Done by the app before asking (free): the cards named in the question and the rules that may apply, so Claude needs fewer paid look-ups. */
+async function prefetch(game, question, attached) {
+  const named = cardsInText(game, question).filter(c => !attached.includes(c.id));
+  const parts = [];
+  if (named.length) {
+    const infos = [];
+    for (const c of named) infos.push(JSON.stringify(await runTool(game, 'find_card', { name: game === 'mtg' ? c.n : fullName(c) })));
+    parts.push(`Cards named in this question (looked up by the app):\n${infos.join('\n')}`);
+  }
+  if (game !== 'mtg') {
+    const rules = await loadRules();
+    const cards = [...attached.map(id => db.cardById.get(id)), ...named].filter(Boolean);
+    const about = `${question} ${cards.map(c => c.n).join(' ')}`;
+    // rulings about these cards already came with find_card; add the Comprehensive Rules and other cards' rulings that fit
+    const own = new Set(cards.map(c => norm(c.n)));
+    const isOwn = p => [...own].some(n => norm(p.text).startsWith(n));
+    const hits = [...searchRules(rules, question, { k: 4, kinds: ['comp'] }), ...searchRules(rules, about, { k: 8, kinds: ['faq'] }).filter(p => !isOwn(p)).slice(0, 2)];
+    if (hits.length) parts.push(`Official rules that may apply (found by the app; use search_rules if you need others):\n${hits.map(p => JSON.stringify(cite(p))).join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
 // cache the conversation so far, so each follow-up call in the tool loop re-reads it cheaply
 function markCache(msgs) {
   const out = msgs.map(m => ({ ...m, content: Array.isArray(m.content) ? m.content.map(b => ({ ...b })) : m.content }));
@@ -239,10 +294,18 @@ function markCache(msgs) {
  * model: 'claude-…' to override the default from Settings (the Haiku/Sonnet switch next to Ask).
  * Returns { text, cost, model }.
  */
-export async function askRules({ game, attached = [], thread, onStatus, signal, model: pick }) {
-  const model = pick || aiModel();
-  const ctx = await attachedContext(game, attached);
-  const msgs = thread.map((m, i) => ({ role: m.role, content: i === 0 && ctx ? `${ctx}\n\nQuestion: ${m.content}` : m.content }));
+export async function askRules({ game, attached = [], thread, onStatus, signal, model: pick, prevModel = null }) {
+  const chosen = pick || aiModel();
+  const lastQ = thread[thread.length - 1]?.content || '';
+  const model = chosen === 'auto' ? autoModel(game, lastQ, attached, prevModel).model : chosen;
+  onStatus?.('Looking up the cards and rules…');
+  const [ctx, pre] = await Promise.all([attachedContext(game, attached), prefetch(game, lastQ, attached)]);
+  const last = thread.length - 1;
+  const msgs = thread.map((m, i) => {
+    const extra = [i === 0 && ctx, i === last && pre].filter(Boolean);
+    return { role: m.role, content: extra.length ? `${extra.join('\n\n')}\n\nQuestion: ${m.content}` : m.content };
+  });
+  onStatus?.('Thinking…');
   const system = [{ type: 'text', text: systemFor(game), cache_control: { type: 'ephemeral' } }];
   let cost = 0;
   for (let round = 0; round < 10; round++) {
@@ -253,7 +316,7 @@ export async function askRules({ game, attached = [], thread, onStatus, signal, 
     const uses = (j.content || []).filter(b => b.type === 'tool_use');
     if (j.stop_reason !== 'tool_use' || !uses.length) {
       const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
-      return { text: text || (j.stop_reason === 'max_tokens' ? 'The answer got too long — try a narrower question.' : 'No answer — try asking again.'), cost, model };
+      return { text: text || (j.stop_reason === 'max_tokens' ? 'The answer got too long — try a narrower question.' : 'No answer — try asking again.'), cost, model, auto: chosen === 'auto' };
     }
     const results = [];
     for (const b of uses) {
@@ -264,7 +327,7 @@ export async function askRules({ game, attached = [], thread, onStatus, signal, 
     }
     msgs.push({ role: 'user', content: results });
   }
-  return { text: 'Claude needed too many look-ups — try a narrower question.', cost, model };
+  return { text: 'Claude needed too many look-ups — try a narrower question.', cost, model, auto: chosen === 'auto' };
 }
 
 /** Without a key: a ready-made question for the Claude app, with the cards' text and the most relevant official rules. */
