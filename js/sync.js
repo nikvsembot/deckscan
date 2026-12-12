@@ -162,7 +162,7 @@ export const signOutUser = () => auth && fb.signOut(auth);
 
 async function attach(user) {
   sync.set({ status: 'syncing', user: { name: user.displayName, email: user.email, uid: user.uid }, error: null });
-  const base = ['users', user.uid];
+  const own = ['users', user.uid];
   const mergedKey = 'deckscan.merged.' + user.uid;
   // First sign-in on this device: add the cards already saved here to the synced collection, once.
   if (!localStorage.getItem(mergedKey)) {
@@ -171,18 +171,49 @@ async function attach(user) {
     for (const d of Object.values(store.state.decks)) ops.push(['decks', d.id, d]);
     for (let i = 0; i < ops.length; i += 400) {
       const b = fb.writeBatch(fsdb);
-      for (const [col, id, data] of ops.slice(i, i + 400)) b.set(fb.doc(fsdb, ...base, col, id), data, { merge: true });
+      for (const [col, id, data] of ops.slice(i, i + 400)) b.set(fb.doc(fsdb, ...own, col, id), data, { merge: true });
       await b.commit();
     }
     localStorage.setItem(mergedKey, '1');
   }
+  // Which library this account uses: its own, or a shared one it joined (users/{me}/meta/joined = { host, name }).
+  // While joined, cards and decks are read and written in the host's library; your own stay untouched.
+  unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...own, 'meta', 'joined'), snap => {
+    const j = snap.exists() ? snap.data() : null;
+    const joined = j?.host && j.host !== user.uid ? { host: j.host, name: j.name || '' } : null;
+    sync.set({ joined });
+    useLibrary(joined ? ['users', joined.host] : own);
+  }, () => { sync.set({ joined: null }); useLibrary(own); }));
+  // Hosting: the invite settings and who has joined (users/{me}/meta/libShare = { code, name }, users/{me}/members/{uid}).
+  unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...own, 'meta', 'libShare'), snap => {
+    const x = snap.exists() ? snap.data() : null;
+    sync.set({ libShare: x?.code ? x : null });
+  }, () => {}));
+  unsubs.push(fb.onSnapshot(fb.collection(fsdb, ...own, 'members'), snap => {
+    const members = [];
+    snap.forEach(d => members.push({ uid: d.id, ...d.data() }));
+    sync.set({ members: members.sort((a, b) => (a.at || 0) - (b.at || 0)) });
+  }, () => {}));
+}
+
+// Cards and decks listeners for the library in use (own or joined); switching re-subscribes.
+let libUnsubs = [], libKey = '';
+function useLibrary(base) {
+  const key = base.join('/');
+  if (key === libKey) return;
+  for (const u of libUnsubs) u();
+  libUnsubs = []; libKey = key;
+  const fail = e => {
+    // removed from a shared library, or the host stopped sharing: back to your own cards
+    if (sync.joined && e?.code === 'permission-denied') return leaveLibrary(true);
+    sync.set({ status: 'error', error: e.message });
+  };
   store.remote = {
-    pushItem: (pid, k, delta) => fb.setDoc(fb.doc(fsdb, ...base, 'coll', pid), { [k]: fb.increment(delta), t: fb.serverTimestamp() }, { merge: true })
-      .catch(e => sync.set({ status: 'error', error: e.message })),
-    pushDeck: d => fb.setDoc(fb.doc(fsdb, ...base, 'decks', d.id), d).catch(e => sync.set({ status: 'error', error: e.message })),
+    pushItem: (pid, k, delta) => fb.setDoc(fb.doc(fsdb, ...base, 'coll', pid), { [k]: fb.increment(delta), t: fb.serverTimestamp() }, { merge: true }).catch(fail),
+    pushDeck: d => fb.setDoc(fb.doc(fsdb, ...base, 'decks', d.id), d).catch(fail),
     deleteDeck: id => fb.deleteDoc(fb.doc(fsdb, ...base, 'decks', id)).catch(() => {}),
   };
-  unsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'coll'), { includeMetadataChanges: true }, snap => {
+  libUnsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'coll'), { includeMetadataChanges: true }, snap => {
     const coll = {};
     snap.forEach(d => {
       const x = d.data();
@@ -190,83 +221,71 @@ async function attach(user) {
       if (n + f > 0) coll[d.id] = { n, f, t: x.t?.toMillis?.() || Date.now() };
     });
     store.replaceColl(coll);
-    queueSharePush(coll);
     sync.set({ status: snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'syncing' : 'synced' });
-  }, e => sync.set({ status: 'error', error: e.message })));
-  // Library link settings (synced, so every signed-in device keeps the shared copy up to date)
-  unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...base, 'meta', 'libShare'), snap => {
-    const x = snap.exists() ? snap.data() : null;
-    sync.set({ libShare: x?.id ? x : null });
-    if (x?.id) queueSharePush(store.state.coll);
-  }, () => {}));
-  unsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'decks'), snap => {
+  }, fail));
+  libUnsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'decks'), snap => {
     const decks = {};
     snap.forEach(d => { decks[d.id] = d.data(); });
     store.replaceDecks(decks);
-  }, () => {}));
+  }, fail));
 }
 
 function detach() {
   for (const u of unsubs) u();
-  unsubs = [];
+  for (const u of libUnsubs) u();
+  unsubs = []; libUnsubs = []; libKey = '';
   store.remote = null;
-  clearTimeout(shareTimer);
-  sync.set({ status: 'signedout', user: null, libShare: null });
+  sync.set({ status: 'signedout', user: null, libShare: null, members: [], joined: null });
 }
 
-// ---------------------------------------------------------------- library link (read-only, live)
-// A public copy of the collection at shares/{id} = { owner, name, items: [{ p, n, f }], updated }. Anyone with the
-// link (#lib=<id>) can read that one document; only the owner can write it (Firestore rules). The id is random and
-// can't be listed, so the link is the key. Turning sharing off deletes the copy; a new link gets a new id.
-let shareTimer = null;
-const sigKey = id => 'deckscan.shareSig.' + id;
-const shareItems = coll => Object.entries(coll).filter(([, e]) => (e.n || 0) + (e.f || 0) > 0).sort(([a], [b]) => (a < b ? -1 : 1))
-  .map(([p, e]) => ({ p, n: e.n || 0, f: e.f || 0 }));
-function queueSharePush(coll, now = false) {
-  const sh = sync.libShare, user = sync.user;
-  if (!sh?.id || !user || !fsdb) return;
-  clearTimeout(shareTimer);
-  shareTimer = setTimeout(async () => {
-    const items = shareItems(coll), sig = sh.name + '|' + items.map(i => `${i.p}:${i.n}:${i.f}`).join(',');
-    try { if (localStorage.getItem(sigKey(sh.id)) === sig) return; } catch {}
-    try {
-      await fb.setDoc(fb.doc(fsdb, 'shares', sh.id), { v: 1, owner: user.uid, name: sh.name || '', items, updated: fb.serverTimestamp() });
-      try { localStorage.setItem(sigKey(sh.id), sig); } catch {}
-      sync.set({ shareError: null, sharePushed: Date.now() });
-    } catch (e) { sync.set({ shareError: e.code || e.message }); }
-  }, now ? 0 : 3000);
+// ---------------------------------------------------------------- shared library (host + members)
+// The host's link #join=<hostUid>.<code> lets a signed-in friend add themselves to users/{host}/members with that code.
+// Firestore rules then let members read and write the host's cards and decks — but only while their code matches the
+// host's current code, so removing a member (deleting their doc) or stopping sharing (deleting the code) ends access.
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
+export const inviteLink = (host, code) => location.origin + location.pathname.replace(/index\.html$/, '') + '#join=' + host + '.' + code;
+export const parseInvite = hash => { const m = String(hash || '').match(/#join=([A-Za-z0-9]{10,40})\.([A-Za-z0-9]{10,40})/); return m ? { host: m[1], code: m[2] } : null; };
+const needUser = () => { if (!sync.user || !fsdb) throw new Error('Sign in first (Settings → Sign in with Google).'); return sync.user.uid; };
+/** Host: make (or rename) the invite. */
+export async function startSharing(name) {
+  const me = needUser();
+  const x = { code: sync.libShare?.code || randomId(), name: String(name || '').trim().slice(0, 40), at: sync.libShare?.at || Date.now() };
+  await fb.setDoc(fb.doc(fsdb, 'users', me, 'meta', 'libShare'), x);
+  sync.set({ libShare: x });
 }
-const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
-/** Turn the library link on (or rename it). Needs sign-in. Returns the share id. */
-export async function startLibraryShare(name) {
-  if (!sync.user || !fsdb) throw new Error('Sign in first (Settings → Sign in with Google).');
-  const id = sync.libShare?.id || randomId();
-  const meta = { id, name: String(name || '').trim().slice(0, 40), at: Date.now() };
-  sync.set({ libShare: meta });
-  await fb.setDoc(fb.doc(fsdb, 'users', sync.user.uid, 'meta', 'libShare'), meta);
-  try { localStorage.removeItem(sigKey(id)); } catch {}
-  queueSharePush(store.state.coll, true);
-  return id;
+/** Host: remove one person. Their app goes back to their own cards. */
+export async function removeMember(uid) {
+  const me = needUser();
+  await fb.deleteDoc(fb.doc(fsdb, 'users', me, 'members', uid));
 }
-/** Turn the library link off: the shared copy is deleted, so the old link stops working. */
-export async function stopLibraryShare() {
-  const sh = sync.libShare;
-  if (!sh?.id || !sync.user || !fsdb) return;
-  clearTimeout(shareTimer);
-  await fb.deleteDoc(fb.doc(fsdb, 'shares', sh.id)).catch(() => {});   // may never have been written
-  await fb.deleteDoc(fb.doc(fsdb, 'users', sync.user.uid, 'meta', 'libShare'));
-  try { localStorage.removeItem(sigKey(sh.id)); } catch {}
-  sync.set({ libShare: null, shareError: null });
+/** Host: stop sharing — everyone loses access and the link stops working. */
+export async function stopSharing() {
+  const me = needUser();
+  await fb.deleteDoc(fb.doc(fsdb, 'users', me, 'meta', 'libShare'));
+  for (const m of sync.members || []) await fb.deleteDoc(fb.doc(fsdb, 'users', me, 'members', m.uid)).catch(() => {});
+  sync.set({ libShare: null });
 }
-export const libraryLink = id => location.origin + location.pathname.replace(/index\.html$/, '') + '#lib=' + id;
-/** Watch someone's shared library (no sign-in needed). cb(data | null if gone | { error }). Returns an unsubscribe. */
-export async function watchSharedLibrary(id, cb) {
-  const stub = globalThis.__deckscanSharedStub;   // tests only
-  if (stub && id in stub) { setTimeout(() => cb(stub[id]), 0); return () => {}; }
-  const f = await fsReady;
-  if (!f) { cb({ error: 'Can’t reach the sync service right now.' }); return () => {}; }
-  return fb.onSnapshot(fb.doc(fsdb, 'shares', id), { includeMetadataChanges: true }, snap => {
-    if (!snap.exists() && snap.metadata.fromCache) return;   // wait for the server before saying it's gone
-    cb(snap.exists() ? { ...snap.data(), updated: snap.data().updated?.toMillis?.() || null } : null);
-  }, e => cb({ error: e.code === 'permission-denied' ? 'This link can’t be opened (sharing may not be switched on yet).' : (e.code || e.message) }));
+const once = ref => new Promise((res, rej) => { const u = fb.onSnapshot(ref, snap => { if (snap.metadata.fromCache && !snap.exists()) return; u(); res(snap.exists() ? snap.data() : null); }, e => { rej(e); }); });
+/** Friend: join a shared library with an invite. */
+export async function joinLibrary({ host, code }) {
+  const me = needUser();
+  if (host === me) throw new Error('That’s your own invite link — send it to your friend.');
+  try {
+    await fb.setDoc(fb.doc(fsdb, 'users', host, 'members', me), { code, name: sync.user.name || '', email: sync.user.email || '', at: Date.now() });
+    const info = await once(fb.doc(fsdb, 'users', host, 'meta', 'libShare'));
+    await fb.setDoc(fb.doc(fsdb, 'users', me, 'meta', 'joined'), { host, name: info?.name || '', at: Date.now() });
+    return info?.name || '';
+  } catch (e) {
+    if (e?.code === 'permission-denied') throw new Error('This invite link doesn’t work anymore — sharing was stopped or a new link was made. Ask for a new one.');
+    throw e;
+  }
+}
+/** Friend: leave the shared library (or it was taken away: removed = true). Back to your own cards and decks. */
+export async function leaveLibrary(removed = false) {
+  const j = sync.joined, me = sync.user?.uid;
+  if (!j || !me) return;
+  sync.set({ joined: null });
+  if (!removed) await fb.deleteDoc(fb.doc(fsdb, 'users', j.host, 'members', me)).catch(() => {});
+  await fb.deleteDoc(fb.doc(fsdb, 'users', me, 'meta', 'joined')).catch(() => {});
+  sync.set({ notice: removed ? `${j.name || 'The host'} stopped sharing their library with you — you’re back to your own cards and decks.` : 'You left the shared library — back to your own cards and decks.' });
 }

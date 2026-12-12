@@ -501,7 +501,14 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-setup > .btn { width: 100%; margin-top: 6px; }
 .g-past .g-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .explain.pending { opacity: .9; } .explain.pending .lk { font-weight: 600; }
+
+/* shared library */
 .lib-actions .btn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .share-link .input { width: 100%; font-size: 13px; }
-.shared-head h2 { margin-bottom: 2px; } .shared-lib > .select { width: 100%; }
-.pool-new .btn { font-size: 13px; } .pool-pick { margin-top: 4px; }
+.member-row { align-items: center; gap: 6px; }
+.joined-bar { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 6px 8px 0; padding: 7px 10px; border: 1px solid var(--acc2); border-radius: 6px;
+  background: color-mix(in srgb, var(--acc2) 14%, transparent); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+main.tab-scan .joined-bar { flex: none; }
+/* copies per scan */
+.cam-qty { position: absolute; right: 8px; top: 92px; z-index: 3; width: auto; }
+.cam-qty button { min-height: 30px; padding: 0 9px; font-size: 12.5px; font-weight: 700; }

@@ -8,7 +8,7 @@ import {
 import { RulesText, askPrompt, cardFacts } from './rules.js';
 import { askClaude, askRules, freePrompt, aiKey, setAiKey, aiModel, setAiModel, AI_MODELS, loadRules, searchRules } from './ai.js';
 import { store } from './store.js';
-import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines, startLibraryShare, stopLibraryShare, libraryLink, watchSharedLibrary } from './sync.js';
+import { sync, initSync, signIn, signInWithGoogle, signOutUser, signInLogLines, startSharing, stopSharing, removeMember, joinLibrary, leaveLibrary, inviteLink, parseInvite } from './sync.js';
 import { Scanner } from './scanner.js';
 import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLimit, deckGame, deckColorSplit } from './decks.js';
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText, deckLink, readDeckLink, deckShareText } from './share.js';
@@ -576,13 +576,17 @@ function ScanView() {
   const entryRef = useRef(null); // current game's matcher, thresholds and artwork groups
 
   const session = s.session;
-  const total = session.reduce((a, e) => a + (price(e.pid, e.foil) || 0), 0);
+  const total = session.reduce((a, e) => a + (price(e.pid, e.foil) || 0) * (e.n || 1), 0);
+  const copies = session.reduce((a, e) => a + (e.n || 1), 0);
+  const qty = Math.min(4, Math.max(1, s.settings.scanQty || 1));
   const last = session[0];
 
   const addPid = useCallback((pid, how) => {
     const foil = (how === 'scan' || how === 'manual') && foilRef.current;   // "All foil" switch: every card added here counts as foil
-    store.add(pid, 1, foil);
-    const entry = { id: uid(), pid, foil, t: Date.now(), how };
+    // ×1–×4 picked before scanning: each scan adds that many copies (fix it after with − / +)
+    const n = how === 'scan' || how === 'manual' ? Math.min(4, Math.max(1, store.state.settings.scanQty || 1)) : 1;
+    store.add(pid, n, foil);
+    const entry = { id: uid(), pid, foil, n, t: Date.now(), how };
     store.sessionAdd(entry);
     const st = store.state.settings;
     if (st.sound) beep();
@@ -641,9 +645,11 @@ function ScanView() {
     return () => { alive = false; };
   }, [game]);
 
-  const undo = e => { store.add(e.pid, -1, e.foil); store.sessionRemove(e.id); };
-  const switchTo = (e, pid) => { if (pid === e.pid) return; store.add(e.pid, -1, e.foil); store.add(pid, 1, e.foil); store.sessionUpdate(e.id, { pid }); };
-  const toggleFoil = e => { store.add(e.pid, -1, e.foil); store.add(e.pid, 1, !e.foil); store.sessionUpdate(e.id, { foil: !e.foil }); };
+  const nOf = e => e.n || 1;
+  const undo = e => { store.add(e.pid, -nOf(e), e.foil); store.sessionRemove(e.id); };
+  const switchTo = (e, pid) => { if (pid === e.pid) return; store.add(e.pid, -nOf(e), e.foil); store.add(pid, nOf(e), e.foil); store.sessionUpdate(e.id, { pid }); };
+  const toggleFoil = e => { store.add(e.pid, -nOf(e), e.foil); store.add(e.pid, nOf(e), !e.foil); store.sessionUpdate(e.id, { foil: !e.foil }); };
+  const setCopies = (e, d) => { const n = Math.max(1, Math.min(20, nOf(e) + d)); if (n === nOf(e)) return; store.add(e.pid, n - nOf(e), e.foil); store.sessionUpdate(e.id, { n }); };
 
   const lastCard = last && cardOf(last.pid);
   const versions = last ? db.prByCard.get(lastCard?.id) || [] : [];
@@ -656,7 +662,7 @@ function ScanView() {
       onAdd=${pid => { addPid(pid, 'lookup'); toast('Added to your collection'); }}
       onClose=${() => { setLook(null); if (scRef.current) { scRef.current.paused = paused; scRef.current.reset(); } }} />`}
     <div class="hud">
-      <div><div class="label">This session</div><div class="total">${eur(total)}</div><div class="small muted">${session.length} card${session.length === 1 ? '' : 's'}</div></div>
+      <div><div class="label">This session</div><div class="total">${eur(total)}</div><div class="small muted">${copies} card${copies === 1 ? '' : 's'}</div></div>
       <div class="right"><div class="label">${GAMES[game].name} collection</div><div class="sub-total">${eur(collTotal)}</div>
         ${session.length > 0 && html`<button class="link small" onClick=${() => setConfirmClear(true)}>New session</button>`}</div>
     </div>
@@ -665,6 +671,7 @@ function ScanView() {
       <video ref=${videoRef} playsinline muted></video>
       <div class="cam-game"><${GameSwitch} value=${game} onChange=${setGame} small /></div>
       <div class="cam-mode seg small"><button class=${cx(mode === 'add' && 'on')} onClick=${() => setMode('add')}>Add</button><button class=${cx(mode === 'look' && 'on')} onClick=${() => setMode('look')}>Look up</button></div>
+      ${mode === 'add' && html`<div class="cam-qty seg small" role="group" aria-label="Copies per scan">${[1, 2, 3, 4].map(k => html`<button class=${cx(qty === k && 'on')} aria-pressed=${qty === k} onClick=${() => store.set({ scanQty: k })}>×${k}</button>`)}</div>`}
       ${mode === 'add' && html`<button class=${cx('cam-foil', foilMode && 'on')} onClick=${() => setFoilMode(!foilMode)} aria-pressed=${foilMode}><${Icon} name="star" size="14" /> ${foilMode ? 'All foil: ON' : 'All foil'}</button>`}
       <div ref=${guideRef} class=${cx('guide', `st-${st.state}`, cam !== 'on' && 'dim')}>
         ${flash > 0 && html`<i class="flash" key=${'f' + flash}></i>`}
@@ -694,13 +701,14 @@ function ScanView() {
             <div class="name">${fullName(lastCard)}</div>
             <div class="small muted">${prLabel(db.prById.get(last.pid))} · ${db.prById.get(last.pid).r}</div>
           </div>
-          <div class="price">${eur(price(last.pid, last.foil))}</div>
+          <div class="price">${eur((price(last.pid, last.foil) || 0) * nOf(last))}${nOf(last) > 1 ? html`<div class="small muted">${eur(price(last.pid, last.foil))} each</div>` : ''}</div>
         </div>
         <div class="row gap wrap">
           ${versions.length > 1 && versions.slice(0, 8).map(p => html`<button class=${cx('chip', p.id === last.pid && 'on')} onClick=${() => switchTo(last, p.id)}>${setShort(p.set)} ${p.no}${p.v ? ' ' + p.v : ''} · ${eur(price(p.id, last.foil))}</button>`)}
         </div>
         <div class="row gap">
           <button class=${cx('chip', last.foil && 'on')} onClick=${() => toggleFoil(last)}><${Icon} name="star" size="14" /> Foil</button>
+          <span class="small muted">Copies</span><${Stepper} value=${nOf(last)} min=${1} max=${20} label="Copies of this card" onChange=${d => setCopies(last, d)} />
           <span class="grow"></span>
           <button class="btn small" onClick=${() => undo(last)}>Undo</button>
         </div>
@@ -710,8 +718,8 @@ function ScanView() {
       </div>
       ${session.length > 1 && html`<div class="session-list">${session.slice(1, 40).map(e => {
         const c = cardOf(e.pid), p = db.prById.get(e.pid);
-        return html`<div class="s-row"><span class="grow" onClick=${() => setEditing(c.id)}>${fullName(c)} <span class="muted small">${prLabel(p)}${e.foil ? ' ★' : ''}</span></span>
-          <b>${eur(price(e.pid, e.foil))}</b><button class="icon-btn" aria-label="Remove" onClick=${() => undo(e)}><${Icon} name="x" size="16" /></button></div>`;
+        return html`<div class="s-row"><span class="grow" onClick=${() => setEditing(c.id)}>${nOf(e) > 1 ? html`<b>${nOf(e)}×</b> ` : ''}${fullName(c)} <span class="muted small">${prLabel(p)}${e.foil ? ' ★' : ''}</span></span>
+          <b>${eur((price(e.pid, e.foil) || 0) * nOf(e))}</b><button class="icon-btn" aria-label="Remove" onClick=${() => undo(e)}><${Icon} name="x" size="16" /></button></div>`;
       })}</div>`}
     </div>
     ${manual && html`<${ManualAdd} game=${game} onClose=${() => setManual(false)} onPick=${pid => { addPid(pid, 'manual'); setManual(false); }} />`}
@@ -727,7 +735,7 @@ function LibraryView() {
   const [colors, setColors] = useState([]);
   const [types, setTypes] = useState([]);
   const [share, setShare] = useState(false);
-  const [sendLib, setSendLib] = useState(false);
+  const [shareLib, setShareLib] = useState(false);
   const [owned, setOwned] = useState(true);
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
@@ -780,10 +788,10 @@ function LibraryView() {
     </div>
     <div class="row gap lib-actions">
       <button class="btn ask-claude grow" onClick=${() => setShare(true)}><${Icon} name="copy" size="16" /> Copy for Claude — deck advice</button>
-      <button class="btn grow" onClick=${() => setSendLib(true)}><${Icon} name="share" size="16" /> Share my library</button>
+      <button class="btn grow" onClick=${() => setShareLib(true)}><${Icon} name="share" size="16" /> ${sync.joined ? 'Shared library' : 'Share my library'}</button>
     </div>
     ${share && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setShare(false)} />`}
-    ${sendLib && html`<${ShareLibrarySheet} onClose=${() => setSendLib(false)} />`}
+    ${shareLib && html`<${ShareLibrarySheet} onClose=${() => setShareLib(false)} />`}
     <input class="input" type="search" placeholder="Search cards, tags…" value=${q} onInput=${e => setQ(e.target.value)} />
     <${ChipToggle} options=${GAME_COLORS[game]} value=${colors} onChange=${setColors} render=${c => html`<${Dot} color=${c} /> ${c}`} />
     <${ChipToggle} options=${GAME_TYPES[game]} value=${types} onChange=${setTypes} />
@@ -825,134 +833,93 @@ function LibraryView() {
   </div>`;
 }
 
-// ---------------------------------------------------------------- share the library (live, read-only link)
+// ---------------------------------------------------------------- shared library: one library, edited by you and the friends you invite
 function ShareLibrarySheet({ onClose }) {
   const sy = useSync();
-  const sh = sy.libShare;
-  const first = (sy.user?.name || '').split(/\s+/)[0];
-  const [name, setName] = useState(sh?.name || first || '');
+  const sh = sy.libShare, members = sy.members || [];
+  const [name, setName] = useState(sh?.name || (sy.user?.name || '').split(/\s+/)[0] || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
-  const [confirmStop, setConfirmStop] = useState(false);
-  useEffect(() => { if (sh?.name != null) setName(sh.name); }, [sh?.id]);
-  const link = sh?.id ? libraryLink(sh.id) : '';
-  const msg = `${sh?.name ? sh.name + '’s' : 'My'} cards in Deckscan — see them and build decks from them:`;
-  const run = async f => { setBusy(true); setErr(''); try { await f(); } catch (e) { setErr(e.message || String(e)); } setBusy(false); };
+  const [confirm, setConfirm] = useState(null);   // 'stop' | 'leave' | member uid
+  useEffect(() => { if (sh?.name != null) setName(sh.name); }, [sh?.code]);
+  const run = async f => { setBusy(true); setErr(''); try { await f(); setConfirm(null); } catch (e) { setErr(e.message || String(e)); } setBusy(false); };
+  if (!sy.user) return html`<${Sheet} title="Share my library" onClose=${onClose}>
+    <p>Invite a friend into your library: you both see the same cards and decks, and you can both scan cards into it.</p>
+    <p class="small muted">Sharing goes through your synced library, so sign in first.</p>
+    <button class="btn primary" onClick=${() => { onClose(); location.hash = '#settings'; }}>Go to Settings → Sign in with Google</button>
+  <//>`;
+  if (sy.joined) return html`<${Sheet} title="Shared library" onClose=${onClose}>
+    <p>You’re in <b>${sy.joined.name ? `${sy.joined.name}’s` : 'a'} shared library</b>. Your Library, Scan and Decks show ${sy.joined.name ? sy.joined.name + '’s' : 'the host’s'} cards and decks — anything you scan, add, remove or change in a deck goes there, and ${sy.joined.name || 'the host'} sees it right away.</p>
+    <p class="small muted">Your own cards and decks are kept aside, untouched. They come back when you leave, or if ${sy.joined.name || 'the host'} stops sharing.</p>
+    ${confirm === 'leave'
+      ? html`<div class="row gap"><span class="small grow">Leave and go back to your own cards?</span>
+          <button class="btn danger" disabled=${busy} onClick=${() => run(() => leaveLibrary())}>Leave</button><button class="btn" onClick=${() => setConfirm(null)}>Stay</button></div>`
+      : html`<button class="btn" onClick=${() => setConfirm('leave')}>Leave the shared library…</button>`}
+    ${err && html`<p class="small bad-text">${err}</p>`}
+  <//>`;
+  const link = sh?.code ? inviteLink(sy.user.uid, sh.code) : '';
+  const msg = `Join my Deckscan card library — we both see and edit the same cards and decks:`;
   const copy = () => (navigator.clipboard?.writeText(`${msg} ${link}`) || Promise.reject()).then(() => setDone('copied'), () => setDone('fail'));
   const send = async () => {
     if (!navigator.share) return copy();
     try { await navigator.share({ text: `${msg}\n${link}` }); setDone('shared'); } catch (e) { if (e?.name !== 'AbortError') copy(); }
   };
-  if (!sy.user) return html`<${Sheet} title="Share my library" onClose=${onClose}>
-    <p>A link that shows your cards, counts and values to anyone you send it to — always up to date.</p>
-    <p class="small muted">It reads from your synced library, so sign in first.</p>
-    <button class="btn primary" onClick=${() => { onClose(); location.hash = '#settings'; }}>Go to Settings → Sign in with Google</button>
-  <//>`;
   return html`<${Sheet} title="Share my library" onClose=${onClose}>
-    <p class="small muted">Anyone with the link sees your cards, how many you have, today’s prices and the total value — for Cyberpunk and Magic — and can <b>build decks from your cards</b> in their own Deckscan (the deck counts your copies). They don’t see your decks, guides or account, and can’t change anything. It updates by itself when your cards change. Turn it off any time.</p>
-    <label class="label" for="share-name">Your name on the page</label>
+    <p class="small muted">Send the invite link to a friend. When they join (signed in with their own Google account), their Deckscan shows <b>your cards and decks</b>: you both see the same counts, both can scan cards in and remove them, and both can build and edit the decks. Their own cards are kept aside meanwhile. You’re the host: remove someone or stop sharing any time.</p>
+    <label class="label" for="share-name">Your name (shown to them)</label>
     <div class="row gap"><input id="share-name" class="input grow" maxlength="40" value=${name} placeholder="e.g. Nikita" onInput=${e => setName(e.target.value)} />
-      ${sh?.id && name.trim() !== (sh.name || '') && html`<button class="btn" disabled=${busy} onClick=${() => run(() => startLibraryShare(name))}>Save</button>`}</div>
-    ${!sh?.id ? html`<button class="btn primary" disabled=${busy} onClick=${() => run(() => startLibraryShare(name))}>${busy ? 'Making the link…' : 'Make my library link'}</button>`
+      ${sh?.code && name.trim() !== (sh.name || '') && html`<button class="btn" disabled=${busy} onClick=${() => run(() => startSharing(name))}>Save</button>`}</div>
+    ${!sh?.code ? html`<button class="btn primary" disabled=${busy} onClick=${() => run(() => startSharing(name))}>${busy ? 'Making the link…' : 'Make an invite link'}</button>`
       : html`<div class="share-link"><input class="input" readonly value=${link} onFocus=${e => e.target.select()} /></div>
-        <div class="row gap"><button class="btn primary grow" onClick=${send}><${Icon} name="share" size="16" /> Send link</button>
+        <div class="row gap"><button class="btn primary grow" onClick=${send}><${Icon} name="share" size="16" /> Send invite</button>
           <button class="btn grow" onClick=${copy}><${Icon} name=${done === 'copied' ? 'check' : 'copy'} size="16" /> ${done === 'copied' ? 'Copied' : 'Copy link'}</button></div>
-        <p class="small muted">${sy.shareError ? html`<span class="warn-text">Not updated: ${sy.shareError}</span>` : sy.sharePushed ? `Up to date (${new Date(sy.sharePushed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : 'Updates a few seconds after your cards change.'}
-          ${' '}<a class="lk" href=${'#lib=' + sh.id} onClick=${onClose}>See what they see</a></p>
-        ${confirmStop ? html`<div class="row gap"><span class="small grow">The link will stop working for everyone.</span>
-            <button class="btn danger" disabled=${busy} onClick=${() => run(async () => { await stopLibraryShare(); setConfirmStop(false); })}>Stop sharing</button>
-            <button class="btn" onClick=${() => setConfirmStop(false)}>Keep</button></div>`
-          : html`<button class="btn small" onClick=${() => setConfirmStop(true)}>Stop sharing…</button>`}`}
+        <h4>People in your library</h4>
+        ${!members.length ? html`<p class="small muted">Nobody yet. They appear here once they open the link and tap Join.</p>`
+          : html`<div class="list">${members.map(m => html`<div class="list-row member-row"><span class="grow left"><b>${m.name || m.email || 'Someone'}</b>
+              <div class="small muted">${m.email || ''}${m.at ? ` · joined ${new Date(m.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}</div></span>
+              ${confirm === m.uid
+                ? html`<button class="btn small danger" disabled=${busy} onClick=${() => run(() => removeMember(m.uid))}>Remove</button><button class="btn small" onClick=${() => setConfirm(null)}>Keep</button>`
+                : html`<button class="btn small" onClick=${() => setConfirm(m.uid)}>Remove…</button>`}</div>`)}</div>`}
+        ${confirm === 'stop'
+          ? html`<div class="row gap"><span class="small grow">Everyone loses access and the link stops working. Your cards and decks stay as they are.</span>
+              <button class="btn danger" disabled=${busy} onClick=${() => run(stopSharing)}>Stop sharing</button><button class="btn" onClick=${() => setConfirm(null)}>Keep</button></div>`
+          : html`<button class="btn small" onClick=${() => setConfirm('stop')}>Stop sharing…</button>`}`}
     ${err && html`<p class="small bad-text">${err}</p>`}
   <//>`;
 }
 
-const agoText = t => {
-  if (!t) return '';
-  const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-};
-/** What a #lib=<id> link opens: someone's library, read-only and live. */
-function SharedLibraryView({ id, onBack }) {
-  const s = useStore();
-  const [data, setData] = useState(undefined);   // undefined = loading, null = gone, { error }
-  const [game, setGameL] = useState(null);
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState('value');
-  useEffect(() => {
-    let un = null, on = true;
-    setData(undefined);
-    watchSharedLibrary(id, d => on && setData(d)).then(u => { un = u; if (!on) u(); });
-    return () => { on = false; un?.(); };
-  }, [id]);
-  const coll = useMemo(() => Object.fromEntries((data?.items || []).filter(i => db.prById.has(i.p)).map(i => [i.p, { n: i.n || 0, f: i.f || 0 }])), [data]);
-  const games = Object.keys(GAMES).filter(g => hasGame(g) && Object.keys(coll).some(p => gameOf(p) === g));
-  const g = game && games.includes(game) ? game : games[0] || 'cyberpunk';
-  const val = pid => { const e = coll[pid] || {}; return (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0); };
-  const totals = useMemo(() => {
-    let v = 0, n = 0, u = 0;
-    for (const [pid, e] of Object.entries(coll)) { if (gameOf(pid) !== g) continue; n += e.n + e.f; u++; v += val(pid); }
-    return { v, n, u };
-  }, [coll, g]);
-  const rows = useMemo(() => {
-    const ids = q.trim() ? new Set(filterCards({ q, game: g }).map(c => c.id)) : null;
-    const list = Object.keys(coll).map(pid => db.prById.get(pid)).filter(p => p && gameOf(p.id) === g && (!ids || ids.has(p.c)));
-    const by = {
-      value: (a, b) => val(b.id) - val(a.id) || (price(b.id) || 0) - (price(a.id) || 0),
-      price: (a, b) => (price(b.id) || 0) - (price(a.id) || 0),
-      name: (a, b) => fullName(cardOf(a.id)).localeCompare(fullName(cardOf(b.id))),
-      number: (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, '')),
-    }[sort];
-    return list.sort(by);
-  }, [coll, g, q, sort]);
-  useEffect(() => { if (data && !data.error) rememberShared(id, data.name); }, [data?.name, !!data]);
-  const back = html`<button class="btn" onClick=${onBack}><${Icon} name="library" size="16" /> My own library</button>`;
-  const build = () => {
-    const d = { id: uid(), game: g, name: `Deck from ${poss(data.name || 'shared')} cards`, legends: [], main: {}, created: Date.now(),
-      ...(g === 'mtg' ? { format: 'limited' } : {}), pool: { share: id, name: data.name || '' } };
-    store.saveDeck(d); setGame(g); pendingOpenDeck = d.id; location.hash = '#decks';
+const JOIN_KEY = 'deckscan.pendingJoin';
+const pendingJoinGet = () => { try { return JSON.parse(localStorage.getItem(JOIN_KEY) || 'null'); } catch { return null; } };
+const pendingJoinSet = v => { try { v ? localStorage.setItem(JOIN_KEY, JSON.stringify(v)) : localStorage.removeItem(JOIN_KEY); } catch {} };
+/** Opened an invite link (#join=…): sign in if needed, then join. Kept across the Google sign-in trip. */
+function JoinSheet({ invite, onClose }) {
+  const sy = useSync();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const close = () => { pendingJoinSet(null); onClose(); };
+  const join = async () => {
+    setBusy(true); setErr('');
+    try { const n = await joinLibrary(invite); close(); toast(`You’re in ${n ? n + '’s' : 'the'} shared library`, { ms: 4000 }); location.hash = '#library'; }
+    catch (e) { setErr(e.message || String(e)); }
+    setBusy(false);
   };
-  if (data === undefined) return html`<div class="page"><div class="spinner" /><p class="muted center">Opening the shared library…</p></div>`;
-  if (!data || data.error) return html`<div class="page"><h2>This library link doesn’t work</h2>
-    <p class="muted">${data?.error || 'The owner stopped sharing, or the link was copied incompletely. Ask them to send it again.'}</p>${back}</div>`;
-  return html`<div class="page shared-lib">
-    <div class="shared-head"><h2>${data.name ? `${data.name}’s library` : 'Shared library'}</h2>
-      <div class="small muted">Live · updated ${agoText(data.updated)} · read-only</div></div>
-    ${games.length > 1 && html`<div class="seg" role="tablist">${games.map(x => html`<button role="tab" aria-selected=${g === x} class=${cx(g === x && 'on')} onClick=${() => setGameL(x)}>${GAMES[x].name}</button>`)}</div>`}
-    <div class="stat-row">
-      <div><div class="label">${GAMES[g].name} collection value</div><div class="total">${eur(totals.v)}</div></div>
-      <div class="right small muted">${totals.n} cards<br />${totals.u} different<br />prices ${pricesDate(g)}</div>
-    </div>
-    ${games.length > 0 && html`<button class="btn primary" onClick=${build}><${Icon} name="plus" size="16" /> Build a ${GAMES[g].name} deck from ${poss(data.name || 'these')} cards</button>
-      <p class="small muted">The deck is saved in your Decks and counts ${data.name ? data.name + '’s' : 'these'} cards: what’s there, how many copies, what’s missing. Send it back with the deck’s share icon when it’s ready.</p>`}
-    <input class="input" type="search" placeholder="Search their cards…" value=${q} onInput=${e => setQ(e.target.value)} />
-    <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
-      <option value="value">Sort: € worth of their copies</option><option value="price">Sort: € price per card</option>
-      <option value="name">Sort: name</option><option value="number">Sort: set & number</option>
-    </select>
-    ${!games.length && html`<p class="muted center">No cards in this library yet.</p>`}
-    ${games.length > 0 && !rows.length && html`<p class="muted center">No cards match.</p>`}
-    <div class="list">
-      ${rows.slice(0, 600).map(p => {
-        const c = cardOf(p.id), e = coll[p.id], mine = store.qty(p.id);
-        return html`<button class="lib-row" onClick=${() => peek({ card: c.id })}>
-          <${Thumb} pid=${p.id} />
-          <div class="grow left">
-            <div class="name">${fullName(c)}</div>
-            <div class="small muted">${prLabel(p)} · ${p.r}</div>
-            <div class="small">${eur(price(p.id))} each${mine ? html` <span class="muted">· you have ${mine}</span>` : ''}</div>
-          </div>
-          <div class="col-end">
-            <span class="qty">${e.n ? `×${e.n}` : ''}${e.f ? html` <span class="foil">${e.n ? '+' : '×'}${e.f}★</span>` : ''}</span>
-            <b>${eur(val(p.id))}</b>
-          </div>
-        </button>`;
-      })}
-    </div>
-    ${rows.length > 600 && html`<p class="muted center small">Showing 600 of ${rows.length}. Search to narrow down.</p>`}
-    <div class="center">${back}</div>
-  </div>`;
+  const title = 'Join a shared library';
+  if (sy.status === 'starting' || sy.signingIn) return html`<${Sheet} title=${title} onClose=${close}><div class="spinner" /><p class="muted center small">Checking your sign-in…</p><//>`;
+  if (!sy.user) return html`<${Sheet} title=${title} onClose=${close}>
+    <p>Someone invited you into their Deckscan card library. To join, sign in with your Google account first — after signing in, this invite opens again.</p>
+    <button class="btn primary" onClick=${() => signInWithGoogle()}>Sign in with Google</button>
+    <button class="btn" onClick=${close}>Not now</button>
+  <//>`;
+  if (invite.host === sy.user.uid) return html`<${Sheet} title=${title} onClose=${close}><p>That’s your own invite link — send it to your friend.</p><button class="btn" onClick=${close}>OK</button><//>`;
+  if (sy.joined?.host === invite.host) return html`<${Sheet} title=${title} onClose=${close}><p>You’re already in ${sy.joined.name ? sy.joined.name + '’s' : 'this'} shared library.</p><button class="btn" onClick=${close}>OK</button><//>`;
+  return html`<${Sheet} title=${title} onClose=${close}>
+    <p>While you’re in it, your <b>Library, Scan and Decks</b> show the host’s cards and decks. You can both scan cards in, remove them and edit the decks — changes show up on both phones.</p>
+    <p class="small muted">Your own cards and decks are kept aside, untouched, and come back when you leave or the host stops sharing.${sy.joined ? ` You’ll leave ${sy.joined.name ? sy.joined.name + '’s' : 'the other'} shared library.` : ''} The host sees your name and email (${sy.user.email || sy.user.name}).</p>
+    <button class="btn primary" disabled=${busy} onClick=${async () => { if (sy.joined) await leaveLibrary(); join(); }}>${busy ? 'Joining…' : 'Join'}</button>
+    <button class="btn" onClick=${close}>Not now</button>
+    ${err && html`<p class="small bad-text">${err}</p>`}
+  <//>`;
 }
 
 // ---------------------------------------------------------------- DECKS
@@ -1084,56 +1051,9 @@ function SuggestedDecks({ game, decks, onOpen }) {
 }
 
 let pendingDeckLink = null;   // "#deck=…" from a link a friend sent
-let pendingOpenDeck = null;   // deck id to open when Decks shows (e.g. just made from a shared library)
-
-// ---------------------------------------------------------------- card pools: build decks from someone's shared library
-// A deck with pool = { share, name } counts the cards in that shared library (#lib=<share>) instead of your own.
-// The libraries you've opened are remembered here so you can start more decks from them.
-const SHARED_KEY = 'deckscan.sharedWithMe';
-const sharedWithMe = () => { try { return JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'); } catch { return []; } };
-function rememberShared(id, name) {
-  const list = sharedWithMe().filter(x => x.id !== id);
-  list.unshift({ id, name: name || '', at: Date.now() });
-  try { localStorage.setItem(SHARED_KEY, JSON.stringify(list.slice(0, 10))); } catch {}
-}
-const collFromShare = d => Object.fromEntries((d?.items || []).map(i => [i.p, { n: i.n || 0, f: i.f || 0 }]));
-const pools = new Map();   // share id -> { data, coll, subs }
-function poolOf(id) {
-  let p = pools.get(id);
-  if (!p) {
-    p = { data: undefined, coll: {}, subs: new Set() };
-    pools.set(id, p);
-    watchSharedLibrary(id, d => {
-      p.data = d; p.coll = collFromShare(d);
-      if (d && !d.error) rememberShared(id, d.name);
-      for (const f of p.subs) f();
-    });
-  }
-  return p;
-}
-/** Live shared libraries for these ids (re-renders when any changes). */
-function usePools(ids) {
-  const [, bump] = useState(0);
-  const key = [...new Set(ids.filter(Boolean))].sort().join(',');
-  useEffect(() => {
-    if (!key) return;
-    const f = () => bump(x => x + 1), list = key.split(',').map(poolOf);
-    list.forEach(p => p.subs.add(f));
-    return () => list.forEach(p => p.subs.delete(f));
-  }, [key]);
-  return id => (id ? poolOf(id) : null);
-}
-/** Whose cards a deck counts: { coll, who ("you" / "Nikita"), pool, state: 'own' | 'loading' | 'ok' | 'gone' }. */
-function deckPool(deck, own, pool) {
-  if (!deck.pool?.share) return { coll: own, who: 'you', state: 'own' };
-  const p = pool(deck.pool.share), name = p?.data?.name || deck.pool.name || 'their';
-  const state = !p || p.data === undefined ? 'loading' : !p.data || p.data.error ? 'gone' : 'ok';
-  return { coll: p?.coll || {}, who: name, state, pool: deck.pool };
-}
-const poss = who => (who === 'you' ? 'your' : `${who}’s`);
 function DecksView() {
   const s = useStore();
-  const [edit, setEdit] = useState(() => { const x = pendingOpenDeck; pendingOpenDeck = null; return x; });
+  const [edit, setEdit] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [incoming, setIncoming] = useState(null);   // { game, text, cut, listComplete, guideLost }
   const [linkProblem, setLinkProblem] = useState(null);
@@ -1156,19 +1076,14 @@ function DecksView() {
     return () => removeEventListener('deckscan:deck-link', take);
   }, []);
   const decks = Object.values(s.decks).filter(d => deckGame(d) === game).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const myShare = sync.libShare?.id;
-  const shared = sharedWithMe().filter(x => x.id !== myShare);
-  const pool = usePools(decks.map(d => d.pool?.share));
   if (edit && s.decks[edit] && !incoming) return html`<${DeckEditor} deck=${s.decks[edit]} onBack=${() => setEdit(null)} />`;
-  const create = from => {
-    const d = { id: uid(), game, name: from ? `Deck ${decks.length + 1} from ${poss(from.name || 'shared')} cards` : `${GAMES[game].name} deck ${decks.length + 1}`, legends: [], main: {}, created: Date.now(),
-      ...(game === 'mtg' ? { format: 'limited' } : {}), ...(from ? { pool: { share: from.id, name: from.name || '' } } : {}) };
+  const create = () => {
+    const d = { id: uid(), game, name: `${GAMES[game].name} deck ${decks.length + 1}`, legends: [], main: {}, created: Date.now(), ...(game === 'mtg' ? { format: 'limited' } : {}) };
     store.saveDeck(d); setEdit(d.id);
   };
   return html`<div class="page">
     <${GameSwitch} value=${game} onChange=${setGame} />
-    <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${() => create(null)}><${Icon} name="plus" size="18" /> New deck</button></div>
-    ${shared.length > 0 && html`<div class="row gap wrap pool-new">${shared.slice(0, 3).map(x => html`<button class="btn grow" onClick=${() => create(x)}><${Icon} name="plus" size="16" /> New deck from ${poss(x.name || 'shared')} cards</button>`)}</div>`}
+    <div class="row"><h2 class="grow">${GAMES[game].name} decks</h2><button class="btn primary" onClick=${create}><${Icon} name="plus" size="18" /> New deck</button></div>
     <div class="row gap"><button class="btn grow" onClick=${() => setSheet('import')}>Import deck</button><button class="btn grow" onClick=${() => setSheet('copy')}>Copy for Claude</button></div>
     ${sheet === 'import' && html`<${ImportDeck} game=${game} onClose=${() => setSheet(null)} onDone=${id => { setSheet(null); setEdit(id); }} />`}
     ${incoming && html`<${ImportDeck} game=${incoming.game} initial=${incoming.text} shared heading=${incoming.title} linkNote=${linkNote(incoming)} onClose=${() => setIncoming(null)} onDone=${id => { setIncoming(null); setEdit(id); }} />`}
@@ -1183,14 +1098,14 @@ function DecksView() {
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
     <div class="list">${decks.map(d => {
-      const pl = deckPool(d, s.coll, pool), chk = checkDeck(d), need = deckNeeds(d, pl.coll);
+      const chk = checkDeck(d), need = deckNeeds(d, s.coll);
       const split = deckColorSplit(d);
       return html`<button class="deck-row" onClick=${() => setEdit(d.id)}>
         <${DeckStripe} split=${split} />
         <div class="grow left"><div class="name">${d.name}</div>
           ${(split.parts.length > 0 || split.code.length > 0) && html`<div class="small"><${DeckColors} split=${split} /></div>`}
           <div class="small muted">${deckGame(d) === 'mtg' ? MTG_FORMATS[d.format || 'limited'].name : (d.legends || []).map(id => db.cardById.get(id)?.n).filter(Boolean).join(' · ') || 'No Legends yet'}</div>
-          <div class="small">${chk.mainCount} cards · ${need.ownedCopies}/${need.totalCopies} ${pl.state === 'own' ? 'owned' : `in ${poss(pl.who)} cards`}</div></div>
+          <div class="small">${chk.mainCount} cards · ${need.ownedCopies}/${need.totalCopies} owned</div></div>
         <div class="col-end">${chk.legal ? html`<span class="ok-badge"><${Icon} name="check" size="14" /> Legal</span>` : html`<span class="bad-badge">${chk.problems} issue${chk.problems === 1 ? '' : 's'}</span>`}
           ${need.missingCost > 0 && html`<span class="small">Missing ${eur(need.missingCost)}</span>`}</div>
       </button>`;
@@ -1259,7 +1174,7 @@ function DeckEditor({ deck, onBack }) {
   const [typeF, setTypeF] = useState([]);
   const [colors, setColors] = useState([]);
   const [fits, setFits] = useState(true);
-  const [ownedOnly, setOwnedOnly] = useState(!!deck.pool?.share);
+  const [ownedOnly, setOwnedOnly] = useState(false);
   const [stats, setStats] = useState({});
   const [addSort, setAddSort] = useState('cost');
   const [view, setView] = useState('deck');
@@ -1276,13 +1191,9 @@ function DeckEditor({ deck, onBack }) {
   const tagHere = t => { setOpen(null); setView('add'); setStats(st => ({ ...st, tags: [t] })); window.scrollTo(0, 0); };
   const chk = checkDeck(deck);
   const split = deckColorSplit(deck);
-  const poolFn = usePools([deck.pool?.share]);
-  const pl = deckPool(deck, s.coll, poolFn), coll = pl.coll, mine = pl.state === 'own';
-  const need = deckNeeds(deck, coll);
-  const own = id => ownedByCard(id, coll);
+  const need = deckNeeds(deck, s.coll);
+  const own = id => ownedByCard(id, s.coll);
   const save = patch => store.saveDeck({ ...deck, ...patch });
-  const shares = sharedWithMe().filter(x => x.id !== sync.libShare?.id || x.id === deck.pool?.share);
-  const setPool = v => { const x = shares.find(y => y.id === v); save({ pool: x ? { share: x.id, name: x.name || '' } : null }); setOwnedOnly(!!x); };
   const setCount = (id, d) => {
     const main = { ...deck.main };
     main[id] = Math.max(0, Math.min(copyLimit(deck, db.cardById.get(id)), (main[id] || 0) + d));
@@ -1307,7 +1218,7 @@ function DeckEditor({ deck, onBack }) {
     if (ownedOnly) r = r.filter(c => own(c.id) > 0);
     r = [...r].sort(addSort === 'name' ? (a, b) => fullName(a).localeCompare(fullName(b)) : byStat(STAT_SORT[addSort]));
     return r.slice(0, 80);
-  }, [q, typeF, colors, fits, ownedOnly, deck, coll, stats, addSort]);
+  }, [q, typeF, colors, fits, ownedOnly, deck, s.coll, stats, addSort]);
 
   const mainCards = Object.entries(deck.main).map(([id, n]) => ({ c: db.cardById.get(id), n })).filter(x => x.c)
     .sort((a, b) => types.indexOf(a.c.t) - types.indexOf(b.c.t) || (a.c.cost ?? 0) - (b.c.cost ?? 0) || a.c.n.localeCompare(b.c.n));
@@ -1321,14 +1232,6 @@ function DeckEditor({ deck, onBack }) {
       <button class="icon-btn" aria-label="Delete deck" onClick=${() => setDel(true)}><${Icon} name="x" /></button></div>
     <div class="deck-head-cols">${split.parts.length || split.code.length ? html`<${DeckSplit} split=${split} />` : html`<span class="small muted">${isMtg ? 'Colours show once the deck has cards' : 'Colours show once you pick Legends'}</span>`}</div>
     ${share && html`<${SendDeck} deck=${deck} onClose=${() => setShare(false)} />`}
-    ${(shares.length > 0 || !mine) && html`<label class="field pool-pick">Build from
-      <select class="select" value=${deck.pool?.share || ''} onChange=${e => setPool(e.target.value)}>
-        <option value="">My own cards</option>
-        ${shares.map(x => html`<option value=${x.id}>${poss(x.name || 'Shared')} cards (shared library)</option>`)}
-      </select></label>
-      ${pl.state === 'loading' && html`<p class="small muted">Loading ${poss(pl.who)} cards…</p>`}
-      ${pl.state === 'gone' && html`<p class="small warn-text">${pl.who === 'their' ? 'This shared library' : `${poss(pl.who)} library link`} doesn’t work anymore (sharing was stopped). Ask for a new link, or switch to your own cards.</p>`}
-      ${pl.state === 'ok' && html`<p class="small muted">Counting the cards in ${poss(pl.who)} library — live, so new cards they add show up here.</p>`}`}
     ${isMtg && html`<label class="field">Format
       <select class="select" value=${deck.format || 'limited'} onChange=${e => save({ format: e.target.value })}>${Object.entries(MTG_FORMATS).map(([k, f]) => html`<option value=${k}>${f.name}</option>`)}</select></label>`}
     ${isMtg && MTG_FORMATS[deck.format || 'limited'].commander && html`<label class="field">Commander
@@ -1339,7 +1242,7 @@ function DeckEditor({ deck, onBack }) {
 
     <div class="checks">
       ${chk.checks.map(x => html`<div class=${cx('check', x.ok ? 'ok' : 'bad')}><${Icon} name=${x.ok ? 'check' : 'x'} size="14" /> ${x.text}</div>`)}
-      <div class="check"><b>${need.ownedCopies}/${need.totalCopies}</b> ${mine ? 'cards owned' : `cards in ${poss(pl.who)} library`}${need.missingCost > 0 ? html` · missing ones cost <b>${eur(need.missingCost)}</b>` : ''}</div>
+      <div class="check"><b>${need.ownedCopies}/${need.totalCopies}</b> cards owned${need.missingCost > 0 ? html` · missing ones cost <b>${eur(need.missingCost)}</b>` : ''}</div>
     </div>
 
     <div class="tabs2">
@@ -1353,7 +1256,7 @@ function DeckEditor({ deck, onBack }) {
       ${isMtg ? chk.ramText && html`<p class="small muted">${chk.ramText}</p>` : html`<h4>Legends <span class="muted small">${chk.ramText}</span></h4>
       <div class="list">${deck.legends.map(id => { const c = db.cardById.get(id); return c && html`<div class="deck-card">
         <button class="deck-open grow" onClick=${() => setOpen(id)}><${Thumb} pid=${thumbPid(id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)} <span class="muted small">RAM ${c.ram}</span></span></button>
-        <span class=${cx('own', own(id) >= 1 ? 'yes' : 'no')}>${own(id) >= 1 ? (mine ? 'owned' : 'has it') : 'missing'}</span>
+        <span class=${cx('own', own(id) >= 1 ? 'yes' : 'no')}>${own(id) >= 1 ? 'owned' : 'missing'}</span>
         <button class="icon-btn" aria-label="Remove" onClick=${() => save({ legends: deck.legends.filter(x => x !== id) })}><${Icon} name="x" size="16" /></button></div>`; })}
         ${deck.legends.length < 3 && html`<button class="btn small" onClick=${() => { setTypeF(['Legend']); setView('add'); }}>+ Add Legend (${3 - deck.legends.length} left)</button>`}
       </div>`}
@@ -1377,7 +1280,7 @@ function DeckEditor({ deck, onBack }) {
       <${StatFilters} game=${game} value=${stats} onChange=${setStats} hint=${hintTags} hintLabel=${isMtg ? 'Your commander mentions' : 'Your Legends mention'} />
       <div class="row gap wrap">
         ${!isMtg && html`<button class=${cx('chip', fits && 'on')} onClick=${() => setFits(!fits)}>Fits my Legends</button>`}
-        <button class=${cx('chip', ownedOnly && 'on')} onClick=${() => setOwnedOnly(!ownedOnly)}>${mine ? 'Only cards I own' : `Only ${poss(pl.who)} cards`}</button>
+        <button class=${cx('chip', ownedOnly && 'on')} onClick=${() => setOwnedOnly(!ownedOnly)}>Only cards I own</button>
         <select class="select" value=${addSort} onChange=${e => setAddSort(e.target.value)} aria-label="Sort">
           <option value="cost">Sort: ${isMtg ? 'mana value' : 'cost'}</option><option value="power">Sort: power</option>${!isMtg && html`<option value="ram">Sort: RAM</option>`}<option value="name">Sort: name</option>
         </select>
@@ -1388,15 +1291,15 @@ function DeckEditor({ deck, onBack }) {
         // once a card is in the deck, its + becomes − count + so it can be taken out right here
         const change = d => (d > 0 ? addCard(c) : legend ? save({ legends: deck.legends.filter(x => x !== c.id) }) : setCount(c.id, -1));
         return html`<div class="deck-card">
-          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · ${mine ? 'own' : `${pl.who} has`} ${own(c.id)}</div></span></button>
+          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div></span></button>
           ${inDeck > 0
             ? html`<${Stepper} value=${inDeck} max=${legend ? 1 : copyLimit(deck, c)} label=${`Copies of ${c.n} in the deck`} onChange=${change} />`
             : html`<button class="icon-btn add" aria-label="Add to deck" onClick=${() => addCard(c)}><${Icon} name="plus" /></button>`}</div>`;
       })}</div>`}
 
     ${view === 'missing' && html`
-      ${!need.missing.length ? html`<p class="muted">${mine ? 'You own every card in this deck.' : `${pl.who} has every card in this deck.`}</p>` : html`
-      <p class="small muted">${mine ? 'Cards in this deck you don’t have enough copies of yet' : `Cards in this deck ${pl.who} doesn’t have enough copies of`}, with the cheapest version on Cardmarket (trend price).</p>
+      ${!need.missing.length ? html`<p class="muted">You own every card in this deck.</p>` : html`
+      <p class="small muted">Cards in this deck you don’t have enough copies of yet, with the cheapest version on Cardmarket (trend price).</p>
       <div class="list">${need.missing.map(m => html`<div class="deck-card">
         <button class="deck-open grow" onClick=${() => setOpen(m.card.id)}><${Thumb} pid=${m.cheap?.pid || thumbPid(m.card.id)} small /><span><${Dot} color=${m.card.c} /> ${fullName(m.card)}<div class="small muted">need ${m.need} more${m.cheap ? ` · ${eur(m.cheap.v)} each (${setShort(db.prById.get(m.cheap.pid).set)})` : ''}</div></span></button>
         <b>${eur(m.cost)}</b>
@@ -2258,10 +2161,14 @@ function SideMenu({ open, tab, wide, unread, gameOn, onPick, onClose }) {
     </nav>`;
 }
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
-let sharedLibId = '';   // "#lib=<id>": someone's shared library
 function hashTab() {
-  const lib = location.hash.match(/^#lib=([A-Za-z0-9]{8,40})/);
-  if (lib) { sharedLibId = lib[1]; return 'shared'; }
+  const inv = parseInvite(location.hash);
+  if (inv) {
+    pendingJoinSet(inv);
+    history.replaceState(null, '', '#library');   // the invite stays in local storage (also across the Google sign-in)
+    dispatchEvent(new Event('deckscan:join'));
+    return 'library';
+  }
   if (location.hash.startsWith('#deck=')) {
     pendingDeckLink = location.hash;
     history.replaceState(null, '', '#decks');   // don't keep the long link in the address bar
@@ -2290,6 +2197,15 @@ function App() {
   const [msg, setMsg] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
   const [news, setNews] = useState(undefined);   // official news (News tab); undefined = loading, null = unavailable
+  const sy = useSync();
+  const [invite, setInvite] = useState(() => pendingJoinGet());
+  const [joinedInfo, setJoinedInfo] = useState(false);
+  useEffect(() => {
+    const j = () => setInvite(pendingJoinGet());
+    addEventListener('deckscan:join', j);
+    const off = sync.on(() => { if (sync.notice) { const m = sync.notice; sync.notice = null; toast(m, { ms: 7000 }); } });
+    return () => { removeEventListener('deckscan:join', j); off(); };
+  }, []);
 
   useEffect(() => {
     loadData().then(() => { setReady(true); loadNews().then(setNews); }).catch(e => setFail(e.message));
@@ -2363,14 +2279,14 @@ function App() {
     <header class="topbar">
       <button class="menu-btn" aria-label="Open menu" aria-expanded=${drawer && !wide} onClick=${() => nav.current.open()}>
         <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn) && html`<i class=${cx('tab-dot', !unread && 'game')} aria-label=${unread ? 'new news' : 'game in progress'}></i>`}</span></button>
-      <div class="topbar-title"><${Icon} name=${tab === 'shared' ? 'library' : tab} size="18" /><span>${tab === 'shared' ? 'Shared library' : TAB_NAME[tab]}</span></div>
+      <div class="topbar-title"><${Icon} name=${tab} size="18" /><span>${TAB_NAME[tab]}</span></div>
     </header>
     <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} onPick=${pick} onClose=${() => nav.current.close()} />
     <main class=${'tab-' + tab}>
+      ${sy.joined && tab !== 'game' && html`<button class="joined-bar" onClick=${() => setJoinedInfo(true)}><${Icon} name="share" size="14" /><span class="grow">Shared library: <b>${sy.joined.name ? sy.joined.name + '’s' : 'host’s'}</b> cards & decks</span><span class="small">Info</span></button>`}
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'game' && html`<${GameView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
-      ${tab === 'shared' && html`<${SharedLibraryView} id=${sharedLibId} onBack=${() => go('library')} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}
       ${tab === 'rules' && html`<${RulesView} key=${visit} />`}
@@ -2378,6 +2294,8 @@ function App() {
       ${tab === 'settings' && html`<${SettingsView} installEvt=${installEvt} />`}
     </main>
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
+    ${invite && html`<${JoinSheet} invite=${invite} onClose=${() => setInvite(null)} />`}
+    ${joinedInfo && html`<${ShareLibrarySheet} onClose=${() => setJoinedInfo(false)} />`}
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}
   </div>`;
