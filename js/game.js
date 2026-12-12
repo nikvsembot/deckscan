@@ -170,8 +170,15 @@ function useWakeLock(on) {
   }, [on]);
 }
 
-/** Number grid (and, for a die in a Gig area, steal / swap) shown inside one player's half. */
+// What the cards do to a placed Gig (all Cyberpunk cards checked 13 Dec 2026): increase by up to 2/3/4/5/6
+// (Dexter, La Llorona, Industrial Assembly, V, 6th Street Recruits), decrease by up to 2/3 (Dying Night, Wakako, Jackie,
+// Trust No One), adjust by 1 (Muamar, Dexter, Afterparty, Zetatech Faceplate), set to another Gig's value
+// (Peace Offering, Padre). Rolling in is the only time you pick a number from scratch.
+const DOWN = [-3, -2, -1], UP = [1, 2, 3, 4, 5, 6];
+
+/** Number grid for rolling in; for a placed Gig: + / −, another Gig's value, exact value, and Steal / Swap as a backup to dragging. */
 function Picker({ g, pick, onClose, onSwapStart }) {
+  const [exact, setExact] = useState(false);
   const color = c => GAME_COLORS[g.players[c].color] || GAME_COLORS.yellow;
   if (pick.kind === 'fixer') {
     const { p, d } = pick;
@@ -185,20 +192,37 @@ function Picker({ g, pick, onClose, onSwapStart }) {
   if (!f) return null;
   const { die, p } = f, rival = other(p);
   const rc = color(rival);
-  // Steal and Swap first, big and in the rival's colour; the number grid below
+  const to = v => { setVal(die.id, v); onClose(); };
+  const adj = k => {
+    const nv = die.v + k, ok = nv >= 1 && nv <= die.d;
+    return html`<button class=${'g-adj-btn' + (k < 0 ? ' down' : ' up')} disabled=${!ok} onClick=${() => to(nv)}>
+      <b>${k < 0 ? '−' + -k : '+' + k}</b><small>${ok ? '→ ' + nv : '–'}</small></button>`;
+  };
+  // other Gigs' values this die can take (Peace Offering, Padre); a d6 can't become 8 (rule 6.5.1)
+  const seen = new Set();
+  const match = [0, 1].flatMap(q => g.gigs[q].filter(x => x.id !== die.id).map(x => ({ x, q })))
+    .filter(({ x }) => x.v !== die.v && x.v <= die.d && !seen.has(x.v) && seen.add(x.v))
+    .sort((a, b) => a.x.v - b.x.v);
   return html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && onClose()}>
     <div class="g-pick-box">
       <div class="g-pick-head"><b>${die.o !== p ? `${name(g, die.o)}'s ` : ''}d${die.d}</b> showing <b>${die.v}</b><button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
-      <div class="g-pick-big" style=${`--rc:${rc};--rc-ink:${inkOn(rc)}`}>
-        <button class="g-steal" onClick=${() => { steal(die.id); onClose(); }}><span class="g-steal-ic" aria-hidden="true">⇄</span>${name(g, rival)} steals it${die.o === rival ? ' back' : ''}</button>
-        ${g.gigs[rival].length > 0 && html`<button class="g-swap" onClick=${() => { onSwapStart(die.id); onClose(); }}>Swap with ${name(g, rival)}'s die</button>`}
+      <div class="g-adj" style=${`--pc:${color(die.o)};--pc-ink:${inkOn(color(die.o))}`}>
+        <div class="g-adj-row">${DOWN.map(adj)}</div>
+        <div class="g-adj-row">${UP.map(adj)}</div>
       </div>
-      <div class="g-pick-sub">Or change its value:</div>
-      <div class=${'g-nums n' + die.d}>${Array.from({ length: die.d }, (_, i) => i + 1).map(v => html`<button class=${v === die.v ? 'on' : ''} style=${`--pc:${color(die.o)}`} disabled=${v === die.v} onClick=${() => { setVal(die.id, v); onClose(); }}>${v}</button>`)}</div>
+      ${match.length > 0 && html`<div class="g-pick-sub">Same value as another Gig <span>(Peace Offering, Padre)</span></div>
+        <div class="g-match">${match.map(({ x }) => html`<button onClick=${() => to(x.v)} style=${`--oc:${color(x.o)}`}><b>${x.v}</b><small>${name(g, x.o)}'s d${x.d}</small></button>`)}</div>`}
+      <button class="g-exact" onClick=${() => setExact(!exact)} aria-expanded=${exact}>Set an exact value ${exact ? '▴' : '▾'}</button>
+      ${exact && html`<div class=${'g-nums n' + die.d}>${Array.from({ length: die.d }, (_, i) => i + 1).map(v => html`<button class=${v === die.v ? 'on' : ''} style=${`--pc:${color(die.o)}`} disabled=${v === die.v} onClick=${() => to(v)}>${v}</button>`)}</div>`}
+      <div class="g-pick-small" style=${`--rc:${rc}`}>
+        <span>Drag the die to steal or swap — or</span>
+        <button onClick=${() => { steal(die.id); onClose(); }}>${name(g, rival)} steals it${die.o === rival ? ' back' : ''}</button>
+        ${g.gigs[rival].length > 0 && html`<button onClick=${() => { onSwapStart(die.id); onClose(); }}>Swap…</button>`}
+      </div>
     </div></div>`;
 }
 
-function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfirmEnd }) {
+function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfirmEnd, drag, onPress }) {
   const pl = g.players[p], color = GAME_COLORS[pl.color] || GAME_COLORS.yellow;
   const active = g.t.p === p && !g.winner;
   const gigs = g.gigs[p], fixer = g.fixer[p];
@@ -233,14 +257,14 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       const W = el.clientWidth, H = el.clientHeight;
       if (!W || !H) return;
       const nm = mine.length, nt = taken.length;
-      const BOX_H = 27, BOX_W = 15, GAP = 8;   // the box's label row + padding + border; gap between the two groups
+      const BOX_H = 27, BOX_W = 15, GAP = 8, EMPTY_H = 40;   // the box's label row + padding + border; gap; the empty drop box
       const dw = s => s + 10, dh = s => s + 17;
       const rows = (n, w, s) => (n ? Math.ceil(n / Math.max(1, Math.floor((w + 6) / dw(s)))) : 0);
       const block = (r, s) => (r ? r * dh(s) + (r - 1) * 4 : 0);
       const labelW = takenLabel.length * 6.8;
       for (let s = 60; s >= 22; s -= 2) {
         if (nm && nt && nm * dw(s) - 6 + GAP + Math.max(nt * dw(s) - 6, labelW) + BOX_W <= W && dh(s) + BOX_H <= H) return setLay({ s, inline: true });
-        const h = block(rows(nm || (nt ? 0 : 1), W, s), s) + (nt ? block(rows(nt, W - BOX_W, s), s) + BOX_H + (nm ? GAP : 0) : 0);
+        const h = block(rows(nm, W, s), s) + (nt ? block(rows(nt, W - BOX_W, s), s) + BOX_H : EMPTY_H) + (nm ? GAP : 0);
         if (h <= H) return setLay({ s, inline: false });
       }
       setLay({ s: 22, inline: false });
@@ -253,14 +277,18 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
     const own = GAME_COLORS[g.players[d.o].color] || color;
     const mark = d.v === d.d ? 'max' : d.v === 1 ? 'min' : '';
     const tag = mark || (counts[d.v] > 1 ? 'pair' : '');
-    return html`<button key=${`${d.id}:${d.v}`} class=${'g-die' + (swapFrom === d.id ? ' picked' : '') + (g.last === d.id ? ' last' : '')} onClick=${() => tapGig(d)}
+    const dz = drag && (drag.id === d.id ? ' dragging' : drag.fromP !== p ? ' swap-able' + (drag.target?.id === d.id ? ' swap-on' : '') : '');
+    return html`<button key=${`${d.id}:${d.v}`} data-id=${d.id} class=${'g-die' + (swapFrom === d.id ? ' picked' : '') + (g.last === d.id ? ' last' : '') + (dz || '')}
+      onPointerDown=${e => onPress(e, d, p)} onClick=${e => { if (e.currentTarget.dataset.dragged) return; tapGig(d); }}
       aria-label=${`${d.o !== p ? name(g, d.o) + "'s " : ''}d${d.d} showing ${d.v}${tag ? ', ' + tag : ''}`}>
       <${Die} d=${d.d} v=${d.v} color=${own} mark=${mark} size=${size} />
       ${tag && html`<i class=${'g-tag ' + tag}>${tag === 'pair' ? '×2' : tag}</i>`}
       <small>d${d.d}</small>
     </button>`;
   };
-  return html`<section class=${`g-half ${p === 1 ? 'top' : 'bottom'} ${active ? 'active' : ''}`} style=${`--pc:${color};--pc-ink:${inkOn(color)}`}>
+  const dropAble = drag && drag.fromP !== p, dropOn = dropAble && drag.target?.kind === 'steal' && drag.target.p === p;
+  return html`<section data-p=${p} class=${`g-half ${p === 1 ? 'top' : 'bottom'} ${active ? 'active' : ''}${dropAble ? ' drop-able' : ''}${dropOn ? ' drop-on' : ''}`} style=${`--pc:${color};--pc-ink:${inkOn(color)}`}>
+    ${dropAble && html`<div class="g-drop-hint">${dropOn ? `Let go — ${name(g, p)} steals it` : drag.target?.kind === 'swap' ? 'Let go — swap these two dice' : 'Drop here to steal · on a die to swap'}</div>`}
     <div class="g-stats">
       <div class="g-cred"><b>${cred(g, p)}</b><span>Street Cred</span></div>
       <div class="g-count">
@@ -271,10 +299,10 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
         : !g.winner ? html`<div class="g-wait">Waiting</div>` : ''}
     </div>
     <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '')} ref=${gigRef}>
-      ${!gigs.length ? html`<p class="g-empty">No Gigs yet</p>` : html`
-        ${mine.length > 0 && html`<div class="g-group">${mine.map(dieBtn)}</div>`}
-        ${taken.length > 0 && html`<div class="g-group g-taken" style=${`--oc:${rivalColor}`}>
-          <div class="g-taken-label">${takenLabel}</div>${taken.map(dieBtn)}</div>`}`}
+      ${mine.length > 0 && html`<div class="g-group">${mine.map(dieBtn)}</div>`}
+      ${taken.length > 0 ? html`<div class=${'g-group g-taken' + (dropOn ? ' on' : '')} style=${`--oc:${rivalColor}`}>
+          <div class="g-taken-label">${takenLabel}</div>${taken.map(dieBtn)}</div>`
+        : html`<div class=${'g-taken empty' + (dropOn ? ' on' : '')} style=${`--oc:${rivalColor}`}>${!gigs.length ? 'No Gigs yet · ' : ''}Drag ${name(g, other(p))}'s dice here to steal</div>`}
     </div>
     <div class=${'g-fixer' + (needRoll ? ' need' : '') + (fixer.length ? '' : ' empty')}>
       <span class="g-fix-label">${fixer.length ? (needRoll ? 'Roll in:' : 'Fixer') : 'Fixer area empty'}</span>
@@ -285,7 +313,7 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
           <div class="g-pick-head">The d20 comes in last<button class="g-x" aria-label="Close" onClick=${() => setPick(null)}>✕</button></div>
           <p class="small">You can only roll in the d20 when it's the last die in your fixer area (rule 8.6.5.1.1).</p>
           <button class="btn small" onClick=${() => setPick({ kind: 'fixer', p, d: 20 })}>A card lets me — take it anyway</button></div></div>`
-      : html`<${Picker} g=${g} pick=${pick} onClose=${() => setPick(null)} onSwapStart=${setSwapFrom} />`)}
+      : html`<${Picker} key=${pick.kind + (pick.id || pick.d)} g=${g} pick=${pick} onClose=${() => setPick(null)} onSwapStart=${setSwapFrom} />`)}
     ${confirmEnd === p && html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && setConfirmEnd(null)}><div class="g-pick-box">
       <div class="g-pick-head">You haven't rolled in a Gig</div>
       <p class="small">Rolling in a Gig from your fixer area is a must at the start of every turn (rule 8.6.5).</p>
@@ -307,7 +335,7 @@ function hintFor(g, swapFrom) {
   if (s[s.length - 1]) return 'Overtime begins after the next turn';
   if (bothEmpty) return 'Fixer areas empty — overtime after 2 more turns';
   const left = g.fixer[0].length + g.fixer[1].length;
-  return `Tap a Gig to change, steal or swap it · ${left} left to roll in`;
+  return `Tap a Gig to + / − it · drag it across to steal or swap · ${left} left to roll in`;
 }
 
 function WinOverlay({ g, onRematch, onNew }) {
@@ -405,6 +433,42 @@ export function GameView() {
   const [confirmEnd, setConfirmEnd] = useState(null);
   const [menu, setMenu] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  // Dragging a Gig: into the other half = that player steals it; onto one of the other half's dice = swap.
+  // A press only becomes a drag after 10 px, so a tap still opens the + / − menu.
+  const [drag, setDrag] = useState(null);   // { id, fromP, x, y, target: { kind: 'steal', p } | { kind: 'swap', id } | null }
+  const dragRef = useRef(null);
+  const targetAt = (x, y, fromP) => {
+    const el = document.elementFromPoint(x, y);
+    const dieEl = el?.closest?.('.g-die[data-id]'), half = el?.closest?.('.g-half[data-p]');
+    if (!half || +half.dataset.p === fromP) return null;
+    return dieEl ? { kind: 'swap', id: +dieEl.dataset.id } : { kind: 'steal', p: +half.dataset.p };
+  };
+  const onPress = (e, d, p) => {
+    if (g?.winner || (e.button != null && e.button > 0)) return;
+    const st = { id: d.id, fromP: p, x0: e.clientX, y0: e.clientY, pid: e.pointerId, el: e.currentTarget, active: false };
+    dragRef.current = st;
+    const move = ev => {
+      const s = dragRef.current; if (!s || ev.pointerId !== s.pid) return;
+      if (!s.active) {
+        if (Math.hypot(ev.clientX - s.x0, ev.clientY - s.y0) < 10) return;
+        s.active = true; setPick(null); setSwapFrom(null);
+      }
+      ev.preventDefault();
+      setDrag({ id: s.id, fromP: s.fromP, x: ev.clientX, y: ev.clientY, target: targetAt(ev.clientX, ev.clientY, s.fromP) });
+    };
+    const up = ev => {
+      const s = dragRef.current; if (!s || ev.pointerId !== s.pid) return;
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      dragRef.current = null;
+      if (!s.active) return;
+      s.el.dataset.dragged = '1'; setTimeout(() => { delete s.el.dataset.dragged; }, 400);   // no menu from the click after a drag
+      const t = ev.type === 'pointerup' ? targetAt(ev.clientX, ev.clientY, s.fromP) : null;
+      setDrag(null);
+      if (t?.kind === 'steal') steal(s.id);
+      else if (t?.kind === 'swap') swap(s.id, t.id);
+    };
+    addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
   useWakeLock(!!g && !g.winner && !setup);
   useEffect(() => { setPick(null); setSwapFrom(null); setConfirmEnd(null); }, [g?.t?.n, g?.winner]);
   // The board uses the whole screen: the app's top bar hides (the ☰ menu is in the Game menu, or swipe from the left edge).
@@ -417,7 +481,7 @@ export function GameView() {
   const rematch = first => { saved = { g: newGame({ players: g.players.map(x => ({ ...x })), first }), undo: [] }; emit(); };
   const hint = hintFor(g, swapFrom);
   return html`<div class="game">
-    <${Half} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} />
+    <${Half} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     <div class=${'g-mid' + (g.overtime ? ' ot' : '')}>
       <button class="g-round-btn" aria-label="Game menu" onClick=${() => setMenu(true)}>≡</button>
       <div class="g-mid-text">
@@ -426,7 +490,9 @@ export function GameView() {
       </div>
       <button class="g-round-btn" aria-label="Undo" disabled=${!saved.undo.length} onClick=${undo}>↶</button>
     </div>
-    <${Half} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} />
+    <${Half} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
+    ${drag && (() => { const f = findDie(g, drag.id); if (!f) return null; const c = GAME_COLORS[g.players[f.die.o].color] || GAME_COLORS.yellow;
+      return html`<div class="g-ghost" style=${`left:${drag.x}px;top:${drag.y}px;--rot:${drag.fromP === 0 ? 180 : 0}deg`}><${Die} d=${f.die.d} v=${f.die.v} color=${c} size=${60} /></div>`; })()}
     ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)} />`}
     ${menu && html`<${Menu} g=${g} onClose=${() => setMenu(false)} onNew=${() => setSetup(true)} onLog=${() => setShowLog(true)} />`}
     ${showLog && html`<${GameLog} g=${g} onClose=${() => setShowLog(false)} />`}
