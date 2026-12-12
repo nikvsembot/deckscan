@@ -129,6 +129,8 @@ jobs:
           node scripts/history.mjs hist
           cp .cache/news-state.json hist/news-state.json 2>/dev/null || true
           mkdir -p hist/ref && (cp data/news/cyberpunk.json hist/ref/cyberpunk-news.json 2>/dev/null || true)
+          # full text of the newest official blog posts (new mechanics etc.), for Claude when writing plain-words explanations
+          (cp data/news/posts.json hist/ref/cyberpunk-posts.json 2>/dev/null || true)
           cd hist
           git add -A
           if git -c user.name="deckscan bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Prices $(date -u +%F)"; then
