@@ -253,7 +253,7 @@ export async function stopLibraryShare() {
   const sh = sync.libShare;
   if (!sh?.id || !sync.user || !fsdb) return;
   clearTimeout(shareTimer);
-  await fb.deleteDoc(fb.doc(fsdb, 'shares', sh.id));
+  await fb.deleteDoc(fb.doc(fsdb, 'shares', sh.id)).catch(() => {});   // may never have been written
   await fb.deleteDoc(fb.doc(fsdb, 'users', sync.user.uid, 'meta', 'libShare'));
   try { localStorage.removeItem(sigKey(sh.id)); } catch {}
   sync.set({ libShare: null, shareError: null });
