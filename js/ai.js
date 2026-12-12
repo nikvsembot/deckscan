@@ -236,10 +236,11 @@ function markCache(msgs) {
 /**
  * Ask a rules question. thread: [{role:'user'|'assistant', content:string}] ending with the user's question.
  * attached: card ids the question is about (their text and rulings are looked up first).
+ * model: 'claude-…' to override the default from Settings (the Haiku/Sonnet switch next to Ask).
  * Returns { text, cost, model }.
  */
-export async function askRules({ game, attached = [], thread, onStatus, signal }) {
-  const model = aiModel();
+export async function askRules({ game, attached = [], thread, onStatus, signal, model: pick }) {
+  const model = pick || aiModel();
   const ctx = await attachedContext(game, attached);
   const msgs = thread.map((m, i) => ({ role: m.role, content: i === 0 && ctx ? `${ctx}\n\nQuestion: ${m.content}` : m.content }));
   const system = [{ type: 'text', text: systemFor(game), cache_control: { type: 'ephemeral' } }];
