@@ -184,14 +184,17 @@ function Picker({ g, pick, onClose, onSwapStart }) {
   const f = findDie(g, pick.id);
   if (!f) return null;
   const { die, p } = f, rival = other(p);
+  const rc = color(rival);
+  // Steal and Swap first, big and in the rival's colour; the number grid below
   return html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && onClose()}>
     <div class="g-pick-box">
-      <div class="g-pick-head"><b>d${die.d}</b> now <b>${die.v}</b>${die.o !== p ? html` <span class="muted">(${name(g, die.o)}'s die)</span>` : ''} — set it to:<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
-      <div class=${'g-nums n' + die.d}>${Array.from({ length: die.d }, (_, i) => i + 1).map(v => html`<button class=${v === die.v ? 'on' : ''} style=${`--pc:${color(die.o)}`} disabled=${v === die.v} onClick=${() => { setVal(die.id, v); onClose(); }}>${v}</button>`)}</div>
-      <div class="g-pick-acts">
-        <button class="btn small" onClick=${() => { steal(die.id); onClose(); }}>${name(g, rival)} steals it${die.o === rival ? ' back' : ''}</button>
-        ${g.gigs[rival].length > 0 && html`<button class="btn small" onClick=${() => { onSwapStart(die.id); onClose(); }}>Swap with ${name(g, rival)}'s die</button>`}
+      <div class="g-pick-head"><b>${die.o !== p ? `${name(g, die.o)}'s ` : ''}d${die.d}</b> showing <b>${die.v}</b><button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
+      <div class="g-pick-big" style=${`--rc:${rc};--rc-ink:${inkOn(rc)}`}>
+        <button class="g-steal" onClick=${() => { steal(die.id); onClose(); }}><span class="g-steal-ic" aria-hidden="true">⇄</span>${name(g, rival)} steals it${die.o === rival ? ' back' : ''}</button>
+        ${g.gigs[rival].length > 0 && html`<button class="g-swap" onClick=${() => { onSwapStart(die.id); onClose(); }}>Swap with ${name(g, rival)}'s die</button>`}
       </div>
+      <div class="g-pick-sub">Or change its value:</div>
+      <div class=${'g-nums n' + die.d}>${Array.from({ length: die.d }, (_, i) => i + 1).map(v => html`<button class=${v === die.v ? 'on' : ''} style=${`--pc:${color(die.o)}`} disabled=${v === die.v} onClick=${() => { setVal(die.id, v); onClose(); }}>${v}</button>`)}</div>
     </div></div>`;
 }
 

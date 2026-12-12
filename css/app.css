@@ -527,6 +527,13 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-nums button:active { background: var(--pc); color: var(--pc-ink); }
 .g-nums button.on { background: var(--pc); color: #111; opacity: .6; }
 .g-pick-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Steal / Swap on a Gig die: big, in the rival's colour, above the numbers */
+.g-pick-big { display: flex; gap: 8px; }
+.g-steal, .g-swap { flex: 1 1 0; min-height: 52px; padding: 6px 10px; border-radius: 10px; font-size: 16px; font-weight: 800; line-height: 1.15; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.g-steal { border: 0; background: var(--rc); color: var(--rc-ink); box-shadow: 0 0 14px color-mix(in srgb, var(--rc) 40%, transparent); }
+.g-swap { border: 2px solid var(--rc); background: color-mix(in srgb, var(--rc) 12%, transparent); color: var(--text); font-size: 14px; }
+.g-steal-ic { font-size: 22px; line-height: 1; }
+.g-pick-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .g-menu { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(0,0,0,.65); }
 .g-menu-box.tall { height: 80%; }
 .g-log { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
