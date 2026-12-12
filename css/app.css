@@ -504,3 +504,4 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .lib-actions .btn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .share-link .input { width: 100%; font-size: 13px; }
 .shared-head h2 { margin-bottom: 2px; } .shared-lib > .select { width: 100%; }
+.pool-new .btn { font-size: 13px; } .pool-pick { margin-top: 4px; }
