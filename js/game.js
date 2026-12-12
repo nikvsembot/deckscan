@@ -360,6 +360,11 @@ function Menu({ g, onClose, onNew, onLog }) {
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
     <button class="btn" onClick=${() => { onLog(); onClose(); }}>Game log</button>
+    ${[0, 1].some(p => g.players[p].deck) ? html`<div class="g-deck-btns">${[0, 1].filter(p => g.players[p].deck).map(p => html`
+      <button class="btn g-deck-btn" style=${`--pc:${GAME_COLORS[g.players[p].color] || GAME_COLORS.yellow}`}
+        onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { deck: g.players[p].deck, player: name(g, p), flip: p === 1 } })); }}>
+        <span>📖 ${name(g, p)}’s deck: <b>${g.players[p].deckName || 'deck'}</b></span><small>guide + cards</small></button>`)}</div>`
+      : html`<p class="small muted">Pick each player's deck when you start a game to open its guide and cards here.</p>`}
     ${!g.winner && (declare
       ? html`<p class="small muted">Who wins? (e.g. the other player conceded or couldn't draw a card)</p>
         <div class="g-pick-acts">${[0, 1].map(p => html`<button class="btn small" onClick=${() => { act(x => win(x, p, 'declared the winner')); onClose(); }}>${name(g, p)}</button>`)}</div>`

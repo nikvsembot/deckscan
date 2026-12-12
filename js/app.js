@@ -1172,6 +1172,39 @@ function DeckGuide({ deck, onEdit, onAsk }) {
   </div>`;
 }
 
+/** A deck opened from the Game menu during a game: its play guide and card list, read-only, facing the deck's player (↻ turns it). */
+function DeckPeek({ deckId, player, flip, onFlip, onClose }) {
+  const s = useStore();
+  const deck = s.decks?.[deckId];
+  const [view, setView] = useState(() => (deck && hasGuide(deck) ? 'guide' : 'cards'));
+  if (!deck) return html`<${Sheet} title="Deck" onClose=${onClose}><p class="muted">This deck isn't in Decks any more.</p><//>`;
+  const game = deckGame(deck), isMtg = game === 'mtg';
+  const ids = [...(deck.legends || []), ...Object.keys(deck.main || {}), deck.commander].filter(Boolean);
+  const types = GAME_TYPES[game];
+  const main = Object.entries(deck.main || {}).map(([id, n]) => ({ c: db.cardById.get(id), n })).filter(x => x.c)
+    .sort((a, b) => (a.c.cost ?? a.c.mv ?? 0) - (b.c.cost ?? b.c.mv ?? 0) || fullName(a.c).localeCompare(fullName(b.c)));
+  const sections = isMtg ? [...types, 'Other'] : types.slice(1);
+  const open = id => peek({ card: id });
+  const row = (c, n, extra) => html`<button class="deck-open peek-row" onClick=${() => open(c.id)}><${Thumb} pid=${thumbPid(c.id)} small />
+    <span class="grow">${n ? html`<b>${n}×</b> ` : ''}<${Dot} color=${c.c} /> ${fullName(c)} <span class="muted small">${extra}</span></span></button>`;
+  const g = deck.guide || {};
+  return html`<${Sheet} title=${`${player ? player + '’s deck: ' : ''}${deck.name}`} onClose=${onClose}>
+    <div class="row gap peek-top"><span class="grow small"><${DeckColors} split=${deckColorSplit(deck)} /></span>
+      <button class="btn small" onClick=${onFlip} aria-label="Turn this around for the other player">↻ Turn around</button></div>
+    <div class="tabs2"><button class=${cx(view === 'guide' && 'on')} onClick=${() => setView('guide')}>Guide</button><button class=${cx(view === 'cards' && 'on')} onClick=${() => setView('cards')}>Cards</button></div>
+    ${view === 'guide' && (hasGuide(deck) ? html`
+      ${g.quick && html`<div class="howto-quick"><h4>Quick — how to play</h4><${GuideText} text=${g.quick} ctx=${linkCtx(game, { deck: ids })} /></div>`}
+      ${g.full && html`<h4>Full guide</h4><${GuideText} text=${g.full} ctx=${linkCtx(game, { deck: ids })} />`}`
+      : html`<p class="muted">No guide for this deck yet — make one in Decks → ${deck.name} → Guide.</p>`)}
+    ${view === 'cards' && html`
+      ${!isMtg && deck.legends?.length > 0 && html`<h4>Legends</h4><div class="list">${deck.legends.map(id => db.cardById.get(id)).filter(Boolean).map(c => row(c, 0, `RAM ${c.ram ?? '–'}`))}</div>`}
+      ${isMtg && deck.commander && db.cardById.get(deck.commander) && html`<h4>Commander</h4><div class="list">${row(db.cardById.get(deck.commander), 0, '')}</div>`}
+      ${sections.map(t => { const list = main.filter(x => (t === 'Other' ? !types.includes(x.c.t) : x.c.t === t)); return list.length > 0 && html`
+        <h4>${t === 'Sorcery' ? 'Sorceries' : t === 'Other' ? 'Other' : t + 's'} <span class="muted small">${list.reduce((a, x) => a + x.n, 0)}</span></h4>
+        <div class="list">${list.map(({ c, n }) => row(c, n, isMtg ? (c.mc || '').replace(/[{}]/g, '') : `cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${c.pw}` : ''}`))}</div>`; })}`}
+  <//>`;
+}
+
 /** Paste or edit a guide. "Quick guide:" / "Full guide:" lines split it; without them it's all the full guide. */
 function GuideEditor({ deck, onSave, onClose }) {
   const [text, setText] = useState(() => guideToText(deck.guide));
@@ -2332,7 +2365,8 @@ function App() {
   const [tab, setTab] = useState(() => hashTab() || 'scan');
   // { card } or { word, game } opened from a link anywhere; a stack, so closing a card goes back to the list it came from
   const [peeks, setPeeks] = useState([]);
-  useEffect(() => { const h = e => setPeeks(st => [...st.slice(-8), e.detail]); addEventListener('deckscan:peek', h); return () => removeEventListener('deckscan:peek', h); }, []);
+  // a card or word opened from a turned sheet (a deck opened for the top player in a game) is turned too
+  useEffect(() => { const h = e => setPeeks(st => [...st.slice(-8), { flip: st[st.length - 1]?.flip || false, ...e.detail }]); addEventListener('deckscan:peek', h); return () => removeEventListener('deckscan:peek', h); }, []);
   useEffect(() => setPeeks([]), [tab]);
   const peekTo = peeks[peeks.length - 1];
   const closePeek = () => setPeeks(st => st.slice(0, -1));
@@ -2442,8 +2476,12 @@ function App() {
     ${msg && html`<div class="toast" role="status">${msg}</div>`}
     ${invite && html`<${JoinSheet} invite=${invite} onClose=${() => setInvite(null)} />`}
     ${joinedInfo && html`<${ShareLibrarySheet} onClose=${() => setJoinedInfo(false)} />`}
+    <div class=${cx('peeks', peekTo?.flip && 'flipped')}>
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}
+    ${peekTo?.deck && html`<${DeckPeek} key=${peeks.length + peekTo.deck} deckId=${peekTo.deck} player=${peekTo.player} flip=${peekTo.flip}
+      onFlip=${() => setPeeks(st => st.map((x, i) => (i === st.length - 1 ? { ...x, flip: !x.flip } : x)))} onClose=${closePeek} />`}
+    </div>
   </div>`;
 }
 

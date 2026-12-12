@@ -586,3 +586,11 @@ main.tab-scan .joined-bar { flex: none; }
 /* copies per scan */
 .cam-qty { position: absolute; right: 8px; top: 92px; z-index: 3; width: auto; }
 .cam-qty button { min-height: 30px; padding: 0 9px; font-size: 12.5px; font-weight: 700; }
+
+/* a deck opened from the Game menu; .flipped turns the sheet (and cards opened from it) for the player at the top */
+.peeks.flipped .sheet-bg { transform: rotate(180deg); }
+.peek-top { align-items: center; margin-bottom: 8px; }
+.peek-row { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; }
+.g-deck-btns { display: grid; gap: 6px; }
+.g-deck-btn { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; text-align: left; box-shadow: inset 4px 0 0 var(--pc) !important; padding-left: 14px; }
+.g-deck-btn small { font-size: 11px; color: var(--muted); }
