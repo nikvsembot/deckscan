@@ -71,7 +71,8 @@ function win(g, p, reason) {
 
 function newGame({ players, first }) {
   const g = {
-    v: 1, id: Math.random().toString(36).slice(2, 10), startedAt: Date.now(), players, first,
+    v: 1, id: Math.random().toString(36).slice(2, 10), startedAt: Date.now(), first,
+    players: players.map(({ name, color, deck, deckName }) => ({ name, color, deck: deck || '', deckName: deckName || '' })),
     t: { p: first, n: 1 }, fixer: [DICE.slice(), DICE.slice()], gigs: [[], []], seq: 0,
     rolled: false, starts: [], overtime: false, winner: null, log: [],
   };
@@ -237,6 +238,9 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
   const deck = pl.deck ? store.state.decks?.[pl.deck] : null;
   const rem = remindersFor(g, p, deck, name);
   const [seen, setSeen] = useState(0);   // the event number whose reminder was closed
+  const up = new Set(pl.up || []);
+  const legendCards = (deck?.legends || []).map(id => db.cardById.get(id)).filter(Boolean);
+  const shortName = c => { const w = c.n.split(' '); return w.length > 1 && w[0].length >= 3 && w[0] !== w[1] ? w[0] : c.n; };
   const gigs = g.gigs[p], fixer = g.fixer[p];
   const counts = {}; for (const d of gigs) counts[d.v] = (counts[d.v] || 0) + 1;
   const pairs = Object.values(counts).reduce((a, n) => a + Math.floor(n / 2), 0);
@@ -269,13 +273,15 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       const W = el.clientWidth, H = el.clientHeight;
       if (!W || !H) return;
       const nm = mine.length, nt = taken.length;
-      const BOX_H = 27, BOX_W = 15, GAP = 8, EMPTY_H = 40;   // the box's label row + padding + border; gap; the empty drop box
+      const BOX_H = 27, BOX_W = 15, GAP = 8, EMPTY_H = 40, EMPTY_W = 96;   // the box's label row + padding + border; gap; the empty drop box
       const dw = s => s + 10, dh = s => s + 17;
       const rows = (n, w, s) => (n ? Math.ceil(n / Math.max(1, Math.floor((w + 6) / dw(s)))) : 0);
       const block = (r, s) => (r ? r * dh(s) + (r - 1) * 4 : 0);
       const labelW = takenLabel.length * 6.8;
       for (let s = 60; s >= 22; s -= 2) {
         if (nm && nt && nm * dw(s) - 6 + GAP + Math.max(nt * dw(s) - 6, labelW) + BOX_W <= W && dh(s) + BOX_H <= H) return setLay({ s, inline: true });
+        // nothing taken yet: the empty drop box can sit beside your dice (saves height on small phones)
+        if (nm && !nt && nm * dw(s) - 6 + GAP + EMPTY_W <= W && dh(s) <= H && block(rows(nm, W, s), s) + EMPTY_H + GAP > H) return setLay({ s, inline: true });
         const h = block(rows(nm, W, s), s) + (nt ? block(rows(nt, W - BOX_W, s), s) + BOX_H : EMPTY_H) + (nm ? GAP : 0);
         if (h <= H) return setLay({ s, inline: false });
       }
@@ -311,6 +317,9 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       ${active ? html`<button class="g-end" onClick=${end}>End turn</button>`
         : !g.winner ? html`<div class="g-wait">Waiting</div>` : ''}
     </div>
+    ${legendCards.length > 0 && html`<div class="g-leg-row"><span class="g-leg-label">Legends<small>tap face-up</small></span>
+      ${legendCards.map(c => html`<button class=${'g-leg' + (up.has(c.id) ? ' on' : '')} aria-pressed=${up.has(c.id)} title=${c.n}
+        aria-label=${`${c.n}: ${up.has(c.id) ? 'face-up' : 'face-down'}`} onClick=${() => toggleUp(p, c.id)}>${up.has(c.id) ? '✓ ' : ''}${shortName(c)}</button>`)}</div>`}
     ${rem.on.length > 0 && seen !== g.evN && !g.winner && html`<div class="g-remind">${rem.on.map(t => html`<div>💡 ${t}</div>`)}
       <button class="g-remind-x" aria-label="Close" onClick=${() => setSeen(g.evN)}>✕</button></div>`}
     <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '')} ref=${gigRef}>
@@ -416,9 +425,11 @@ function GameLog({ g, onClose }) {
 // ---------------------------------------------------------------- setup + past games
 function Setup({ onStart, onCancel }) {
   const last = ls.get(SETUP, null);
-  const [players, setPlayers] = useState(() => last?.players || [{ name: 'Me', color: 'yellow', deck: '' }, { name: 'Friend', color: 'red', deck: '' }]);
-  const [first, setFirst] = useState(null);
   const decks = Object.values(store.state.decks || {}).filter(d => (d.game || 'cyberpunk') === 'cyberpunk').sort((a, b) => a.name.localeCompare(b.name));
+  // last time's names, colours and decks (a deck deleted since then is dropped)
+  const [players, setPlayers] = useState(() => (last?.players || [{ name: 'Me', color: 'yellow', deck: '' }, { name: 'Friend', color: 'red', deck: '' }])
+    .map(x => ({ ...x, deck: decks.some(d => d.id === x.deck) ? x.deck : '' })));
+  const [first, setFirst] = useState(null);
   const upd = (p, k, v) => setPlayers(ps => ps.map((x, i) => (i === p ? { ...x, [k]: v } : x)));
   const start = () => {
     const pl = players.map(x => ({ ...x, name: x.name.trim() || 'Player', deckName: decks.find(d => d.id === x.deck)?.name || '' }));
@@ -508,7 +519,8 @@ export function GameView() {
     addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   useWakeLock(!!g && !g.winner && !setup);
-  useEffect(() => { setPick(null); setSwapFrom(null); setConfirmEnd(null); }, [g?.t?.n, g?.winner]);
+  useEffect(() => { setPick(null); setSwapFrom(null); setConfirmEnd(null); }, [g?.t?.n, g?.winner, g?.id]);
+  useEffect(() => { setMenu(false); setShowLog(false); setDrag(null); dragRef.current = null; }, [g?.id]);
   // The board uses the whole screen: the app's top bar hides (the ☰ menu is in the Game menu, or swipe from the left edge).
   const board = !setup && !!g;
   useEffect(() => { document.documentElement.classList.toggle('g-board', board); return () => document.documentElement.classList.remove('g-board'); }, [board]);
@@ -519,7 +531,7 @@ export function GameView() {
   const rematch = first => { saved = { g: newGame({ players: g.players.map(x => ({ ...x })), first }), undo: [] }; emit(); };
   const hint = hintFor(g, swapFrom);
   return html`<div class="game">
-    <${Half} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
+    <${Half} key=${g.id + ':1'} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     <div class=${'g-mid' + (g.overtime ? ' ot' : '')}>
       <button class="g-round-btn" aria-label="Game menu" onClick=${() => setMenu(true)}>≡</button>
       <div class="g-mid-text">
@@ -528,7 +540,7 @@ export function GameView() {
       </div>
       <button class="g-round-btn" aria-label="Undo" disabled=${!saved.undo.length} onClick=${undo}>↶</button>
     </div>
-    <${Half} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
+    <${Half} key=${g.id + ':0'} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     ${drag && (() => { const f = findDie(g, drag.id); if (!f) return null; const c = GAME_COLORS[g.players[f.die.o].color] || GAME_COLORS.yellow;
       return html`<div class="g-ghost" style=${`left:${drag.x}px;top:${drag.y}px;--rot:${drag.fromP === 0 ? 180 : 0}deg`}><${Die} d=${f.die.d} v=${f.die.v} color=${c} size=${60} /></div>`; })()}
     ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)} />`}

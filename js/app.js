@@ -742,7 +742,7 @@ function ScanView() {
     </div>
     ${manual && html`<${ManualAdd} game=${game} onClose=${() => setManual(false)} onPick=${pid => { addPid(pid, 'manual'); setManual(false); }} />`}
     ${editing && html`<${CardSheet} cardId=${editing} focus=${last?.pid} onClose=${() => setEditing(null)} />`}
-    ${confirmClear && html`<${Confirm} text="Start a new session? The running total resets to €0. Your cards stay in the collection." yes="New session" onYes=${() => store.sessionClear()} onClose=${() => setConfirmClear(false)} />`}
+    ${confirmClear && html`<${Confirm} text="Start a new session? The running total resets to €0 and copies per scan go back to ×1. Your cards stay in the collection." yes="New session" onYes=${() => { store.sessionClear(); store.set({ scanQty: 1 }); }} onClose=${() => setConfirmClear(false)} />`}
   </div>`;
 }
 
