@@ -529,14 +529,19 @@ main.tab-game { height: 100dvh; overflow: hidden; }
 .g-pick-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .g-pick-sub { font-size: 12px; color: var(--muted); margin-top: 2px; } .g-pick-sub span { opacity: .75; }
 /* + / − on a placed Gig (what the cards do), then another Gig's value, then an exact value */
-.g-adj { display: grid; gap: 6px; }
-.g-adj-row { display: flex; gap: 6px; justify-content: center; }
-.g-adj-btn { flex: 1 1 0; max-width: 72px; min-height: 52px; display: grid; place-items: center; gap: 0; padding: 4px 0; border-radius: 10px; cursor: pointer;
-  border: 1.5px solid var(--pc); background: color-mix(in srgb, var(--pc) 14%, transparent); color: var(--text); }
-.g-adj-btn.down { border-style: dashed; }
-.g-adj-btn b { font-size: 20px; line-height: 1.1; } .g-adj-btn small { font-size: 11px; color: var(--muted); }
-.g-adj-btn:active:not(:disabled) { background: var(--pc); color: var(--pc-ink); }
-.g-adj-btn:disabled { opacity: .25; cursor: default; }
+/* big, high-contrast + / − (readable from across the table): red ▼ lower, green ▲ raise; colour, arrow and sign all differ */
+.g-adj { display: grid; gap: 8px; }
+.g-adj-row { display: flex; gap: 8px; align-items: stretch; }
+.g-adj-lab { flex: 0 0 44px; display: grid; place-items: center; align-content: center; font-size: 24px; line-height: 1; font-weight: 900; }
+.g-adj-lab small { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; margin-top: 2px; }
+.g-adj-lab.down { color: #ff6b6b; } .g-adj-lab.up { color: #3ddc84; }
+.g-adj-btn { flex: 1 1 0; min-height: 62px; display: grid; place-items: center; align-content: center; gap: 0; padding: 4px 0; border-radius: 12px; border: 0; cursor: pointer; }
+.g-adj-btn.down { background: #ff6b6b; color: #1a0000; }
+.g-adj-btn.up { background: #3ddc84; color: #00170a; }
+.g-adj-btn b { font-size: 28px; line-height: 1; font-weight: 900; }
+.g-adj-btn small { font-size: 14px; font-weight: 800; color: inherit; opacity: .8; margin-top: 2px; }
+.g-adj-btn:active:not(:disabled) { filter: brightness(1.2); transform: scale(.97); }
+.g-adj-btn:disabled { background: none; border: 1.5px dashed var(--line); color: var(--muted); opacity: .45; cursor: default; }
 .g-match { display: flex; flex-wrap: wrap; gap: 6px; }
 .g-match button { display: grid; place-items: center; min-width: 64px; padding: 4px 10px; border-radius: 8px; border: 1.5px solid var(--oc); background: var(--panel); color: var(--text); cursor: pointer; }
 .g-match b { font-size: 18px; line-height: 1.1; } .g-match small { font-size: 10.5px; color: var(--muted); }
@@ -632,3 +637,4 @@ main.tab-scan .joined-bar { flex: none; }
   .g-leg { min-height: 28px; font-size: 12px; padding: 2px 6px; }
   .g-leg-label small { display: none; }
 }
+.g-pick-head { font-size: 16px; } .g-pick-head b { font-size: 1.3em; }

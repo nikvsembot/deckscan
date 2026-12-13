@@ -184,7 +184,7 @@ function useWakeLock(on) {
 // (Dexter, La Llorona, Industrial Assembly, V, 6th Street Recruits), decrease by up to 2/3 (Dying Night, Wakako, Jackie,
 // Trust No One), adjust by 1 (Muamar, Dexter, Afterparty, Zetatech Faceplate), set to another Gig's value
 // (Peace Offering, Padre). Rolling in is the only time you pick a number from scratch.
-const DOWN = [-3, -2, -1], UP = [1, 2, 3, 4, 5, 6];
+const DOWN = [-1, -2, -3], UP = [1, 2, 3, 4, 5, 6];
 
 /** Number grid for rolling in; for a placed Gig: + / −, another Gig's value, exact value, and Steal / Swap as a backup to dragging. */
 function Picker({ g, pick, onClose, onSwapStart }) {
@@ -206,7 +206,7 @@ function Picker({ g, pick, onClose, onSwapStart }) {
   const adj = k => {
     const nv = die.v + k, ok = nv >= 1 && nv <= die.d;
     return html`<button class=${'g-adj-btn' + (k < 0 ? ' down' : ' up')} disabled=${!ok} onClick=${() => to(nv)}>
-      <b>${k < 0 ? '−' + -k : '+' + k}</b><small>${ok ? '→ ' + nv : '–'}</small></button>`;
+      <b>${k < 0 ? '−' + -k : '+' + k}</b><small>${ok ? '= ' + nv : '—'}</small></button>`;
   };
   // other Gigs' values this die can take (Peace Offering, Padre); a d6 can't become 8 (rule 6.5.1)
   const seen = new Set();
@@ -216,9 +216,10 @@ function Picker({ g, pick, onClose, onSwapStart }) {
   return html`<div class="g-pick" onClick=${e => e.target === e.currentTarget && onClose()}>
     <div class="g-pick-box">
       <div class="g-pick-head"><b>${die.o !== p ? `${name(g, die.o)}'s ` : ''}d${die.d}</b> showing <b>${die.v}</b><button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
-      <div class="g-adj" style=${`--pc:${color(die.o)};--pc-ink:${inkOn(color(die.o))}`}>
-        <div class="g-adj-row">${DOWN.map(adj)}</div>
-        <div class="g-adj-row">${UP.map(adj)}</div>
+      <div class="g-adj">
+        <div class="g-adj-row"><span class="g-adj-lab down" aria-hidden="true">▼<small>lower</small></span>${DOWN.map(adj)}</div>
+        <div class="g-adj-row"><span class="g-adj-lab up" aria-hidden="true">▲<small>raise</small></span>${UP.slice(0, 3).map(adj)}</div>
+        <div class="g-adj-row"><span class="g-adj-lab" aria-hidden="true"></span>${UP.slice(3).map(adj)}</div>
       </div>
       ${match.length > 0 && html`<div class="g-pick-sub">Same value as another Gig <span>(Peace Offering, Padre)</span></div>
         <div class="g-match">${match.map(({ x }) => html`<button onClick=${() => to(x.v)} style=${`--oc:${color(x.o)}`}><b>${x.v}</b><small>${name(g, x.o)}'s d${x.d}</small></button>`)}</div>`}
