@@ -32,6 +32,9 @@ export const THEMES = {
       { id: 'mtg-r', name: 'Red', note: 'Mountain', style: 'magic', bg: '#0f0908' },
       { id: 'mtg-g', name: 'Green', note: 'Forest', style: 'magic', bg: '#070c09' },
     ] },
+    { group: 'Warhammer 40,000', items: [
+      { id: 'wh-necron', name: 'Necron Dynasties', note: 'Tomb world', style: 'necron', bg: '#060807' },
+    ] },
   ],
 };
 export const DEFAULT_THEME = { cyberpunk: 'night-city', mtg: 'mtg-gold' };

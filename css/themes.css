@@ -7,6 +7,8 @@
 @font-face { font-family: "Rajdhani"; font-weight: 700; font-display: swap; src: url(../fonts/rajdhani-700.woff2) format("woff2"); }
 @font-face { font-family: "Lilita One"; font-weight: 400; font-display: swap; src: url(../fonts/lilita-one-400.woff2) format("woff2"); }
 @font-face { font-family: "Cinzel"; font-weight: 700; font-display: swap; src: url(../fonts/cinzel-700.woff2) format("woff2"); }
+@font-face { font-family: "Tektur"; font-weight: 500 600; font-display: swap; src: url(../fonts/tektur-500.woff2) format("woff2"); }
+@font-face { font-family: "Tektur"; font-weight: 700; font-display: swap; src: url(../fonts/tektur-700.woff2) format("woff2"); }
 
 /* ------------------------------------------------------------------ what every look can change (defaults) */
 :root, [data-theme] {
@@ -51,6 +53,8 @@
 [data-theme="mtg-b"]    { --bg: #0c0a0e; --panel: #151218; --panel2: #1d1822; --line: #342a3c; --text: #efe9f3; --muted: #a197aa; --acc: #b89ad0; --acc2: #8fd16a; --acc-ink: #150e1b; --frame: #7d6492; }
 [data-theme="mtg-r"]    { --bg: #0f0908; --panel: #1a110f; --panel2: #231714; --line: #3d2621; --text: #f6ece9; --muted: #ab958f; --acc: #ff6a4a; --acc2: #ffc53d; --acc-ink: #1b0805; --frame: #c4472f; }
 [data-theme="mtg-g"]    { --bg: #070c09; --panel: #0f1712; --panel2: #15201a; --line: #243829; --text: #e9f3ec; --muted: #8aa192; --acc: #3fc27c; --acc2: #d9b45a; --acc-ink: #04120a; --frame: #2f8a55; }
+
+[data-theme="wh-necron"] { --bg: #060807; --panel: #0f1412; --panel2: #151c19; --line: #28322e; --text: #e3e9e5; --muted: #8e9c95; --acc: #79f25c; --acc2: #c9a85a; --acc-ink: #04140a; }
 
 /* Cyberpunk TCG colours: clean frames with one cut corner */
 [data-style="tcg"] {
@@ -234,6 +238,38 @@
   --tab-bd: 3px double var(--frame);
 }
 
+/* Warhammer 40,000 · Necron Dynasties: a tomb world waking up. Necrodermis steel, gauss-green energy in the seams,
+   noble bronze for the old dynasties. Doorway-cut panels, cartouche labels, pyramid headings, an original tomb script
+   down the edge, and one green scan that sweeps the screen when the look switches on (or the app opens). */
+[data-style="necron"] {
+  --font-head: "Tektur", var(--font-sys); --font-label: "Tektur", var(--font-sys);
+  --head-case: uppercase; --head-track: .07em; --head-weight: 700; --label-case: none; --label-track: .03em; --label-weight: 600;
+  --r: 0px; --rz: 0px; --row-r: 0px; --cut: 14px;
+  --gauss: #79f25c; --glow: rgba(121, 242, 92, .55); --bronze: #c9a85a; --metal: #3f4c47;
+  --frame: var(--metal); --frame2: var(--bronze);
+  --page-bg: radial-gradient(130% 42% at 50% 112%, rgba(121, 242, 92, .17), transparent 72%),
+    linear-gradient(180deg, rgba(201, 168, 90, .06), transparent 28%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cg fill='none' stroke='%238fd9a0' stroke-opacity='.06' stroke-width='1'%3E%3Cpath d='M0 30 H40 L52 42 H110 V12 H180'/%3E%3Cpath d='M24 180 V120 L36 108 H70'/%3E%3Cpath d='M140 180 V138 L152 126 H180'/%3E%3Cpath d='M110 42 V86 H150 L162 98 V138'/%3E%3Cpath d='M0 150 H18 L30 138 V96 H58'/%3E%3Cpath d='M70 108 V70 H96'/%3E%3C/g%3E%3Cg fill='%2379f25c' fill-opacity='.16'%3E%3Crect x='108.5' y='40.5' width='3' height='3'/%3E%3Crect x='68.5' y='106.5' width='3' height='3'/%3E%3Crect x='56.5' y='94.5' width='3' height='3'/%3E%3Crect x='94.5' y='68.5' width='3' height='3'/%3E%3Crect x='160.5' y='136.5' width='3' height='3'/%3E%3Crect x='148.5' y='84.5' width='3' height='3'/%3E%3Crect x='38.5' y='28.5' width='3' height='3'/%3E%3Crect x='16.5' y='148.5' width='3' height='3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 180px 180px;
+  --zone-bd: 1px solid var(--metal);
+  --zone-clip: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+  --zone-bg: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--glow) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top left / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to bottom left, transparent calc(50% - 1px), var(--glow) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top right / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(90deg, transparent, rgba(121, 242, 92, .32) 20%, rgba(121, 242, 92, .32) 80%, transparent) top 4px center / calc(100% - 2 * var(--cut)) 1px no-repeat,
+    linear-gradient(180deg, #161d1a, #0e1311 55%, #0c100e);
+  --zone-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --row-bg: linear-gradient(180deg, #121816, #0d1210); --row-bd: 1px solid #25302b; --row-shadow: inset 2px 0 0 rgba(121, 242, 92, .6);
+  --btn-bg: linear-gradient(180deg, #1c2421, #121816); --btn-bd: #34403b;
+  --plate-color: #9dff82; --plate-pad: 2px 15px; --plate-bg: linear-gradient(180deg, #202a26, #141b18); --plate-tail: none;
+  --pri-bg: linear-gradient(180deg, #b4ff9c, #79f25c 46%, #56c93e); --pri-ink: #04140a; --pri-bd: #3f9a2c; --pri-font: var(--font-head);
+  --pri-clip: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 0 rgba(0, 0, 0, .2);
+  --total-color: var(--gauss); --total-shadow: 0 0 14px rgba(121, 242, 92, .5);
+  --tab-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='7'%3E%3Cpath d='M0 6.5 H48' stroke='%23c9a85a' stroke-opacity='.55'/%3E%3Cpath d='M3 6 L7 1.5 L11 6 Z M27 6 L31 1.5 L35 6 Z' fill='%23c9a85a' fill-opacity='.7'/%3E%3Cpath d='M15 3 H23 M39 3 H45' stroke='%23c9a85a' stroke-opacity='.45'/%3E%3Ccircle cx='19' cy='5' r='1' fill='%2379f25c'/%3E%3Ccircle cx='42' cy='5' r='1' fill='%2379f25c' fill-opacity='.7'/%3E%3C/svg%3E") left bottom / 48px 7px repeat-x, linear-gradient(180deg, #151c19, #0a0e0c);
+  --tab-bd: 1px solid #2c3632; --tab-on: var(--gauss);
+  --glyphs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='312' color='%2379f25c'%3E%3Cg fill='none' stroke='%2379f25c' stroke-opacity='.34' stroke-width='1.1' stroke-linecap='square'%3E%3Cpath d='M7.0 9 V24'/%3E%3Cpath d='M3.0 8 H11.0'/%3E%3Cpath d='M3.0 13.789646992846347 H7.0'/%3E%3Ccircle cx='10.0' cy='17.144872573335086' r='1.6'/%3E%3Cpath d='M7.0 35 V50'/%3E%3Ccircle cx='7.0' cy='35' r='2.6'/%3E%3Ccircle cx='10.0' cy='40.16557601180671' r='1.6'/%3E%3Cpath d='M3.0 43.42939636167132 H7.0'/%3E%3Cpath d='M7.0 61 V76'/%3E%3Ccircle cx='7.0' cy='59.5' r='1.4' fill='currentColor' stroke='none'/%3E%3Cpath d='M3.0 65.13971084714923 H7.0'/%3E%3Cpath d='M3.0 70.10209450758278 H7.0'/%3E%3Cpath d='M3.0 74.65370424934407 H7.0'/%3E%3Cpath d='M7.0 87 V102'/%3E%3Cpath d='M3.5 85 A3.5 3.5 0 0 0 10.5 85'/%3E%3Ccircle cx='4.0' cy='92.154205897235' r='1.6'/%3E%3Cpath d='M7.0 113 V128'/%3E%3Ccircle cx='7.0' cy='113' r='2.6'/%3E%3Cpath d='M7.0 117.0931653612355 H11.0'/%3E%3Cpath d='M7.0 121.57921857266335 H11.0'/%3E%3Cpath d='M7.0 139 V154'/%3E%3Cpath d='M3.5 140 L7.0 135.5 L10.5 140'/%3E%3Ccircle cx='10.0' cy='144.14182737929346' r='1.6'/%3E%3Cpath d='M7.0 165 V180'/%3E%3Cpath d='M3.5 163 A3.5 3.5 0 0 0 10.5 163'/%3E%3Ccircle cx='10.5' cy='170.16320032732494' r='1' fill='currentColor' stroke='none'/%3E%3Cpath d='M7.0 191 V206'/%3E%3Cpath d='M3.5 189 A3.5 3.5 0 0 0 10.5 189'/%3E%3Ccircle cx='10.5' cy='195.19486115198947' r='1' fill='currentColor' stroke='none'/%3E%3Cpath d='M3.0 199.12557794994666 H7.0'/%3E%3Cpath d='M7.0 217 V232'/%3E%3Cpath d='M3.5 218 L7.0 213.5 L10.5 218'/%3E%3Ccircle cx='10.0' cy='221.992828990227' r='1.6'/%3E%3Cpath d='M4.0 225.8551846113388 H10.0'/%3E%3Cpath d='M7.0 243 V258'/%3E%3Ccircle cx='7.0' cy='241.5' r='1.4' fill='currentColor' stroke='none'/%3E%3Cpath d='M7.0 247.72316471188913 H11.0'/%3E%3Ccircle cx='10.5' cy='252.588758963045' r='1' fill='currentColor' stroke='none'/%3E%3Cpath d='M3.0 256.55965926116846 H7.0'/%3E%3Cpath d='M7.0 269 V284'/%3E%3Cpath d='M3.5 270 L7.0 265.5 L10.5 270'/%3E%3Cpath d='M4.0 274.0503930076229 H10.0'/%3E%3Cpath d='M4.0 278.4588905788784 H10.0'/%3E%3Cpath d='M7.0 295 V310'/%3E%3Cpath d='M3.5 296 L7.0 291.5 L10.5 296'/%3E%3Ccircle cx='4.0' cy='299.2361315565099' r='1.6'/%3E%3C/g%3E%3C/svg%3E");
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20' color='%23c9a85a'%3E%3Cg fill='none' stroke='%23c9a85a' stroke-opacity='.5' stroke-width='1' stroke-linecap='square'%3E%3Cpath d='M5.0 4 V18'/%3E%3Cpath d='M1.5 2 A3.5 3.5 0 0 0 8.5 2'/%3E%3Ccircle cx='2.0' cy='8.30396906932101' r='1.6'/%3E%3Ccircle cx='8.5' cy='12.843396708953488' r='1' fill='currentColor' stroke='none'/%3E%3Cpath d='M15.0 4 V18'/%3E%3Ccircle cx='15.0' cy='4' r='2.6'/%3E%3Cpath d='M12.0 8.68024472438239 H18.0'/%3E%3Ccircle cx='18.0' cy='13.188739754210037' r='1.6'/%3E%3Cpath d='M25.0 4 V18'/%3E%3Ccircle cx='25.0' cy='2.5' r='1.4' fill='currentColor' stroke='none'/%3E%3Cpath d='M22.0 9.679935561025083 H28.0'/%3E%3C/g%3E%3C/svg%3E");
+}
+
 /* ------------------------------------------------------------------ applying the variables */
 html { background: var(--bg); }
 body { background: transparent; font-family: var(--font); font-size: var(--fs); font-weight: var(--body-weight); }
@@ -295,6 +331,35 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 [data-style="glitch"] h2 { text-shadow: -2px 0 0 rgba(255, 43, 214, .9), 2px 0 0 rgba(41, 231, 240, .9); }
 [data-style="magic"] h2::after { content: ''; flex: 1; min-width: 20px; height: 1px; background: linear-gradient(90deg, var(--frame), transparent); }
 [data-style="magic"] .drawer-item.on { text-shadow: 0 0 10px color-mix(in srgb, var(--acc) 60%, transparent); }
+
+/* Necron touches: pyramid + gauss capstone before titles, a metal rule ending in tomb script after them, cartouche labels,
+   the tomb script down the side menu, and the awakening scan */
+[data-style="necron"] { scrollbar-color: #34403b var(--bg); }
+[data-style="necron"] ::selection { background: rgba(121, 242, 92, .35); }
+[data-style="necron"] h2 { text-shadow: 0 0 18px rgba(121, 242, 92, .16); }
+[data-style="necron"] h2::before { content: ''; flex: none; width: .78em; height: .66em; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(var(--gauss), var(--gauss)) top center / 100% 38% no-repeat, linear-gradient(180deg, #e3c77d, #8d6f32); }
+[data-style="necron"] h2::after { content: ''; flex: 1; min-width: 40px; height: 16px;
+  background: var(--mark) right center / 24px 16px no-repeat, linear-gradient(90deg, var(--metal), transparent) left center / calc(100% - 32px) 1px no-repeat; }
+[data-style="necron"] h3, [data-style="necron"] h4 { clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 7px 100%, 0 50%); }
+[data-style="necron"] .drawer { background-image: var(--glyphs), var(--glyphs), var(--glyphs), linear-gradient(180deg, rgba(201, 168, 90, .05), transparent 30%);
+  background-position: right 7px top 96px, right 7px top 408px, right 7px top 720px, 0 0; background-size: 14px 312px, 14px 312px, 14px 312px, auto; background-repeat: no-repeat; }
+@media (min-width: 760px) {
+  [data-style="necron"] body::before { background: var(--glyphs) right 8px top 72px / 14px 312px repeat-y, var(--page-bg); }
+}
+[data-style="necron"] .drawer-item.on { color: var(--gauss); background: linear-gradient(90deg, rgba(121, 242, 92, .16), transparent 85%);
+  box-shadow: inset 3px 0 0 var(--gauss); text-shadow: 0 0 10px rgba(121, 242, 92, .55); }
+[data-style="necron"] body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 36vh; z-index: 60; pointer-events: none;
+  mix-blend-mode: screen; transform: translateY(-40vh);
+  background: linear-gradient(180deg, transparent, rgba(121, 242, 92, .04) 55%, rgba(121, 242, 92, .16) 90%, rgba(205, 255, 185, .9) 99%, transparent);
+  animation: necron-wake 1.9s cubic-bezier(.45, .05, .25, 1) .15s 1 both; }
+[data-style="necron"] .total, [data-style="necron"] .drawer-logo { animation: necron-ignite 2.2s ease-out 1 both; }
+@keyframes necron-wake { 0% { transform: translateY(-40vh); opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(110vh); opacity: 0; } }
+@keyframes necron-ignite { 0%, 45% { color: #34503c; text-shadow: none; } 60% { color: #d6ffc8; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-style="necron"] body::after { display: none; }
+  [data-style="necron"] .total, [data-style="necron"] .drawer-logo { animation: none; }
+}
 
 /* the camera stays dark whatever the look */
 .cam, .tray .last { color-scheme: dark; }
