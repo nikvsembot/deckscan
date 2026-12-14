@@ -16,6 +16,7 @@ import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, gui
 import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
 import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 import { GameView, gameInProgress } from './game.js';
+import { LifeView, lifeInProgress } from './lifegame.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -2464,7 +2465,7 @@ function App() {
   useEffect(() => { if (tab !== 'game') lastTab.current = tab; }, [tab]);
   useEffect(() => { const h = () => go(lastTab.current || 'scan'); addEventListener('deckscan:leave-game', h); return () => removeEventListener('deckscan:leave-game', h); }, []);
   const unread = !!(news?.items?.[0]?.date && news.items[0].date > (s.settings.newsSeen || '') && tab !== 'news');
-  const gameOn = tab !== 'game' && gameInProgress();
+  const gameOn = tab !== 'game' && (game === 'mtg' ? lifeInProgress() : gameInProgress());
   const [nChats, setNChats] = useState(() => listChats().length);
   useEffect(() => onChats(() => setNChats(listChats().length)), []);
 
@@ -2531,7 +2532,7 @@ function App() {
     <main class=${'tab-' + tab}>
       ${sy.joined && tab !== 'game' && html`<button class="joined-bar" onClick=${() => setJoinedInfo(true)}><${Icon} name="share" size="14" /><span class="grow">Shared library: <b>${sy.joined.name ? sy.joined.name + '’s' : 'host’s'}</b> cards & decks</span><span class="small">Info</span></button>`}
       ${tab === 'scan' && html`<${ScanView} />`}
-      ${tab === 'game' && html`<${GameView} />`}
+      ${tab === 'game' && (game === 'mtg' ? html`<${LifeView} />` : html`<${GameView} />`)}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}

@@ -640,5 +640,55 @@ main.tab-scan .joined-bar { flex: none; }
 }
 .g-pick-head { font-size: 16px; } .g-pick-head b { font-size: 1.3em; }
 
-.g-mtg-note { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r); border: 1px solid var(--line); background: color-mix(in srgb, var(--acc2) 8%, transparent); }
 .g-win-acts .g-exit { border-color: var(--line); }
+
+/* ---------------------------------------------------------------- Magic life counter (Game tab with Magic picked) */
+.lg-board { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 6px; grid-template-columns: 1fr; grid-template-rows: 1fr auto 1fr; grid-template-areas: "a" "m" "b"; }
+.lg-board.n3 { grid-template-columns: 1fr 1fr; grid-template-areas: "a a" "m m" "b c"; }
+.lg-board.n4 { grid-template-columns: 1fr 1fr; grid-template-areas: "a d" "m m" "b c"; }
+.lg-mid { grid-area: m; padding: 0 4px; gap: 6px; }
+.lg-mid .g-round-btn { width: 44px; height: 44px; }
+.lg-cell { position: relative; min-width: 0; min-height: 0; container-type: size; }
+.lg-p { position: absolute; left: 50%; top: 50%; width: 100cqw; height: 100cqh; transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+  container-type: size; border: 2px solid color-mix(in srgb, var(--pc) 40%, var(--line)); border-radius: 14px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--pc) 14%, var(--panel)) 0%, var(--panel) 70%); }
+.lg-p.side { width: 100cqh; height: 100cqw; }
+.lg-p.turn { border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc), 0 0 18px color-mix(in srgb, var(--pc) 35%, transparent); }
+.lg-p.out { background: #150c0e; border-color: #4a2228; }
+.lg-adj { position: absolute; top: 0; bottom: 0; width: 50%; border: 0; background: none; color: inherit; cursor: pointer; touch-action: none;
+  display: flex; align-items: center; padding: 0 10px; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.lg-adj.down { left: 0; justify-content: flex-start; } .lg-adj.up { right: 0; justify-content: flex-end; }
+.lg-adj i { width: clamp(46px, 20cqmin, 70px); height: clamp(46px, 20cqmin, 70px); border-radius: 50%; display: grid; place-items: center;
+  font-style: normal; font-weight: 900; font-size: clamp(30px, 13cqmin, 46px); line-height: 1; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.lg-adj.down i { background: #ff6b6b; color: #1a0000; } .lg-adj.up i { background: #3ddc84; color: #00170a; }
+.lg-adj:active { background: rgba(255,255,255,.06); } .lg-adj:active i { transform: scale(.93); filter: brightness(1.2); }
+.lg-life { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; padding-top: 18px; }
+.lg-life b { font-size: min(50cqh, 34cqw, 170px); font-weight: 900; line-height: .95; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.lg-p.out .lg-life b { opacity: .35; }
+.lg-delta { min-height: 1.2em; font-size: clamp(16px, 9cqmin, 26px); font-weight: 900; } .lg-delta.down { color: #ff7b7b; } .lg-delta.up { color: #4ee592; }
+.lg-out { min-height: 1.2em; font-size: clamp(12px, 6cqmin, 16px); font-weight: 900; color: #ff7b7b; letter-spacing: .03em; text-align: center; padding: 0 8px; }
+.lg-info { display: flex; gap: 10px; min-height: 1.3em; margin-top: 2px; font-size: clamp(13px, 6.5cqmin, 18px); font-weight: 800; color: var(--text); }
+.lg-top { position: absolute; top: 6px; left: 8px; right: 6px; display: flex; align-items: center; gap: 6px; z-index: 2; pointer-events: none; }
+.lg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; font-size: 16px; color: var(--pc); }
+.lg-mini { pointer-events: auto; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 17px; font-weight: 900; cursor: pointer; padding: 0; }
+/* very narrow sides (4 players on a small phone): ⟳ is only in the ⋯ sheet, so the name has room */
+@container (max-width: 165px) { .lg-mini.rot { display: none; } }
+/* narrow (tall) sides: the − / + circles sit in the bottom corners, the number above them */
+@container (max-aspect-ratio: 4/5) {
+  .lg-adj { align-items: flex-end; padding: 0 8px 10px; }
+  .lg-life { padding: 44px 0 clamp(60px, 26cqw, 84px); }
+  .lg-life b { font-size: min(32cqh, 48cqw, 150px); }
+}
+.lg-sheet { gap: 10px; flex: none; } .lg-sheet.side { width: min(420px, calc(100dvh - 40px)); max-height: calc(100vw - 28px); }
+.lg-crow { display: flex; align-items: center; gap: 6px; } .lg-crow .grow { font-weight: 700; min-width: 0; } .lg-crow small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+.lg-sm { flex: 0 0 auto; min-height: 44px; min-width: 46px; padding: 0 6px; } .lg-sm b { font-size: 20px; }
+.lg-cval { min-width: 42px; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+.lg-h { margin: 4px 0 0; font-size: 14px; }
+.lg-rnd { display: flex; gap: 6px; } .lg-rnd .btn { flex: 1; padding-left: 4px; padding-right: 4px; }
+.lg-rnd-out { text-align: center; font-size: 22px; font-weight: 900; padding: 4px; border-radius: 10px; background: var(--panel); }
+.lg-lifes .btn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding-top: 6px; padding-bottom: 6px; } .lg-lifes .btn small { font-size: 11px; opacity: .8; }
+.lg-life-in { width: 74px; flex: none; text-align: center; font-weight: 800; }
+.lg-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; font-size: 14px; }
+.lg-setup .g-set-player { box-shadow: inset 4px 0 0 var(--pc); }
+.lg-setup .g-seat { width: 92px; }
+.lg-firsts { flex-wrap: wrap; } .lg-firsts .btn { flex: 1 1 40%; }

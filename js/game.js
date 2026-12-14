@@ -170,7 +170,7 @@ function Die({ d, v, color, outline = false, size = 52, mark = '' }) {
 }
 
 // ---------------------------------------------------------------- views
-function useWakeLock(on) {
+export function useWakeLock(on) {
   useEffect(() => {
     if (!on || !navigator.wakeLock) return;
     let lock = null, alive = true;
@@ -442,7 +442,6 @@ function Setup({ onStart, onCancel }) {
   };
   return html`<div class="page g-setup">
     <h2>New game</h2>
-    ${store.state.settings?.game === 'mtg' && html`<p class="g-mtg-note small">This is the <b>Cyberpunk</b> Gig dice tracker — it has no Magic mode yet, so it stays Cyberpunk even with Magic picked in the app.</p>`}
     <p class="small muted">Put the phone between you: ${players[1].name || 'the top player'} sits at the top (their half is upside down), ${players[0].name || 'you'} at the bottom. Use your real dice — after rolling, tap the die in your fixer area and pick the number.</p>
     ${[0, 1].map(p => html`<div class="g-set-player">
       <div class="g-set-row"><span class="g-seat">${p === 0 ? 'Bottom' : 'Top'}</span>
