@@ -2459,6 +2459,10 @@ function App() {
     return () => { removeEventListener('hashchange', h); removeEventListener('beforeinstallprompt', bip); };
   }, []);
   const go = t => { setTab(t); history.replaceState(null, '', '#' + t); };
+  // "Exit" on a finished game goes back to the section you came from
+  const lastTab = useRef('scan');
+  useEffect(() => { if (tab !== 'game') lastTab.current = tab; }, [tab]);
+  useEffect(() => { const h = () => go(lastTab.current || 'scan'); addEventListener('deckscan:leave-game', h); return () => removeEventListener('deckscan:leave-game', h); }, []);
   const unread = !!(news?.items?.[0]?.date && news.items[0].date > (s.settings.newsSeen || '') && tab !== 'news');
   const gameOn = tab !== 'game' && gameInProgress();
   const [nChats, setNChats] = useState(() => listChats().length);

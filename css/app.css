@@ -638,3 +638,6 @@ main.tab-scan .joined-bar { flex: none; }
   .g-leg-label small { display: none; }
 }
 .g-pick-head { font-size: 16px; } .g-pick-head b { font-size: 1.3em; }
+
+.g-mtg-note { margin: 0 0 10px; padding: 8px 10px; border-radius: var(--r); border: 1px solid var(--line); background: color-mix(in srgb, var(--acc2) 8%, transparent); }
+.g-win-acts .g-exit { border-color: var(--line); }

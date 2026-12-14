@@ -28,6 +28,8 @@ const subs = new Set();
 const emit = () => { ls.set(KEY, saved); for (const f of subs) f(); };
 export const currentGame = () => saved.g;
 export const gameInProgress = () => !!(saved.g && !saved.g.winner);
+/** Put a finished game away (its result is already in the past games); Game opens on the setup screen next time. */
+const closeGame = () => { saved = { g: null, undo: [] }; emit(); };
 function useGameState() {
   const [, bump] = useState(0);
   useEffect(() => { const f = () => bump(x => x + 1); subs.add(f); return () => subs.delete(f); }, []);
@@ -381,7 +383,7 @@ function hintFor(g, swapFrom) {
   return `Tap a Gig to + / − it · drag it across to steal or swap · ${left} left to roll in`;
 }
 
-function WinOverlay({ g, onRematch, onNew }) {
+function WinOverlay({ g, onRematch, onNew, onExit }) {
   const [again, setAgain] = useState(false);
   const w = g.winner, pl = g.players[w.p], color = GAME_COLORS[pl.color] || GAME_COLORS.yellow;
   const msg = html`<div class="g-win-msg"><div class="g-trophy">🏆</div><b>${name(g, w.p)} wins!</b><span>${w.reason} · round ${roundOf(g)}</span></div>`;
@@ -391,7 +393,8 @@ function WinOverlay({ g, onRematch, onNew }) {
       ? html`<span class="small">Who goes first?</span>${[0, 1].map(p => html`<button class="btn primary" onClick=${() => onRematch(p)}>${name(g, p)}</button>`)}<button class="btn" onClick=${() => setAgain(false)}>Back</button>`
       : html`<button class="btn primary" onClick=${() => setAgain(true)}>Rematch</button>
       <button class="btn" onClick=${onNew}>New game</button>
-      <button class="btn" onClick=${undo}>Undo</button>`}
+      <button class="btn" onClick=${undo}>Undo</button>
+      <button class="btn g-exit" onClick=${onExit}>Exit ✕</button>`}
     </div>
     <div class="g-win-half">${msg}</div>
   </div>`;
@@ -439,6 +442,7 @@ function Setup({ onStart, onCancel }) {
   };
   return html`<div class="page g-setup">
     <h2>New game</h2>
+    ${store.state.settings?.game === 'mtg' && html`<p class="g-mtg-note small">This is the <b>Cyberpunk</b> Gig dice tracker — it has no Magic mode yet, so it stays Cyberpunk even with Magic picked in the app.</p>`}
     <p class="small muted">Put the phone between you: ${players[1].name || 'the top player'} sits at the top (their half is upside down), ${players[0].name || 'you'} at the bottom. Use your real dice — after rolling, tap the die in your fixer area and pick the number.</p>
     ${[0, 1].map(p => html`<div class="g-set-player">
       <div class="g-set-row"><span class="g-seat">${p === 0 ? 'Bottom' : 'Top'}</span>
@@ -544,7 +548,8 @@ export function GameView() {
     <${Half} key=${g.id + ':0'} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     ${drag && (() => { const f = findDie(g, drag.id); if (!f) return null; const c = GAME_COLORS[g.players[f.die.o].color] || GAME_COLORS.yellow;
       return html`<div class="g-ghost" style=${`left:${drag.x}px;top:${drag.y}px;--rot:${drag.fromP === 0 ? 180 : 0}deg`}><${Die} d=${f.die.d} v=${f.die.v} color=${c} size=${60} /></div>`; })()}
-    ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)} />`}
+    ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)}
+      onExit=${() => { closeGame(); dispatchEvent(new Event('deckscan:leave-game')); }} />`}
     ${menu && html`<${Menu} g=${g} onClose=${() => setMenu(false)} onNew=${() => setSetup(true)} onLog=${() => setShowLog(true)} />`}
     ${showLog && html`<${GameLog} g=${g} onClose=${() => setShowLog(false)} />`}
   </div>`;
