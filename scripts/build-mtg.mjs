@@ -206,8 +206,27 @@ async function loadCards() {
   return { cards: [...cards.values()], printings, refs, imgUrl, sets, texts, suggested: suggested.decks, extraReport };
 }
 
+/**
+ * Scryfall lists surge foils as their own printings ("231★") but mostly without a Cardmarket id. Cardmarket sells them
+ * as the foil of the regular card (same product; Scryfall itself gives a few ★ printings their sibling's id), so a ★
+ * printing without an id borrows the id of the same set's printing with the same number minus the ★ and is marked
+ * foilOnly: only the foil prices apply to it. Returns how many printings got an id this way.
+ */
+export function borrowSurgeFoilIds(printings) {
+  const bySetNo = new Map(printings.map(p => [`${p.set}|${p.no}`, p]));
+  let n = 0;
+  for (const p of printings) {
+    if (p.cm || !/★$/.test(p.no)) continue;
+    const sib = bySetNo.get(`${p.set}|${p.no.replace(/★$/, '')}`);
+    if (sib?.cm && sib.c === p.c) { p.cm = sib.cm; p.foilOnly = true; n++; }
+  }
+  return n;
+}
+
 async function loadPrices(printings) {
   const r2 = x => (x == null || Number.isNaN(x) || x <= 0 ? null : Math.round(x * 100) / 100);
+  const borrowed = borrowSurgeFoilIds(printings);
+  log(`surge foils priced as their regular card's foil: ${borrowed}`);
   let pg = null;
   try { pg = await getJSON(CM_PRICE_URL); } catch (e) { log('Cardmarket price guide failed, using Scryfall € prices:', e.message); }
   const wanted = new Set(printings.map(p => p.cm).filter(Boolean));
@@ -224,6 +243,8 @@ async function loadPrices(printings) {
       ? [p.cm, r2(fixTrend(g.trend, g.low, g.avg30)), r2(g.low), r2(g.avg30),
         r2(fixTrend(g['trend-foil'], g['low-foil'], g['avg30-foil'])), r2(g['low-foil']), r2(g['avg30-foil'])]
       : [p.cm, null, null, null, null, null, null];
+    // a surge foil that borrowed its regular card's product: the non-foil prices belong to the regular card
+    if (p.foilOnly) row[1] = row[2] = row[3] = null;
     // Scryfall's € prices also come from Cardmarket; use them only where the price guide has nothing
     if (row.slice(1).every(x => x == null) && (p.eur || p.eurf)) { row[1] = r2(p.eur); row[4] = r2(p.eurf); scry++; }
     else if (g) cm++;
