@@ -11,7 +11,7 @@
 //   6.3   min / max Gig; 6.6 value-pair; 6.7 swap (not a steal); 6.8 steal.
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
-import { db } from './data.js';
+import { db, GAMES, hasGame } from './data.js';
 import { remindersFor } from './reminders.js';
 
 const KEY = 'deckscan.game', HIST = 'deckscan.games', SETUP = 'deckscan.gameSetup';
@@ -167,6 +167,20 @@ function Die({ d, v, color, outline = false, size = 52, mark = '' }) {
     <text x="50" y=${outline ? 62 : s.ty} text-anchor="middle" font-size=${outline ? 26 : s.fs} font-weight="800" fill=${outline ? color : inkOn(color)}
       font-family="system-ui, sans-serif">${outline ? `d${d}` : v}</text>
   </svg>`;
+}
+
+// ---------------------------------------------------------------- game switch inside Game
+// The same switch as the app's Cyberpunk | Magic switch (it switches the whole app). Each game's match stays saved,
+// so switching back continues it; a dot marks the other game when a match there is still going.
+const MATCH_KEY = { cyberpunk: KEY, mtg: 'deckscan.mtgGame' };
+const matchOn = g => { const x = ls.get(MATCH_KEY[g], null); return !!(x?.g && !x.g.winner); };
+export function GamePick({ value, onPick }) {
+  const games = Object.keys(GAMES).filter(hasGame);
+  if (games.length < 2) return null;
+  const what = { cyberpunk: 'Gig dice tracker', mtg: 'Life counter · 2–4 players' };
+  return html`<div class="seg g-gamepick" role="tablist" aria-label="Game">${games.map(g => html`<button role="tab" aria-selected=${value === g} class=${value === g ? 'on' : ''}
+    onClick=${() => { if (value !== g) { onPick?.(); store.set({ game: g }); } }}>
+    <b>${GAMES[g].name}${value !== g && matchOn(g) ? html` <i class="g-gp-dot" title="game in progress"></i>` : ''}</b><small>${value !== g && matchOn(g) ? 'game in progress' : what[g]}</small></button>`)}</div>`;
 }
 
 // ---------------------------------------------------------------- views
@@ -404,6 +418,7 @@ function Menu({ g, onClose, onNew, onLog }) {
   const [declare, setDeclare] = useState(false);
   return html`<div class="g-menu" onClick=${e => e.target === e.currentTarget && onClose()}><div class="g-menu-box">
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
+    <${GamePick} value="cyberpunk" onPick=${onClose} />
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
     <button class="btn" onClick=${() => { onLog(); onClose(); }}>Game log</button>
     ${[0, 1].some(p => g.players[p].deck) ? html`<div class="g-deck-btns">${[0, 1].filter(p => g.players[p].deck).map(p => html`
@@ -441,6 +456,7 @@ function Setup({ onStart, onCancel }) {
     onStart(pl, first);
   };
   return html`<div class="page g-setup">
+    <${GamePick} value="cyberpunk" />
     <h2>New game</h2>
     <p class="small muted">Put the phone between you: ${players[1].name || 'the top player'} sits at the top (their half is upside down), ${players[0].name || 'you'} at the bottom. Use your real dice — after rolling, tap the die in your fixer area and pick the number.</p>
     ${[0, 1].map(p => html`<div class="g-set-player">

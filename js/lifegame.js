@@ -9,7 +9,7 @@
 //   When everyone left loses at the same time, the game is a draw.
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
-import { GAME_COLORS, useWakeLock } from './game.js';
+import { GAME_COLORS, useWakeLock, GamePick } from './game.js';
 
 const KEY = 'deckscan.mtgGame', HIST = 'deckscan.mtgGames', SETUP = 'deckscan.mtgSetup';
 const ls = {
@@ -198,6 +198,7 @@ function Menu({ g, onClose, onNew }) {
   const withDeck = g.players.map((_, p) => p).filter(p => g.players[p].deck);
   return html`<div class="g-menu" onClick=${e => e.target === e.currentTarget && onClose()}><div class="g-menu-box">
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
+    <${GamePick} value="mtg" onPick=${onClose} />
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
     <div class="lg-rnd">${[['6', 'd6'], ['20', 'd20'], ['coin', 'Coin'], ['player', 'Player']].map(([k, l]) => html`<button class="btn small" onClick=${() => roll(k === 'coin' || k === 'player' ? k : +k)}>${k === 'coin' ? '🪙' : k === 'player' ? '👤' : '🎲'} ${l}</button>`)}</div>
     ${rnd && html`<div class="lg-rnd-out" aria-live="polite">${rnd}</div>`}
@@ -252,8 +253,9 @@ function Setup({ onStart, onCancel }) {
   };
   const taken = p => new Set(players.slice(0, n).filter((_, i) => i !== p).map(x => x.color));
   return html`<div class="page g-setup lg-setup">
+    <${GamePick} value="mtg" />
     <h2>New Magic game</h2>
-    <p class="small muted">A life counter for 2–4 players. Lay the phone in the middle of the table — each player gets a side of the screen and can turn it to face them with ⟳. Tap − / + for 1, hold for 10. (Switch the app to Cyberpunk for the Gig dice tracker.)</p>
+    <p class="small muted">A life counter for 2–4 players. Lay the phone in the middle of the table — each player gets a side of the screen and can turn it to face them with ⟳. Tap − / + for 1, hold for 10.</p>
     <h4>Players</h4>
     <div class="g-first">${[2, 3, 4].map(k => html`<button class=${'btn' + (n === k ? ' primary' : '')} aria-pressed=${n === k} onClick=${() => setN(k)}>${k} players</button>`)}</div>
     <h4>Starting life</h4>
