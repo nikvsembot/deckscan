@@ -34,6 +34,9 @@ export const THEMES = {
     ] },
     { group: 'Warhammer 40,000', items: [
       { id: 'wh-necron', name: 'Necron Dynasties', note: 'Tomb world', style: 'necron', bg: '#060807' },
+      { id: 'wh-tyranid', name: 'Tyranid Swarm', note: 'Hive fleet', style: 'tyranid', bg: '#0b0710' },
+      { id: 'wh-chaos', name: 'Ruinous Powers', note: 'Chaos Undivided', style: 'chaos', bg: '#0a0605' },
+      { id: 'wh-imperium', name: 'Forces of the Imperium', note: 'Imperial gothic', style: 'imperium', bg: '#060a15' },
     ] },
   ],
 };

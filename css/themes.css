@@ -9,6 +9,9 @@
 @font-face { font-family: "Cinzel"; font-weight: 700; font-display: swap; src: url(../fonts/cinzel-700.woff2) format("woff2"); }
 @font-face { font-family: "Tektur"; font-weight: 500 600; font-display: swap; src: url(../fonts/tektur-500.woff2) format("woff2"); }
 @font-face { font-family: "Tektur"; font-weight: 700; font-display: swap; src: url(../fonts/tektur-700.woff2) format("woff2"); }
+@font-face { font-family: "Eater"; font-weight: 400; font-display: swap; src: url(../fonts/eater-400.woff2) format("woff2"); }
+@font-face { font-family: "New Rocker"; font-weight: 400; font-display: swap; src: url(../fonts/new-rocker-400.woff2) format("woff2"); }
+@font-face { font-family: "UnifrakturCook"; font-weight: 700; font-display: swap; src: url(../fonts/unifrakturcook-700.woff2) format("woff2"); }
 
 /* ------------------------------------------------------------------ what every look can change (defaults) */
 :root, [data-theme] {
@@ -55,6 +58,9 @@
 [data-theme="mtg-g"]    { --bg: #070c09; --panel: #0f1712; --panel2: #15201a; --line: #243829; --text: #e9f3ec; --muted: #8aa192; --acc: #3fc27c; --acc2: #d9b45a; --acc-ink: #04120a; --frame: #2f8a55; }
 
 [data-theme="wh-necron"] { --bg: #060807; --panel: #0f1412; --panel2: #151c19; --line: #28322e; --text: #e3e9e5; --muted: #8e9c95; --acc: #79f25c; --acc2: #c9a85a; --acc-ink: #04140a; }
+[data-theme="wh-tyranid"]  { --bg: #0b0710; --panel: #160d1c; --panel2: #1f1228; --line: #3a2347; --text: #f2e9ef; --muted: #a796ab; --acc: #b978ff; --acc2: #e6d6b4; --acc-ink: #1a0626; }
+[data-theme="wh-chaos"]    { --bg: #0a0605; --panel: #140c0a; --panel2: #1d110e; --line: #3e2419; --text: #f3e8e1; --muted: #a99387; --acc: #ff3a2e; --acc2: #d6a54f; --acc-ink: #1c0402; }
+[data-theme="wh-imperium"] { --bg: #060a15; --panel: #0d1428; --panel2: #131c35; --line: #283660; --text: #eef1f8; --muted: #98a3bf; --acc: #e2b54c; --acc2: #e9dcbf; --acc-ink: #1a1203; }
 
 /* Cyberpunk TCG colours: clean frames with one cut corner */
 [data-style="tcg"] {
@@ -270,6 +276,95 @@
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='20' color='%23c9a85a'%3E%3Cg fill='none' stroke='%23c9a85a' stroke-opacity='.5' stroke-width='1' stroke-linecap='square'%3E%3Cpath d='M5.0 4 V18'/%3E%3Cpath d='M1.5 2 A3.5 3.5 0 0 0 8.5 2'/%3E%3Ccircle cx='2.0' cy='8.30396906932101' r='1.6'/%3E%3Ccircle cx='8.5' cy='12.843396708953488' r='1' fill='currentColor' stroke='none'/%3E%3Cpath d='M15.0 4 V18'/%3E%3Ccircle cx='15.0' cy='4' r='2.6'/%3E%3Cpath d='M12.0 8.68024472438239 H18.0'/%3E%3Ccircle cx='18.0' cy='13.188739754210037' r='1.6'/%3E%3Cpath d='M25.0 4 V18'/%3E%3Ccircle cx='25.0' cy='2.5' r='1.4' fill='currentColor' stroke='none'/%3E%3Cpath d='M22.0 9.679935561025083 H28.0'/%3E%3C/g%3E%3C/svg%3E");
 }
 
+/* Warhammer 40,000 · Tyranid Swarm: the hive fleet is already inside. Bone-white carapace and violet flesh, synapse veins
+   across the page, jaws along the top bar, chitin plates with rib ridges, a vertebrae spine down every card slot, bone-blade
+   labels, claw marks before titles, and one psychic shockwave (the Shadow in the Warp) when the look switches on. */
+[data-style="tyranid"] {
+  --font-head: "Eater", var(--font-sys); --font-label: var(--font-sys);
+  --head-case: uppercase; --head-track: .04em; --head-weight: 400; --label-case: none; --label-track: .02em; --label-weight: 700;
+  --r: 0px; --rz: 0px; --row-r: 0px;
+  --bone: #e6d6b4; --flesh: #ff5c8a; --chitin: #6b3a91;
+  --frame: var(--chitin); --frame2: var(--bone);
+  --veins: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='none' stroke='%239b4fd6' stroke-opacity='.13' stroke-linecap='round'%3E%3Cpath d='M0.0 40.0 Q11.3 44.8 22.5 48.3 Q33.5 50.6 44.5 57.9 Q52.6 66.9 60.6 75.7 Q68.9 85.4 77.3 93.0 Q85.6 104.0 93.8 110.3' stroke-width='2.2'/%3E%3Cpath d='M93.8 110.3 Q100.9 112.0 107.9 115.2 Q114.8 117.6 121.8 120.6 Q127.1 127.7 132.5 130.9 Q137.1 137.9 141.8 142.6 Q145.8 149.8 149.9 155.0' stroke-width='1.7'/%3E%3Cpath d='M149.9 155.0 Q154.1 153.8 158.3 151.2 Q162.9 148.5 167.5 150.7 Q172.1 148.8 176.7 151.1 Q181.1 150.9 185.5 154.1 Q190.0 150.8 194.6 155.4' stroke-width='1.1'/%3E%3Cpath d='M194.6 155.4 Q197.4 153.5 200.2 154.5 Q202.9 153.3 205.6 156.4 Q207.6 156.8 209.5 160.6 Q210.6 159.8 211.7 165.9 Q212.3 170.8 212.8 171.5' stroke-width='0.6'/%3E%3Cpath d='M149.9 155.0 Q151.9 156.9 153.9 163.3 Q156.4 170.5 158.8 171.1 Q159.3 175.5 159.8 180.3 Q158.7 188.6 157.6 189.3 Q158.8 192.9 160.0 198.2' stroke-width='1.1'/%3E%3Cpath d='M160.0 198.2 Q161.1 200.1 162.3 203.4 Q162.9 209.6 163.6 209.0 Q164.7 208.7 165.9 214.2 Q167.4 218.3 169.0 219.0 Q171.6 216.4 174.1 221.7' stroke-width='0.6'/%3E%3Cpath d='M240.0 150.0 Q228.3 151.2 216.6 144.7 Q204.9 144.3 193.1 139.7 Q182.0 134.4 170.9 130.5 Q159.0 128.6 147.0 128.6 Q135.1 126.7 123.1 126.4' stroke-width='2.2'/%3E%3Cpath d='M123.1 126.4 Q117.2 128.4 111.2 135.4 Q103.9 140.6 96.6 137.9 Q89.1 139.3 81.7 139.0 Q74.9 136.6 68.1 133.0 Q60.7 129.8 53.3 133.9' stroke-width='1.7'/%3E%3Cpath d='M53.3 133.9 Q50.5 134.3 47.8 141.3 Q44.2 144.8 40.5 146.9 Q37.4 148.3 34.3 153.7 Q31.9 158.5 29.6 161.7 Q29.1 165.2 28.6 170.8' stroke-width='1.1'/%3E%3Cpath d='M28.6 170.8 Q30.2 171.7 31.9 175.5 Q32.7 176.1 33.5 181.0 Q35.3 184.1 37.0 185.5 Q39.0 189.4 41.0 189.6 Q42.7 189.2 44.4 194.2' stroke-width='0.6'/%3E%3Cpath d='M28.6 170.8 Q27.3 169.8 26.1 176.0 Q24.4 175.2 22.7 180.6 Q21.3 183.2 19.8 185.6 Q18.5 186.1 17.1 190.6 Q16.8 195.3 16.6 196.3' stroke-width='0.6'/%3E%3Cpath d='M90.0 240.0 Q90.7 231.5 91.5 216.0 Q91.3 207.9 91.1 192.1 Q95.6 178.0 100.2 169.8 Q104.6 158.5 109.1 147.5 Q113.7 137.7 118.4 125.4' stroke-width='2.2'/%3E%3Cpath d='M118.4 125.4 Q121.5 118.2 124.6 111.9 Q130.2 103.5 135.8 102.1 Q139.7 93.1 143.6 89.4 Q144.1 80.9 144.6 74.5 Q143.4 67.8 142.2 59.9' stroke-width='1.7'/%3E%3Cpath d='M142.2 59.9 Q137.6 62.8 133.1 58.5 Q128.5 58.7 123.9 57.6 Q119.3 61.3 114.7 58.2 Q110.1 57.2 105.6 56.7 Q101.0 54.7 96.5 55.0' stroke-width='1.1'/%3E%3Cpath d='M96.5 55.0 Q94.4 57.1 92.2 51.2 Q90.4 45.6 88.5 46.8 Q86.6 45.1 84.7 42.6 Q83.3 42.0 82.0 37.5 Q80.2 38.5 78.4 33.1' stroke-width='0.6'/%3E%3Cpath d='M96.5 55.0 Q94.8 55.9 93.0 50.5 Q92.0 50.8 91.0 45.1 Q91.1 41.6 91.2 39.4 Q91.0 38.9 90.7 33.7 Q90.9 33.8 91.2 28.0' stroke-width='0.6'/%3E%3Cpath d='M118.4 125.4 Q123.1 120.8 127.8 113.9 Q131.8 111.6 135.8 101.3 Q140.3 98.5 144.8 89.5 Q149.9 85.9 155.0 78.7 Q157.5 70.8 159.9 64.6' stroke-width='1.7'/%3E%3Cpath d='M159.9 64.6 Q163.0 59.7 166.0 57.7 Q169.0 50.9 171.9 50.6 Q175.0 43.3 178.0 43.7 Q181.2 44.0 184.3 36.9 Q187.5 30.5 190.6 30.2' stroke-width='1.1'/%3E%3Cpath d='M190.6 30.2 Q193.2 29.1 195.7 27.6 Q198.6 29.5 201.4 27.2 Q204.2 25.4 207.0 26.0 Q209.5 27.9 211.9 23.0 Q214.4 21.7 217.0 20.5' stroke-width='0.6'/%3E%3Cpath d='M190.6 30.2 Q190.9 25.0 191.2 24.5 Q190.8 19.4 190.3 18.9 Q190.3 13.8 190.2 13.2 Q191.0 13.8 191.8 7.7 Q193.3 2.9 194.8 2.8' stroke-width='0.6'/%3E%3Cpath d='M159.9 64.6 Q157.3 63.5 154.6 57.1 Q153.6 49.5 152.6 48.1 Q149.7 44.3 146.8 40.9 Q142.7 42.3 138.5 36.9 Q135.8 35.8 133.1 29.4' stroke-width='1.1'/%3E%3Cpath d='M133.1 29.4 Q132.1 23.4 131.0 24.1 Q129.5 17.9 128.1 19.2 Q127.5 19.4 126.9 13.6 Q127.6 7.2 128.4 8.1 Q129.0 7.0 129.7 2.5' stroke-width='0.6'/%3E%3Cpath d='M133.1 29.4 Q131.3 23.4 129.5 24.9 Q128.5 24.9 127.4 19.6 Q125.2 15.7 123.1 15.9 Q120.4 12.0 117.7 13.9 Q115.0 9.5 112.2 12.2' stroke-width='0.6'/%3E%3Cpath d='M160.0 0.0 Q154.7 14.4 149.4 21.5 Q144.7 34.0 139.9 43.6 Q133.8 51.5 127.7 64.2 Q120.1 73.3 112.4 82.7 Q102.3 86.7 92.3 95.8' stroke-width='2.2'/%3E%3Cpath d='M92.3 95.8 Q84.8 99.2 77.4 95.4 Q70.7 98.6 63.9 101.8 Q58.3 110.6 52.7 111.5 Q46.0 112.0 39.2 117.8 Q32.3 123.5 25.5 123.6' stroke-width='1.7'/%3E%3Cpath d='M25.5 123.6 Q20.9 124.2 16.3 122.8 Q12.3 123.8 8.3 118.2 Q4.9 114.2 1.5 112.0 Q-2.8 110.9 -7.2 108.7 Q-11.5 110.3 -15.9 105.8' stroke-width='1.1'/%3E%3Cpath d='M-15.9 105.8 Q-18.5 106.4 -21.2 103.6 Q-24.0 101.0 -26.9 103.0 Q-29.6 105.3 -32.3 101.2 Q-34.6 103.3 -36.9 97.8 Q-38.9 99.6 -41.0 93.8' stroke-width='0.6'/%3E%3Cpath d='M-15.9 105.8 Q-18.1 100.6 -20.3 102.1 Q-22.8 100.2 -25.3 99.3 Q-27.0 97.4 -28.7 94.7 Q-29.5 94.1 -30.3 89.2 Q-31.6 86.6 -32.8 84.1' stroke-width='0.6'/%3E%3Cpath d='M25.5 123.6 Q23.5 130.0 21.5 131.9 Q21.5 133.6 21.4 141.1 Q20.0 142.7 18.6 149.9 Q18.7 154.7 18.8 159.1 Q19.6 165.5 20.4 168.2' stroke-width='1.1'/%3E%3Cpath d='M20.4 168.2 Q18.6 170.7 16.8 172.7 Q15.1 173.2 13.3 177.1 Q10.7 180.2 8.1 179.6 Q6.3 182.9 4.4 184.0 Q3.2 186.7 2.0 189.2' stroke-width='0.6'/%3E%3Cpath d='M20.4 168.2 Q18.7 168.2 17.1 172.8 Q15.8 178.2 14.6 178.0 Q13.7 184.4 12.8 183.4 Q11.0 185.8 9.2 187.9 Q6.7 189.8 4.2 190.6' stroke-width='0.6'/%3E%3C/g%3E%3Cg fill='%23ff5c8a' fill-opacity='.18'%3E%3Ccircle cx='213' cy='171' r='1.9'/%3E%3Ccircle cx='174' cy='222' r='2.4'/%3E%3Ccircle cx='44' cy='194' r='2.3'/%3E%3Ccircle cx='17' cy='196' r='2.4'/%3E%3Ccircle cx='78' cy='33' r='1.6'/%3E%3Ccircle cx='91' cy='28' r='3.0'/%3E%3Ccircle cx='217' cy='20' r='2.3'/%3E%3Ccircle cx='195' cy='3' r='2.2'/%3E%3Ccircle cx='130' cy='3' r='2.7'/%3E%3Ccircle cx='112' cy='12' r='2.4'/%3E%3Ccircle cx='-41' cy='94' r='2.3'/%3E%3Ccircle cx='-33' cy='84' r='2.6'/%3E%3Ccircle cx='2' cy='189' r='1.7'/%3E%3Ccircle cx='4' cy='191' r='2.4'/%3E%3C/g%3E%3Cg fill='%23e6d6b4' fill-opacity='.10'%3E%3Ccircle cx='99' cy='230' r='1.3'/%3E%3Ccircle cx='65' cy='114' r='0.7'/%3E%3Ccircle cx='104' cy='196' r='1.3'/%3E%3Ccircle cx='114' cy='76' r='0.8'/%3E%3Ccircle cx='148' cy='222' r='0.7'/%3E%3Ccircle cx='187' cy='5' r='0.8'/%3E%3Ccircle cx='55' cy='165' r='0.9'/%3E%3Ccircle cx='85' cy='149' r='0.7'/%3E%3Ccircle cx='175' cy='29' r='1.0'/%3E%3Ccircle cx='60' cy='47' r='1.0'/%3E%3Ccircle cx='105' cy='90' r='0.9'/%3E%3Ccircle cx='127' cy='38' r='0.8'/%3E%3Ccircle cx='152' cy='153' r='1.0'/%3E%3Ccircle cx='204' cy='147' r='1.3'/%3E%3Ccircle cx='56' cy='178' r='1.2'/%3E%3Ccircle cx='217' cy='76' r='0.9'/%3E%3Ccircle cx='221' cy='52' r='1.4'/%3E%3Ccircle cx='213' cy='32' r='0.8'/%3E%3Ccircle cx='174' cy='62' r='0.7'/%3E%3Ccircle cx='200' cy='101' r='1.2'/%3E%3Ccircle cx='30' cy='97' r='1.1'/%3E%3Ccircle cx='4' cy='48' r='1.1'/%3E%3Ccircle cx='219' cy='232' r='0.7'/%3E%3Ccircle cx='121' cy='182' r='1.0'/%3E%3Ccircle cx='165' cy='45' r='0.7'/%3E%3Ccircle cx='25' cy='9' r='1.0'/%3E%3C/g%3E%3C/svg%3E");
+  --page-bg: radial-gradient(95% 60% at 50% 45%, transparent 55%, rgba(38, 8, 58, .6)), radial-gradient(60% 35% at 85% 0%, rgba(155, 79, 214, .16), transparent 70%), var(--veins) 0 0 / 240px 240px;
+  --zone-bd: 1px solid var(--chitin);
+  --zone-clip: polygon(0 0, calc(100% - 24px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  --zone-bg: linear-gradient(to bottom left, transparent calc(50% - 1px), var(--chitin) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) top right / 24px 16px no-repeat border-box,
+    linear-gradient(to bottom left, transparent calc(50% - 1px), var(--chitin) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) bottom left / 16px 16px no-repeat border-box,
+    repeating-linear-gradient(90deg, rgba(230, 214, 180, .2) 0 2px, transparent 2px 11px) top 0 left 0 / calc(100% - 30px) 4px no-repeat,
+    linear-gradient(180deg, rgba(107, 58, 145, .45), transparent) top / 100% 14px no-repeat,
+    linear-gradient(170deg, #1d1126, #140c1a 60%, #110a16);
+  --row-bg: repeating-linear-gradient(180deg, rgba(230, 214, 180, .6) 0 4px, transparent 4px 7px) left 0 top 0 / 3px 100% no-repeat, linear-gradient(180deg, #1a0f21, #140c1a);
+  --row-bd: 1px solid #36203f;
+  --btn-bg: linear-gradient(180deg, #24152c, #1a0f21); --btn-bd: #46294f;
+  --plate-color: #2a0f35; --plate-pad: 2px 20px 2px 10px; --plate-bg: linear-gradient(180deg, #f3e7cb, #cdb98d); --plate-tail: none;
+  --pri-bg: linear-gradient(180deg, #dcb4ff, #b978ff 48%, #8f4fe0); --pri-ink: #1a0626; --pri-bd: #6b3a91; --pri-font: var(--font-sys);
+  --pri-clip: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+  --total-color: #e9c6ff; --total-shadow: 0 0 16px rgba(185, 120, 255, .65);
+  --tab-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='10'%3E%3Cpath d='M0 .5 H30' stroke='%23e6d6b4' stroke-opacity='.5'/%3E%3Cpath d='M3 0 C4 4 6 7 8.5 9.5 C8 6 8.5 3 10 0 Z M17 0 C18 3 19.5 5.5 21.5 7 C21 4.5 21.5 2 22.5 0 Z' fill='%23e6d6b4' fill-opacity='.85'/%3E%3C/svg%3E") left bottom / 30px 10px repeat-x, linear-gradient(180deg, #1c1024, #0f0914);
+  --tab-bd: 1px solid #3a2347; --tab-on: var(--acc);
+}
+
+/* Warhammer 40,000 · Ruinous Powers: Chaos Undivided. Black lacquer armour with brass corner guards and rivets, a red
+   pinstripe, chains under the top bar, red war-banner labels, brass blade buttons, an eight-spike star before titles and
+   barbed wire after them, embers and a warp glow, and one warp rift that tears across the screen when the look switches on. */
+[data-style="chaos"] {
+  --font-head: "New Rocker", var(--font-sys); --font-label: "New Rocker", var(--font-sys);
+  --head-case: none; --head-track: .03em; --head-weight: 400; --label-case: none; --label-track: .04em; --label-weight: 400;
+  --r: 0px; --rz: 0px; --row-r: 0px;
+  --brass: #d6a54f; --brass2: #8a5a2b; --warp: #ff3a2e;
+  --frame: var(--brass2); --frame2: var(--brass);
+  --runes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='312'%3E%3Cg fill='none' stroke='%23ff3a2e' stroke-opacity='.4' stroke-width='1.1' stroke-linejoin='bevel'%3E%3Cpath d='M5 14 L11 22 L2 22'/%3E%3Cpath d='M2 14 L11 18'/%3E%3Cpath d='M5 36 L11 48 L11 44 L5 36'/%3E%3Cpath d='M11 58 L2 62 L2 66 L2 66'/%3E%3Cpath d='M2 66 L11 70'/%3E%3Cpath d='M11 96 L11 88 L8 84 L2 88'/%3E%3Cpath d='M2 92 L11 96'/%3E%3Cpath d='M11 118 L11 126 L11 126 L8 126'/%3E%3Cpath d='M2 118 L11 114'/%3E%3Cpath d='M2 144 L5 144 L2 140 L8 144'/%3E%3Cpath d='M2 144 L11 148'/%3E%3Cpath d='M11 162 L8 162 L11 166 L2 170'/%3E%3Cpath d='M2 170 L11 174'/%3E%3Cpath d='M2 204 L2 200 L8 204'/%3E%3Cpath d='M5 214 L8 214 L2 214 L2 218'/%3E%3Cpath d='M8 244 L2 248 L8 248 L5 252'/%3E%3Cpath d='M2 248 L11 252'/%3E%3Cpath d='M2 282 L8 278 L5 274 L11 274'/%3E%3Cpath d='M2 274 L11 278'/%3E%3Cpath d='M11 308 L8 292 L11 308'/%3E%3Cpath d='M2 300 L11 296'/%3E%3C/g%3E%3C/svg%3E");
+  --page-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Cg fill='%23ff3a2e' fill-opacity='0.05' stroke-opacity='0.05'%3E%3Cpath d='M200.00 217.00 L396.00 200.00 L200.00 183.00 Z'/%3E%3Cpath d='M187.98 212.02 L304.65 304.65 L212.02 187.98 Z'/%3E%3Cpath d='M183.00 200.00 L200.00 396.00 L217.00 200.00 Z'/%3E%3Cpath d='M187.98 187.98 L95.35 304.65 L212.02 212.02 Z'/%3E%3Cpath d='M200.00 183.00 L4.00 200.00 L200.00 217.00 Z'/%3E%3Cpath d='M212.02 187.98 L95.35 95.35 L187.98 212.02 Z'/%3E%3Cpath d='M217.00 200.00 L200.00 4.00 L183.00 200.00 Z'/%3E%3Cpath d='M212.02 212.02 L304.65 95.35 L187.98 187.98 Z'/%3E%3Ccircle cx='200.0' cy='200.0' r='52.00' fill='none' stroke='%23ff3a2e' stroke-width='14.00'/%3E%3Ccircle cx='200.0' cy='200.0' r='18.00'/%3E%3C/g%3E%3C/svg%3E") center bottom -90px / 440px 440px no-repeat,
+    radial-gradient(70% 40% at 0% 0%, rgba(176, 77, 255, .13), transparent 70%), radial-gradient(80% 45% at 100% 100%, rgba(255, 58, 46, .15), transparent 70%),
+    radial-gradient(circle, rgba(255, 130, 60, .4) 0 1px, transparent 1.6px) 0 0 / 37px 41px, radial-gradient(circle, rgba(255, 58, 46, .3) 0 1px, transparent 1.6px) 13px 19px / 53px 47px;
+  --zone-bd: 1px solid var(--brass2);
+  --zone-bg: linear-gradient(135deg, var(--brass) 0 7px, transparent 7px) top left / 14px 14px no-repeat border-box,
+    linear-gradient(225deg, var(--brass) 0 7px, transparent 7px) top right / 14px 14px no-repeat border-box,
+    linear-gradient(45deg, var(--brass) 0 7px, transparent 7px) bottom left / 14px 14px no-repeat border-box,
+    linear-gradient(315deg, var(--brass) 0 7px, transparent 7px) bottom right / 14px 14px no-repeat border-box,
+    radial-gradient(circle, rgba(214, 165, 79, .75) 0 1.3px, transparent 1.8px) top 4px left 2px / 18px 8px repeat-x,
+    linear-gradient(180deg, #1b100c, #120a08 60%, #0e0806);
+  --zone-shadow: inset 0 0 0 2px #0c0605, inset 0 0 0 3px rgba(255, 58, 46, .35), inset 0 0 26px rgba(255, 58, 46, .06);
+  --row-bg: linear-gradient(180deg, #170d0a, #110908); --row-bd: 1px solid #3a2216; --row-shadow: inset 2px 0 0 var(--brass), inset 3px 0 0 rgba(255, 58, 46, .55);
+  --btn-bg: linear-gradient(180deg, #1f120d, #150b08); --btn-bd: #4a2c1b;
+  --plate-color: #f6d9a0; --plate-pad: 2px 22px 2px 10px; --plate-bg: linear-gradient(180deg, #b11c22, #7d0f14); --plate-tail: none;
+  --pri-bg: linear-gradient(180deg, #f6cf7a, #d6a54f 45%, #9a6a28); --pri-ink: #1a0b03; --pri-bd: #7a5128; --pri-font: var(--font-head);
+  --pri-clip: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 0 rgba(0, 0, 0, .25);
+  --total-color: #ff4a3a; --total-shadow: 0 0 10px rgba(255, 58, 46, .7), 0 0 26px rgba(255, 120, 40, .35);
+  --tab-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='9'%3E%3Cg fill='none' stroke='%23d6a54f' stroke-opacity='.8' stroke-width='1.6'%3E%3Crect x='1' y='2' width='11' height='5.5' rx='2.7'/%3E%3C/g%3E%3Cpath d='M11 4.75 H22' stroke='%23d6a54f' stroke-opacity='.8' stroke-width='1.6'/%3E%3Crect x='14' y='3.9' width='6' height='1.7' fill='%232a1408'/%3E%3C/svg%3E") left bottom 1px / 22px 9px repeat-x, linear-gradient(180deg, #1c100c, #0c0605);
+  --tab-bd: 1px solid #5a3a1c; --tab-on: var(--warp);
+}
+
+/* Warhammer 40,000 · Forces of the Imperium: Imperial gothic. Ultramarine blue under cathedral light, gothic window
+   tracery, reliquary panels with a double gold rule and gold studs, parchment-ribbon labels, purity seals before titles,
+   blackletter titles with Roman-capital labels, and one shaft of golden light from above when the look switches on. */
+[data-style="imperium"] {
+  --font-head: "UnifrakturCook", "Cinzel", Georgia, serif; --font-label: "Cinzel", Georgia, serif;
+  --head-case: none; --head-track: .01em; --head-weight: 700; --label-case: none; --label-track: .04em; --label-weight: 700;
+  --r: 0px; --rz: 0px; --row-r: 0px;
+  --gold: #e2b54c; --gold2: #9c7a2e; --parch: #e9dcbf;
+  --frame: var(--gold2); --frame2: var(--gold);
+  --tracery: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='120'%3E%3Cg fill='none' stroke='%23e2b54c' stroke-opacity='.07' stroke-width='1'%3E%3Cpath d='M6 120 V50 Q6 18 30 4 Q54 18 54 50 V120'/%3E%3Cpath d='M14 120 V56 Q14 34 30 22 Q46 34 46 56 V120'/%3E%3Cpath d='M30 22 V120'/%3E%3Ccircle cx='30' cy='44' r='7'/%3E%3C/g%3E%3C/svg%3E");
+  --page-bg: radial-gradient(70% 38% at 50% -6%, rgba(226, 181, 76, .17), transparent 72%), linear-gradient(180deg, transparent 55%, rgba(10, 22, 60, .55)), var(--tracery) 0 0 / 60px 120px;
+  --zone-bd: 1px solid var(--gold2);
+  --zone-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 L10 5 L5 10 L0 5 Z' fill='%23e2b54c'/%3E%3Cpath d='M5 2.6 L7.4 5 L5 7.4 L2.6 5 Z' fill='%230d1428'/%3E%3C/svg%3E") top 0 left 0 / 9px 9px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 L10 5 L5 10 L0 5 Z' fill='%23e2b54c'/%3E%3Cpath d='M5 2.6 L7.4 5 L5 7.4 L2.6 5 Z' fill='%230d1428'/%3E%3C/svg%3E") top 0 right 0 / 9px 9px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 L10 5 L5 10 L0 5 Z' fill='%23e2b54c'/%3E%3Cpath d='M5 2.6 L7.4 5 L5 7.4 L2.6 5 Z' fill='%230d1428'/%3E%3C/svg%3E") bottom 0 left 0 / 9px 9px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0 L10 5 L5 10 L0 5 Z' fill='%23e2b54c'/%3E%3Cpath d='M5 2.6 L7.4 5 L5 7.4 L2.6 5 Z' fill='%230d1428'/%3E%3C/svg%3E") bottom 0 right 0 / 9px 9px no-repeat,
+    linear-gradient(180deg, #121b33, #0d1428 55%, #0b1123);
+  --zone-shadow: inset 0 0 0 3px #0d1428, inset 0 0 0 4px rgba(226, 181, 76, .5);
+  --row-bg: linear-gradient(180deg, #10182e, #0c1325); --row-bd: 1px solid #26335a; --row-shadow: inset 2px 0 0 rgba(226, 181, 76, .75);
+  --btn-bg: linear-gradient(180deg, #16203b, #0f172c); --btn-bd: #34426d;
+  --plate-color: #3b1d0e; --plate-pad: 2px 16px; --plate-bg: linear-gradient(180deg, #f3e8cc, #d6c497); --plate-tail: none;
+  --pri-bg: linear-gradient(180deg, #f7dd8f, #e2b54c 45%, #a8812c); --pri-ink: #1a1203; --pri-bd: #8a6a22; --pri-font: var(--font-label);
+  --pri-clip: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  --pri-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 0 rgba(0, 0, 0, .2);
+  --total-color: #f0c85e; --total-shadow: 0 0 14px rgba(226, 181, 76, .45);
+  --tab-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='8'%3E%3Cpath d='M0 1.5 H20 M0 6.5 H20' stroke='%23e2b54c' stroke-opacity='.65' stroke-width='1'/%3E%3Cpath d='M10 1 L13 4 L10 7 L7 4 Z' fill='%23e2b54c'/%3E%3C/svg%3E") left bottom 1px / 20px 8px repeat-x, linear-gradient(180deg, #121b33, #080d1b);
+  --tab-bd: 1px solid #3a4777; --tab-on: var(--gold);
+}
+
 /* ------------------------------------------------------------------ applying the variables */
 html { background: var(--bg); }
 body { background: transparent; font-family: var(--font); font-size: var(--fs); font-weight: var(--body-weight); }
@@ -359,6 +454,67 @@ h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0
 @media (prefers-reduced-motion: reduce) {
   [data-style="necron"] body::after { display: none; }
   [data-style="necron"] .total, [data-style="necron"] .drawer-logo { animation: none; }
+}
+
+/* Tyranid touches */
+[data-style="tyranid"] ::selection { background: rgba(185, 120, 255, .4); }
+[data-style="tyranid"] h2 { color: #f1e5cb; }
+[data-style="tyranid"] h2::before { content: ''; flex: none; width: .95em; height: .95em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ff5c8a'%3E%3Cpath d='M5 22 C9 15 13 8 19 2 C15 9 11 16 7 23 Z'/%3E%3Cpath d='M1 18 C4 13 7 8 12 3 C9 9 6 14 3 19 Z' opacity='.8'/%3E%3Cpath d='M10 24 C13 19 17 13 23 8 C19 14 15 19 12 24 Z' opacity='.8'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+[data-style="tyranid"] h2::after { content: ''; flex: 1; min-width: 44px; height: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12'%3E%3Cpath d='M0 6 C8 2 14 10 22 6 S32 4 34 6' fill='none' stroke='%239b4fd6' stroke-width='1.2'/%3E%3Ccircle cx='36' cy='6' r='3.2' fill='%23ff5c8a'/%3E%3C/svg%3E") right center / 40px 12px no-repeat, linear-gradient(90deg, rgba(155, 79, 214, .75), rgba(155, 79, 214, .2)) left center / calc(100% - 38px) 1.2px no-repeat; }
+[data-style="tyranid"] h3, [data-style="tyranid"] h4 { clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+[data-style="tyranid"] .drawer { background-image: linear-gradient(90deg, transparent 55%, rgba(107, 58, 145, .2)), var(--veins); background-size: auto, 240px 240px; }
+[data-style="tyranid"] .drawer-item.on { color: #e9c6ff; background: linear-gradient(90deg, rgba(185, 120, 255, .18), transparent 85%); box-shadow: inset 3px 0 0 var(--flesh); }
+[data-style="tyranid"] body::after { content: ''; position: fixed; inset: -25vmax; z-index: 60; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle, transparent 0 20%, rgba(185, 120, 255, .5) 26%, rgba(255, 92, 138, .28) 29%, transparent 35%);
+  animation: ty-warp 1.7s cubic-bezier(.3, .1, .3, 1) .15s 1 both; }
+[data-style="tyranid"] .total, [data-style="tyranid"] .drawer-logo { animation: ty-throb 2.1s ease-out 1 both; }
+@keyframes ty-warp { 0% { transform: scale(.12); opacity: 1; } 70% { opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes ty-throb { 0%, 40% { color: #4a2a5e; text-shadow: none; } 58% { color: #fff; text-shadow: 0 0 24px #b978ff; } }
+
+/* Chaos touches */
+[data-style="chaos"] ::selection { background: rgba(255, 58, 46, .4); }
+[data-style="chaos"] h2 { text-shadow: 0 0 14px rgba(255, 58, 46, .3); }
+[data-style="chaos"] h2::before { content: ''; flex: none; width: 1em; height: 1em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23ff3a2e' fill-opacity='1' stroke-opacity='1'%3E%3Cpath d='M12.00 13.02 L23.76 12.00 L12.00 10.98 Z'/%3E%3Cpath d='M11.28 12.72 L18.28 18.28 L12.72 11.28 Z'/%3E%3Cpath d='M10.98 12.00 L12.00 23.76 L13.02 12.00 Z'/%3E%3Cpath d='M11.28 11.28 L5.72 18.28 L12.72 12.72 Z'/%3E%3Cpath d='M12.00 10.98 L0.24 12.00 L12.00 13.02 Z'/%3E%3Cpath d='M12.72 11.28 L5.72 5.72 L11.28 12.72 Z'/%3E%3Cpath d='M13.02 12.00 L12.00 0.24 L10.98 12.00 Z'/%3E%3Cpath d='M12.72 12.72 L18.28 5.72 L11.28 11.28 Z'/%3E%3Ccircle cx='12.0' cy='12.0' r='3.60' fill='none' stroke='%23ff3a2e' stroke-width='0.84'/%3E%3Ccircle cx='12.0' cy='12.0' r='1.08'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(0 0 4px rgba(255, 58, 46, .75)); }
+[data-style="chaos"] h2::after { content: ''; flex: 1; min-width: 44px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10'%3E%3Cpath d='M0 5 H14' stroke='%23b8893f' stroke-width='1'/%3E%3Cpath d='M4 5 L6 1 L7 5 Z M10 5 L11.5 9 L12.5 5 Z' fill='%23b8893f'/%3E%3C/svg%3E") left center / 14px 10px repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent); mask-image: linear-gradient(90deg, #000 40%, transparent); }
+[data-style="chaos"] h3, [data-style="chaos"] h4 { clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); }
+[data-style="chaos"] .drawer { background-image: var(--runes), var(--runes), var(--runes), radial-gradient(120% 40% at 0% 100%, rgba(255, 58, 46, .12), transparent 70%);
+  background-position: right 7px top 96px, right 7px top 408px, right 7px top 720px, 0 0; background-size: 14px 312px, 14px 312px, 14px 312px, auto; background-repeat: no-repeat; }
+[data-style="chaos"] .drawer-item.on { color: #ff6a5c; background: linear-gradient(90deg, rgba(255, 58, 46, .16), transparent 85%); box-shadow: inset 3px 0 0 var(--brass);
+  text-shadow: 0 0 10px rgba(255, 58, 46, .6); }
+[data-style="chaos"] body::after { content: ''; position: fixed; left: -5vw; right: -5vw; top: 32vh; height: 20vh; z-index: 60; pointer-events: none; mix-blend-mode: screen;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 104' preserveAspectRatio='none'%3E%3Cpath d='M0.0 52.0 L26.5 70.3 L56.4 76.9 L85.2 74.6 L99.7 55.6 L132.6 61.3 L164.6 38.3 L188.0 42.5 L212.9 54.3 L227.1 39.3 L246.7 66.3 L276.0 34.6 L306.0 32.3 L332.3 30.5 L346.4 59.5 L364.6 32.4 L398.2 57.0 L400.0 59.6' fill='none' stroke='%23ff3a2e' stroke-opacity='.35' stroke-width='9' stroke-linejoin='bevel'/%3E%3Cpath d='M0.0 52.0 L26.5 70.3 L56.4 76.9 L85.2 74.6 L99.7 55.6 L132.6 61.3 L164.6 38.3 L188.0 42.5 L212.9 54.3 L227.1 39.3 L246.7 66.3 L276.0 34.6 L306.0 32.3 L332.3 30.5 L346.4 59.5 L364.6 32.4 L398.2 57.0 L400.0 59.6' fill='none' stroke='%23b04dff' stroke-opacity='.45' stroke-width='4' stroke-linejoin='bevel'/%3E%3Cpath d='M0.0 52.0 L26.5 70.3 L56.4 76.9 L85.2 74.6 L99.7 55.6 L132.6 61.3 L164.6 38.3 L188.0 42.5 L212.9 54.3 L227.1 39.3 L246.7 66.3 L276.0 34.6 L306.0 32.3 L332.3 30.5 L346.4 59.5 L364.6 32.4 L398.2 57.0 L400.0 59.6' fill='none' stroke='%23ffe2c4' stroke-width='1.4' stroke-linejoin='bevel'/%3E%3C/svg%3E") center / 100% 100% no-repeat; transform-origin: left center; filter: drop-shadow(0 0 8px rgba(255, 58, 46, .85));
+  animation: ch-rift 1.8s ease-out .15s 1 both; }
+[data-style="chaos"] .total, [data-style="chaos"] .drawer-logo { animation: ch-burn 2.1s ease-out 1 both; }
+@keyframes ch-rift { 0% { transform: scaleX(0); opacity: 1; } 35% { transform: scaleX(1); opacity: 1; } 55% { opacity: .9; } 100% { transform: scale(1, .2); opacity: 0; } }
+@keyframes ch-burn { 0%, 40% { color: #4a1a14; text-shadow: none; } 58% { color: #ffd6a8; text-shadow: 0 0 22px #ff3a2e; } }
+
+/* Imperium touches */
+[data-style="imperium"] ::selection { background: rgba(226, 181, 76, .4); }
+[data-style="imperium"] h2 { color: #f3ead2; }
+[data-style="imperium"] h2::before { content: ''; flex: none; width: .8em; height: 1em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'%3E%3Cpath d='M8 13 L6 29 L9.5 26.5 L11 29.5 L12 14 Z M13 14 L15 29 L17 26.8 L19.5 29 L17 13 Z' fill='%23e9dcbf'/%3E%3Cpath d='M12 1.5 C15 1 18.5 2.5 20 5 C22.5 7.5 22 11.5 20 13.5 C18 16.5 14.5 17 12 16.5 C9 17 5.5 15.5 4 13 C2 10.5 2.5 6.5 4.5 4.5 C6.5 2 9.5 1.8 12 1.5 Z' fill='%23b3202a'/%3E%3Ccircle cx='12' cy='9' r='4.2' fill='none' stroke='%237c0f17' stroke-width='1.2'/%3E%3Cpath d='M12 6.2 V11.8 M10.2 6.2 H13.8 M10.2 11.8 H13.8' stroke='%237c0f17' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat; }
+[data-style="imperium"] h2::after { content: ''; flex: 1; min-width: 40px; height: 5px; opacity: .85;
+  background: linear-gradient(90deg, var(--gold), transparent) top / 100% 1px no-repeat, linear-gradient(90deg, var(--gold), transparent) bottom / 100% 1px no-repeat; }
+[data-style="imperium"] h3, [data-style="imperium"] h4 { clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%, 7px 50%); }
+[data-style="imperium"] .total, [data-style="imperium"] .big-num, [data-style="imperium"] .last .price { font-family: "Cinzel", Georgia, serif; font-weight: 700; }
+[data-style="imperium"] .drawer-logo { text-transform: none; letter-spacing: .02em; }
+[data-style="imperium"] .topbar-title { font-family: "Cinzel", Georgia, serif; }
+[data-style="imperium"] h2, [data-style="imperium"] .drawer-logo, [data-style="imperium"] .theme-name { font-variant-ligatures: none; font-feature-settings: "liga" 0, "dlig" 0, "clig" 0; }
+[data-style="imperium"] .drawer { background-image: linear-gradient(90deg, transparent 50%, rgba(226, 181, 76, .05)), var(--tracery); background-size: auto, 60px 120px; border-right: 3px double var(--gold2); }
+[data-style="imperium"] .drawer-item.on { color: var(--gold); background: linear-gradient(90deg, rgba(226, 181, 76, .14), transparent 85%); box-shadow: inset 3px 0 0 var(--gold); }
+[data-style="imperium"] body::after { content: ''; position: fixed; inset: 0; z-index: 60; pointer-events: none; mix-blend-mode: screen;
+  background: repeating-conic-gradient(from 150deg at 50% -12%, rgba(255, 226, 150, .2) 0deg 3deg, transparent 3deg 10deg);
+  -webkit-mask-image: radial-gradient(95% 80% at 50% 0%, #000, transparent 78%); mask-image: radial-gradient(95% 80% at 50% 0%, #000, transparent 78%);
+  animation: im-light 2.4s ease-in-out .1s 1 both; }
+[data-style="imperium"] .total, [data-style="imperium"] .drawer-logo { animation: im-gild 2.2s ease-out 1 both; }
+@keyframes im-light { 0% { opacity: 0; transform: translateY(-8%); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateY(0); } }
+@keyframes im-gild { 0%, 40% { color: #5a4a22; text-shadow: none; } 58% { color: #fff6d6; text-shadow: 0 0 22px #e2b54c; } }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-style="tyranid"] body::after, [data-style="chaos"] body::after, [data-style="imperium"] body::after { display: none; }
+  [data-style="tyranid"] .total, [data-style="tyranid"] .drawer-logo, [data-style="chaos"] .total, [data-style="chaos"] .drawer-logo,
+  [data-style="imperium"] .total, [data-style="imperium"] .drawer-logo { animation: none; }
 }
 
 /* the camera stays dark whatever the look */
