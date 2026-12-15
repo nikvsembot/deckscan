@@ -2,6 +2,7 @@
 // Data lives under users/{uid}/coll/{printingId} = {n, f} and users/{uid}/decks/{deckId}.
 import { FIREBASE_CONFIG, GOOGLE_CLIENT_ID } from './config.js';
 import { store } from './store.js';
+import { attachBuys } from './packs.js';
 
 let fb = null, auth = null, fsdb = null, unsubs = [];
 let fsReadyResolve; const fsReady = new Promise(r => { fsReadyResolve = r; });   // Firestore started (or failed: null)
@@ -184,6 +185,12 @@ async function attach(user) {
     sync.set({ joined });
     useLibrary(joined ? ['users', joined.host] : own);
   }, () => { sync.set({ joined: null }); useLibrary(own); }));
+  // Opened & bought (packs, boxes, decks, bought singles): always this account's own, also while in a shared library.
+  unsubs.push(attachBuys({
+    listen: cb => fb.onSnapshot(fb.collection(fsdb, ...own, 'buys'), snap => { const list = []; snap.forEach(d => list.push({ ...d.data(), id: d.id })); cb(list); }, () => {}),
+    put: rec => fb.setDoc(fb.doc(fsdb, ...own, 'buys', rec.id), rec).catch(() => {}),
+    del: id => fb.deleteDoc(fb.doc(fsdb, ...own, 'buys', id)).catch(() => {}),
+  }, user.uid));
   // Hosting: the invite settings and who has joined (users/{me}/meta/libShare = { code, name }, users/{me}/members/{uid}).
   unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...own, 'meta', 'libShare'), snap => {
     const x = snap.exists() ? snap.data() : null;

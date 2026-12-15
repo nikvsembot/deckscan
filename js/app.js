@@ -18,7 +18,7 @@ import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 import { GameView, gameInProgress } from './game.js';
 import { LifeView, lifeInProgress } from './lifegame.js';
 import { MicButton, voiceOK, matchCards, parseCardWords } from './voice.js';
-import { packs, onPacks, activePack, startPack, cancelPack, finishPack, logPast, deletePack, updatePack, loadFx, fxNow, paidEur, money as cash } from './packs.js';
+import { packs, onPacks, activePack, startPack, cancelPack, finishPack, saveBuy, deletePack, updatePack, loadFx, fxNow, paidEur, toEur, money as cash, CATALOG, KINDS, KIND_ICON, kindOf } from './packs.js';
 import { deckKey, placeKey, cleanPlace, placeLabel, locOf, cardPlaces, moveCopies, deckWant, boxStatus, allPlaces } from './places.js';
 
 // ---------------------------------------------------------------- helpers
@@ -695,10 +695,13 @@ function LookupSheet({ game, flip, onFlip, onClose }) {
   <//>`;
 }
 
-// ---------------------------------------------------------------- packs (opening tracker)
-let pendingPackOpen = false;   // Packs → "Open a pack": Scan opens the sheet when it mounts
+// ---------------------------------------------------------------- opened & bought: opening on Scan
+let pendingPackOpen = false;   // "Open a pack, box or deck" from the side menu / Opened & bought: Scan opens the sheet
+let pendingBought = false;     // "Add cards I bought" from the side menu: Opened & bought opens that sheet
+function openPackFlow() { pendingPackOpen = true; dispatchEvent(new Event('deckscan:open-pack')); }
 function usePacks() { const [, b] = useState(0); useEffect(() => onPacks(() => b(x => x + 1)), []); return packs(); }
 function useFx() { const [r, setR] = useState(fxNow()); useEffect(() => { let on = true; loadFx().then(x => on && setR(x)); return () => { on = false; }; }, []); return r; }
+const cardWord = k => `${k} card${k === 1 ? '' : 's'}`;
 const paidText = (p, rates) => {
   if (!p.paid) return 'price not set';
   if ((p.cur || 'JPY') === 'EUR') return cash(p.paid, 'EUR');
@@ -706,31 +709,66 @@ const paidText = (p, rates) => {
   return `${cash(p.paid, p.cur || 'JPY')}${e != null ? ` ≈ ${eur(e)}` : ''}`;
 };
 const lastPackCur = () => packs().list[0]?.cur || packs().active?.cur || 'JPY';
-const packProducts = game => {
-  const prev = [...new Set(packs().list.filter(x => x.game === game).map(x => x.product))];
-  const sets = (db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra).map(k => setName(k) + (game === 'mtg' ? ' Play Booster' : ' booster'));
-  return [...prev, ...sets.filter(x => !prev.includes(x))];
-};
-/** "What are you opening?" — product, how many packs, what you paid. */
-function OpenPackSheet({ game, onClose }) {
-  const last = packs().list.find(x => x.game === game);
-  const [product, setProduct] = useState(last?.product || '');
-  const [n, setN] = useState(last?.packs || 1);
-  const [paid, setPaid] = useState(last?.paid ? String(last.paid) : '');
-  const [cur, setCur] = useState(last?.cur || lastPackCur());
-  const go = () => { startPack({ game, product: product.trim() || 'Booster pack', packs: Math.max(1, +n || 1), paid: Math.max(0, +paid || 0), cur }); onClose(); };
-  return html`<${Sheet} title="Open a pack" onClose=${onClose}>
-    <p class="small muted">Every card you scan (or add by name) until you tap <b>Finish</b> counts toward this pack. Then you see what you pulled against what you paid.</p>
-    <label class="field">What are you opening?
-      <input class="input" list="pack-products" placeholder=${game === 'mtg' ? 'e.g. Secrets of Strixhaven Play Booster' : 'e.g. Welcome to Night City booster'} value=${product} onInput=${e => setProduct(e.target.value)} />
-      <datalist id="pack-products">${packProducts(game).map(x => html`<option value=${x} />`)}</datalist></label>
-    <div class="field">How many packs (a box = all its packs)
-      <div class="row gap"><${Stepper} value=${+n || 1} min=${1} max=${99} label="Packs" onChange=${d => setN(x => Math.max(1, Math.min(99, (+x || 1) + d)))} />
-        ${[1, 12, 24, 30, 36].map(k => html`<button class=${cx('chip', +n === k && 'on')} onClick=${() => setN(k)}>${k === 1 ? '1 pack' : `${k} (box)`}</button>`)}</div></div>
-    <div class="field">What you paid ${+n > 1 ? '(for all of them)' : ''}
-      <div class="row gap"><input class="input grow" type="number" inputmode="decimal" min="0" placeholder="0" value=${paid} onInput=${e => setPaid(e.target.value)} />
-        <div class="seg small pack-cur">${[['JPY', '¥'], ['EUR', '€']].map(([k, l]) => html`<button class=${cx(cur === k && 'on')} onClick=${() => setCur(k)}>${l}</button>`)}</div></div></div>
-    <button class="btn primary big" onClick=${go}><${Icon} name="packs" /> Start opening</button>
+const CurPick = ({ cur, setCur }) => html`<div class="seg small pack-cur">${[['JPY', '¥'], ['EUR', '€']].map(([k, l]) => html`<button class=${cx(cur === k && 'on')} onClick=${() => setCur(k)}>${l}</button>`)}</div>`;
+/** Which printing a deck's card came as: the product's own set (starter deck numbers), else the main retail set, else the first. */
+function pickPrinting(cardId, prod, game) {
+  const prs = db.prByCard.get(cardId) || [];
+  const beta = /beta/i.test(prod?.name || '');
+  return (prod?.set && prs.find(p => p.set === prod.set))
+    || (game === 'cyberpunk' && prs.find(p => p.set === (beta ? 'welcometonightcitybeta' : 'welcometonightcityretail')))
+    || prs[0];
+}
+/** Saved decks that are this product's list (e.g. "The Heist" for The Heist – Retail Starter Deck). */
+function deckChoices(game, prod, product) {
+  const key = (prod?.deck || product || '').toLowerCase().trim();
+  if (!key) return [];
+  return Object.values(store.state.decks || {}).filter(d => deckGame(d) === game && (d.name.toLowerCase().includes(key) || (key.length > 6 && key.includes(d.name.toLowerCase()))));
+}
+/** "What are you opening?" — a pack, a box (of N packs), a starter deck / precon or something else; then scan it, or add a deck's whole list. */
+function OpenPackSheet({ game, onClose, onStarted, onDeckDone }) {
+  const cat = CATALOG[game] || [];
+  const last = packs().list.find(x => x.game === game && kindOf(x) !== 'singles');
+  const [kind, setKind] = useState(last && kindOf(last) !== 'singles' ? kindOf(last) : 'pack');
+  const [product, setProduct] = useState(last?.product || cat.find(x => x.kind === 'pack')?.name || '');
+  const prod = cat.find(x => x.name === product);
+  const [qty, setQty] = useState(1);
+  const [perBox, setPerBox] = useState(prod?.packs > 1 ? prod.packs : 24);
+  const [paid, setPaid] = useState('');
+  const [cur, setCur] = useState(lastPackCur());
+  const [fresh, setFresh] = useState(true);
+  const pickKind = k => { setKind(k); const first = cat.find(x => x.kind === k); setProduct(first?.name || ''); if (first?.packs > 1) setPerBox(first.packs); };
+  const pickProduct = x => { setProduct(x.name); if (x.packs > 1) setPerBox(x.packs); };
+  const decks = kind === 'deck' ? deckChoices(game, prod, product) : [];
+  const packsTotal = kind === 'box' ? qty * perBox : kind === 'pack' ? qty : 0;
+  const base = () => ({ game, kind, product: product.trim() || KINDS.find(k => k[0] === kind)[1], qty, packs: packsTotal, paid: Math.max(0, +paid || 0), cur });
+  const go = () => { startPack(base()); onStarted({ fresh }); onClose(); };
+  const openDeck = d => {
+    const cards = [];
+    for (const [cid, n] of deckWant(d)) {
+      const pid = pickPrinting(cid, prod, game); if (!pid) continue;
+      const k = n * qty;
+      store.add(pid.id, k, false);
+      cards.push({ pid: pid.id, foil: false, n: k, v: (price(pid.id) || 0) * k });
+    }
+    onDeckDone(saveBuy({ ...base(), at: Date.now(), cards, fromDeck: d.name })); onClose();
+  };
+  const unit = { pack: ['pack', 'packs'], box: ['box', 'boxes'], deck: ['deck', 'decks'], other: ['item', 'items'] }[kind];
+  return html`<${Sheet} title="What are you opening?" onClose=${onClose}>
+    <div class="open-kinds">${KINDS.map(([k, l]) => html`<button class=${cx('open-kind', kind === k && 'on')} aria-pressed=${kind === k} onClick=${() => pickKind(k)}><span>${KIND_ICON[k]}</span>${l}</button>`)}</div>
+    ${cat.some(x => x.kind === kind) && html`<div class="open-prods">${cat.filter(x => x.kind === kind).map(x => html`<button class=${cx('open-prod', product === x.name && 'on')} onClick=${() => pickProduct(x)}>
+      ${x.name}${x.kind === 'box' ? html`<small>${x.packs} packs</small>` : ''}</button>`)}</div>`}
+    <input class="input" placeholder="…or type what it is" value=${prod ? '' : product} onInput=${e => setProduct(e.target.value)} aria-label="Product name" />
+    <div class="row gap open-qty"><span class="grow">How many ${unit[1]}</span><${Stepper} value=${qty} min=${1} max=${99} label=${`How many ${unit[1]}`} onChange=${d => setQty(x => Math.max(1, Math.min(99, x + d)))} /></div>
+    ${kind === 'box' && html`<div class="row gap open-qty"><span class="grow small muted">Packs in a box</span><${Stepper} value=${perBox} min=${1} max=${60} label="Packs in a box" onChange=${d => setPerBox(x => Math.max(1, Math.min(60, x + d)))} /></div>
+      <p class="small muted">${qty} ${qty === 1 ? 'box' : 'boxes'} = ${packsTotal} packs</p>`}
+    <div class="field">What you paid${qty > 1 ? ` for all ${qty}` : ''}
+      <div class="row gap"><input class="input grow" type="number" inputmode="decimal" min="0" placeholder="0" value=${paid} onInput=${e => setPaid(e.target.value)} /><${CurPick} cur=${cur} setCur=${setCur} /></div></div>
+    ${kind === 'deck' && html`<div class="open-deck">${decks.length
+      ? html`<p class="small">Its list is saved in Decks, so it can go into your collection in one tap — no scanning:</p>
+        ${decks.map(d => { const k = [...deckWant(d).values()].reduce((a, b) => a + b, 0) * qty; return html`<button class="btn primary" onClick=${() => openDeck(d)}>🃏 Add all ${k} cards of “${d.name}”</button>`; })}`
+      : html`<p class="small muted">No deck with this name is saved in Decks, so scan its cards (or import its list in Decks first, then it can be added in one tap).</p>`}</div>`}
+    <label class="lg-check"><input type="checkbox" checked=${fresh} onChange=${e => setFresh(e.target.checked)} /> Start a new scan session and turn on the camera</label>
+    <button class=${cx('btn big', kind === 'deck' && decks.length ? '' : 'primary')} onClick=${go}><${Icon} name="scan" /> ${kind === 'deck' && decks.length ? 'Scan the cards instead' : 'Start opening — scan the cards'}</button>
   <//>`;
 }
 function PackBanner({ a, session, rates, onFinish, onCancel }) {
@@ -738,25 +776,25 @@ function PackBanner({ a, session, rates, onFinish, onCancel }) {
   const mine = session.filter(e => e.pack === a.id);
   const v = mine.reduce((s, e) => s + (price(e.pid, e.foil) || 0) * (e.n || 1), 0), k = mine.reduce((s, e) => s + (e.n || 1), 0);
   return html`<div class="pack-banner">
-    <div class="grow"><div class="small muted">📦 Opening${a.packs > 1 ? ` ${a.packs} packs` : ''}</div><b>${a.product}</b>
-      <div class="small">${k} card${k === 1 ? '' : 's'} · <b>${eur(v)}</b> pulled · paid ${paidText(a, rates)}</div></div>
+    <div class="grow"><div class="small muted">${KIND_ICON[kindOf(a)]} Opening${a.qty > 1 ? ` ${a.qty}×` : ''}${a.packs > 1 ? ` · ${a.packs} packs` : ''}</div><b>${a.product}</b>
+      <div class="small">${cardWord(k)} · <b>${eur(v)}</b> pulled · paid ${paidText(a, rates)}</div></div>
     ${sure ? html`<div class="col-end"><button class="btn small danger" onClick=${() => { onCancel(); setSure(false); }}>Stop, don't save</button><button class="btn small" onClick=${() => setSure(false)}>Keep</button></div>`
       : html`<div class="col-end"><button class="btn primary" onClick=${onFinish}>Finish</button><button class="link small" onClick=${() => setSure(true)}>Cancel…</button></div>`}
   </div>`;
 }
-/** After Finish: paid vs pulled, the best pulls. */
+/** After Finish (or a deck added from its list): paid vs pulled, the best pulls. */
 function PackResult({ rec, rates, onClose, onAgain }) {
   const pe = paidEur(rec, rates), diff = pe != null && rec.paid ? rec.value - pe : null;
   const top = [...rec.cards].sort((a, b) => b.v - a.v).slice(0, 5);
   return html`<${Sheet} title=${rec.product} onClose=${onClose}>
     <div class="pack-verdict">
-      <div><div class="label">Pulled</div><div class="total">${eur(rec.value)}</div><div class="small muted">${rec.cards.reduce((s, c) => s + c.n, 0)} cards</div></div>
+      <div><div class="label">Pulled</div><div class="total">${eur(rec.value)}</div><div class="small muted">${cardWord(rec.cards.reduce((s, c) => s + c.n, 0))}</div></div>
       <div><div class="label">Paid</div><div class="sub-total">${rec.paid ? paidText(rec, rates) : '—'}</div></div>
     </div>
     ${diff != null && html`<p class=${cx('pack-diff', diff >= 0 ? 'up' : 'down')}>${diff >= 0 ? `+${eur(diff)} — worth more than you paid 🎉` : `−${eur(-diff)} — worth less than you paid`}</p>`}
     ${top.length > 0 && html`<h4>Best pulls</h4><div class="list">${top.map(c => html`<div class="lib-row"><${Thumb} pid=${c.pid} small />
       <span class="grow">${c.n > 1 ? `${c.n}× ` : ''}${fullName(cardOf(c.pid))}${c.foil ? ' ★' : ''}</span><b>${eur(c.v)}</b></div>`)}</div>`}
-    <p class="small muted">Saved under ☰ → Packs.</p>
+    <p class="small muted">Saved in ☰ → Opened & bought.</p>
     <div class="row gap"><button class="btn primary grow" onClick=${onAgain}>Open another</button><button class="btn grow" onClick=${onClose}>Done</button></div>
   <//>`;
 }
@@ -766,6 +804,7 @@ function ScanView() {
   const s = useStore();
   const rootRef = useRef(null), videoRef = useRef(null), guideRef = useRef(null), scRef = useRef(null);
   const [cam, setCam] = useState('off');
+  const camRef = useRef('off'); camRef.current = cam;
   const [err, setErr] = useState('');
   const [st, setSt] = useState({ state: 'idle', info: null });
   const [paused, setPaused] = useState(false);
@@ -778,7 +817,12 @@ function ScanView() {
   const P = usePacks(), rates = useFx();
   const [packSheet, setPackSheet] = useState(false);
   const [packDone, setPackDone] = useState(null);
-  useEffect(() => { if (pendingPackOpen) { pendingPackOpen = false; setPackSheet(true); } }, []);
+  useEffect(() => {
+    const h = () => { if (!pendingPackOpen) return; pendingPackOpen = false; if (activePack()) toast('Finish the one you’re opening first (Finish, above your cards).'); else setPackSheet(true); };
+    h(); addEventListener('deckscan:open-pack', h); return () => removeEventListener('deckscan:open-pack', h);
+  }, []);
+  // "Start a new scan session and turn on the camera" (the user's ask: pick what you're opening → scanner + new session)
+  const startedOpening = ({ fresh }) => { if (!fresh) return; store.sessionClear(); store.set({ scanQty: 1 }); setMode('add'); if (camRef.current !== 'on' && camRef.current !== 'starting') start(); };
   const finishOpen = () => {
     const a = activePack(); if (!a) return null;
     const cards = store.state.session.filter(e => e.pack === a.id).map(e => ({ pid: e.pid, foil: !!e.foil, n: e.n || 1, v: (price(e.pid, e.foil) || 0) * (e.n || 1) }));
@@ -946,7 +990,7 @@ function ScanView() {
       </div>` : html`<p class="muted center small">Scanned cards appear here with their Cardmarket price.</p>`}
       <div class="row gap">
         <button class="btn grow" onClick=${() => setManual(true)}><${Icon} name="search" size="18" /> Add by name</button>
-        ${!P.active && mode === 'add' && html`<button class="btn grow" onClick=${() => setPackSheet(true)}><${Icon} name="packs" size="18" /> Open a pack</button>`}
+        ${!P.active && mode === 'add' && html`<button class="btn grow" onClick=${() => setPackSheet(true)}><${Icon} name="packs" size="18" /> Open a pack, box or deck</button>`}
       </div>
       ${session.length > 1 && html`<div class="session-list">${session.slice(1, 40).map(e => {
         const c = cardOf(e.pid), p = db.prById.get(e.pid);
@@ -961,9 +1005,8 @@ function ScanView() {
     ${editing && html`<${CardSheet} cardId=${editing} focus=${last?.pid} onClose=${() => setEditing(null)} />`}
     ${confirmClear && html`<${Confirm} text=${`Start a new session? The running total resets to €0 and copies per scan go back to ×1. Your cards stay in the collection.${P.active ? ` The pack you're opening (${P.active.product}) is finished first.` : ''}`} yes="New session"
       onYes=${() => { if (activePack()) finishOpen(); store.sessionClear(); store.set({ scanQty: 1 }); }} onClose=${() => setConfirmClear(false)} />`}
-    ${packSheet && html`<${OpenPackSheet} game=${game} onClose=${() => setPackSheet(false)} />`}
-    ${packDone && html`<${PackResult} rec=${packDone} rates=${rates} onClose=${() => setPackDone(null)}
-      onAgain=${() => { const r = packDone; setPackDone(null); startPack({ game: r.game, product: r.product, packs: r.packs, paid: r.paid, cur: r.cur }); }} />`}
+    ${packSheet && html`<${OpenPackSheet} game=${game} onClose=${() => setPackSheet(false)} onStarted=${startedOpening} onDeckDone=${setPackDone} />`}
+    ${packDone && html`<${PackResult} rec=${packDone} rates=${rates} onClose=${() => setPackDone(null)} onAgain=${() => { setPackDone(null); setPackSheet(true); }} />`}
   </div>`;
 }
 
@@ -1406,7 +1449,17 @@ function DecksView() {
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
-    <div class="list">${decks.map(d => {
+    ${(() => {
+      // Sections by deck box (the user: "fully made, sharing/not complete and empty"): all its cards in its box / some / none.
+      const box = new Map(decks.map(d => [d.id, boxStatus(d, s.coll)]));
+      const groups = [['full', '✓ Fully made', 'every card is in its deck box'], ['part', '◐ Sharing / not complete', 'some cards are in its box — the rest are in another deck’s box, not placed or not owned'], ['empty', '○ Empty', 'nothing in its deck box yet']]
+        .map(([k, title, sub]) => [k, title, sub, decks.filter(d => { const b = box.get(d.id); const st = b.need && b.boxed >= b.need ? 'full' : b.boxed > 0 ? 'part' : 'empty'; return st === k; })]);
+      return groups.filter(g => g[3].length).map(([k, title, sub, ds]) => html`<h4 class=${'deck-sec ' + k}>${title} <span class="muted">${ds.length}</span></h4>
+        <p class="small muted deck-sec-sub">${sub}</p>
+        <div class="list">${ds.map(d => deckRow(d, box.get(d.id)))}</div>`);
+    })()}
+  </div>`;
+  function deckRow(d, b) {
       const chk = checkDeck(d), need = deckNeeds(d, s.coll);
       const split = deckColorSplit(d);
       return html`<button class="deck-row" onClick=${() => setEdit(d.id)}>
@@ -1414,12 +1467,12 @@ function DecksView() {
         <div class="grow left"><div class="name">${d.name}</div>
           ${(split.parts.length > 0 || split.code.length > 0) && html`<div class="small"><${DeckColors} split=${split} /></div>`}
           <div class="small muted">${deckGame(d) === 'mtg' ? MTG_FORMATS[d.format || 'limited'].name : (d.legends || []).map(id => db.cardById.get(id)?.n).filter(Boolean).join(' · ') || 'No Legends yet'}</div>
-          <div class="small">${chk.mainCount} cards · ${need.ownedCopies}/${need.totalCopies} owned</div></div>
+          <div class="small">${chk.mainCount} cards · ${need.ownedCopies}/${need.totalCopies} owned</div>
+          ${b.need > 0 && html`<div class=${cx('deck-box-line', b.boxed >= b.need ? 'full' : b.boxed ? 'part' : '')}>🗃️ In its deck box: <b>${b.boxed}/${b.need}</b></div>`}</div>
         <div class="col-end">${chk.legal ? html`<span class="ok-badge"><${Icon} name="check" size="14" /> Legal</span>` : html`<span class="bad-badge">${chk.problems} issue${chk.problems === 1 ? '' : 's'}</span>`}
           ${need.missingCost > 0 && html`<span class="small">Missing ${eur(need.missingCost)}</span>`}</div>
       </button>`;
-    })}</div>
-  </div>`;
+  }
 }
 
 /** Light formatting for guides: ## headings, - bullets, 1. steps, **bold**, paragraphs. */
@@ -1656,57 +1709,76 @@ function DeckEditor({ deck, onBack }) {
   </div>`;
 }
 
-// ---------------------------------------------------------------- PACKS (☰ → Packs): every pack opened
-const valueNow = rec => rec.cards.reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0);
-const fmtDay = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// ---------------------------------------------------------------- OPENED & BOUGHT (☰): packs, boxes, decks opened; singles bought
+const valueNow = rec => (rec.cards || []).reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0);
+const fmtDay = t => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'date not set');
+const dayInput = t => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
+const fromDay = v => (v ? new Date(v + 'T12:00').getTime() : null);
+const nCards = rec => (rec.cards || []).reduce((a, c) => a + c.n, 0);
+/** Put bought cards that arrived into the collection. */
+function arrive(rec) { for (const c of rec.cards || []) store.add(c.pid, c.n, !!c.foil); updatePack(rec.id, { status: 'done', arrived: Date.now(), inColl: true }); }
 function PacksView() {
   const s = useStore();
   const game = useGame(s);
   const P = usePacks(), rates = useFx();
   const [open, setOpen] = useState(null);
-  const [past, setPast] = useState(false);
-  const list = P.list.filter(x => x.game === game);
-  const tot = list.reduce((t, x) => {
-    const pe = paidEur(x, rates);
-    t.packs += x.packs || 1; t.then += x.value || 0; t.now += valueNow(x);
-    if (x.paid) { if (pe == null) t.unknown++; else t.paidE += pe; t.paid[x.cur || 'JPY'] = (t.paid[x.cur || 'JPY'] || 0) + x.paid; }
+  const [sheet, setSheet] = useState(null);   // 'bought' | 'past'
+  const [show, setShow] = useState('all');   // all | opened | bought
+  useEffect(() => { const h = () => { if (pendingBought) { pendingBought = false; setSheet('bought'); } }; h(); addEventListener('deckscan:bought', h); return () => removeEventListener('deckscan:bought', h); }, []);
+  const mine = P.list.filter(x => x.game === game);
+  const coming = mine.filter(x => x.status === 'coming');
+  const list = mine.filter(x => x.status !== 'coming' && (show === 'all' || (show === 'bought') === (kindOf(x) === 'singles')));
+  const tot = mine.reduce((t, x) => {
+    const pe = paidEur(x, rates), k = kindOf(x);
+    if (k === 'singles') t.cards += nCards(x); else if (k === 'deck') t.decks += x.qty || 1; else t.packs += x.packs || (x.qty || 1);
+    if (x.status !== 'coming') t.now += valueNow(x);
+    if (x.paid && x.status !== 'coming') { if (pe != null) t.paidE += pe; t.paid[x.cur || 'JPY'] = (t.paid[x.cur || 'JPY'] || 0) + x.paid; }
     return t;
-  }, { packs: 0, then: 0, now: 0, paidE: 0, unknown: 0, paid: {} });
-  const byProduct = Object.values(list.reduce((m, x) => {
-    const k = x.product; const r = (m[k] ||= { product: k, packs: 0, then: 0, paidE: 0, paidN: 0 });
-    r.packs += x.packs || 1; r.then += x.value || 0; const pe = paidEur(x, rates); if (x.paid && pe != null) { r.paidE += pe; r.paidN += x.packs || 1; }
+  }, { packs: 0, decks: 0, cards: 0, now: 0, paidE: 0, paid: {} });
+  const byProduct = Object.values(mine.filter(x => ['pack', 'box'].includes(kindOf(x))).reduce((m, x) => {
+    const k = x.product.replace(/ booster (pack|box)$/i, '').replace(/ (Play|Collector) Booster( box)?$/i, ' $1 Booster');
+    const r = (m[k] ||= { product: k, packs: 0, then: 0, paidE: 0, paidN: 0 });
+    const n = x.packs || x.qty || 1; r.packs += n; r.then += x.value || 0;
+    const pe = paidEur(x, rates); if (x.paid && pe != null) { r.paidE += pe; r.paidN += n; }
     return m;
   }, {})).sort((a, b) => b.packs - a.packs);
-  const best = rec => [...rec.cards].sort((a, b) => b.v - a.v)[0];
+  const best = rec => [...(rec.cards || [])].sort((a, b) => b.v - a.v)[0];
   const net = tot.paidE ? tot.now - tot.paidE : null;
+  const row = x => { const b = best(x), k = kindOf(x), pe = paidEur(x, rates), v = x.status === 'coming' ? valueNow(x) : x.value;
+    return html`<button class="lib-row pack-row" onClick=${() => setOpen(x.id)}>
+      ${b ? html`<${Thumb} pid=${b.pid} />` : html`<div class="thumb pack-ph">${KIND_ICON[k]}</div>`}
+      <div class="grow left"><div class="name">${KIND_ICON[k]} ${x.product}${x.qty > 1 && k !== 'singles' ? ` ×${x.qty}` : ''}</div>
+        <div class="small muted">${fmtDay(x.at)}${x.past ? ' · logged later' : ''} · ${cardWord(nCards(x))}${k === 'box' && x.packs ? ` · ${x.packs} packs` : ''}${b && k !== 'singles' ? ` · best: ${cardOf(b.pid)?.n || ''}` : ''}</div>
+        <div class="small">paid ${paidText(x, rates)}${x.status === 'coming' ? html` · <b class="pack-coming">🚚 on the way</b>` : ''}</div></div>
+      <div class="right"><b>${eur(v)}</b>${x.paid && pe != null ? html`<div class=${cx('small pack-diff', v >= pe ? 'up' : 'down')}>${v >= pe ? '+' : '−'}${eur(Math.abs(v - pe))}</div>` : ''}</div>
+    </button>`; };
   return html`<div class="page packs-page">
     <${GameSwitch} value=${game} onChange=${setGame} />
+    <div class="buy-acts">
+      ${P.active ? html`<a class="btn primary" href="#scan">${KIND_ICON[kindOf(P.active)]} Opening ${P.active.product} — go to Scan</a>`
+        : html`<button class="btn primary big" onClick=${openPackFlow}>📦 Open a pack, box or deck</button>`}
+      <button class="btn big" onClick=${() => setSheet('bought')}>🛒 Add cards I bought</button>
+      <button class="btn" onClick=${() => setSheet('past')}>＋ Log something I opened before</button>
+    </div>
     <div class="stat-row pack-tot">
-      <div><div class="label">${list.length ? `${tot.packs} pack${tot.packs === 1 ? '' : 's'} opened` : 'No packs yet'}</div>
-        <div class="total">${eur(tot.now)}</div><div class="small muted">pulled, at today's prices${Math.abs(tot.now - tot.then) >= 0.01 ? ` (${eur(tot.then)} when opened)` : ''}</div></div>
-      <div class="right"><div class="label">Paid</div><div class="sub-total">${Object.entries(tot.paid).map(([c, v]) => cash(v, c)).join(' + ') || '—'}</div>
+      <div><div class="label">${[tot.packs && `${tot.packs} pack${tot.packs === 1 ? '' : 's'}`, tot.decks && `${tot.decks} deck${tot.decks === 1 ? '' : 's'}`, tot.cards && `${tot.cards} bought`].filter(Boolean).join(' · ') || 'Nothing yet'}</div>
+        <div class="total">${eur(tot.now)}</div><div class="small muted">worth today${coming.length ? ' · what’s on the way isn’t counted yet' : ''}</div></div>
+      <div class="right"><div class="label">Spent</div><div class="sub-total">${Object.entries(tot.paid).map(([c, v]) => cash(v, c)).join(' + ') || '—'}</div>
         ${tot.paid.JPY && tot.paidE ? html`<div class="small muted">≈ ${eur(tot.paidE)}</div>` : ''}
         ${net != null && html`<div class=${cx('pack-diff small', net >= 0 ? 'up' : 'down')}>${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}</div>`}</div>
     </div>
-    ${P.active && html`<p class="small">📦 Opening now: <b>${P.active.product}</b> — <a href="#scan">finish it on Scan</a>.</p>`}
-    <div class="row gap">
-      ${!P.active && html`<button class="btn primary grow" onClick=${() => { pendingPackOpen = true; location.hash = '#scan'; }}><${Icon} name="packs" size="18" /> Open a pack</button>`}
-      <button class="btn grow" onClick=${() => setPast(true)}>＋ Log one I opened before</button>
-    </div>
-    ${byProduct.length > 0 && html`<h4>By product</h4><div class="list">${byProduct.map(r => html`<div class="pack-prod">
+    ${coming.length > 0 && html`<h4>🚚 On the way</h4><div class="list">${coming.map(x => html`<div class="coming-row">${row(x)}
+      <button class="btn small primary" onClick=${() => arrive(x)}>It arrived — add ${cardWord(nCards(x))} to my collection</button></div>`)}</div>`}
+    ${mine.length > 0 && html`<div class="chips buy-show">${[['all', 'All'], ['opened', 'Opened'], ['bought', 'Bought']].map(([k, l]) => html`<button class=${cx('chip', show === k && 'on')} onClick=${() => setShow(k)}>${l}</button>`)}</div>`}
+    ${show !== 'bought' && byProduct.length > 0 && html`<h4>Packs by product</h4><div class="list">${byProduct.map(r => html`<div class="pack-prod">
       <span class="grow"><b>${r.product}</b><div class="small muted">${r.packs} pack${r.packs === 1 ? '' : 's'}${r.paidN ? ` · paid ${eur(r.paidE / r.paidN)} a pack` : ''}</div></span>
       <span class="right"><b>${eur(r.then / r.packs)}</b><div class="small muted">pulled a pack</div></span></div>`)}</div>`}
-    ${list.length > 0 && html`<h4>Every opening</h4><div class="list">${list.map(x => { const b = best(x); return html`<button class="lib-row pack-row" onClick=${() => setOpen(x.id)}>
-      ${b ? html`<${Thumb} pid=${b.pid} />` : html`<div class="thumb pack-ph">📦</div>`}
-      <div class="grow left"><div class="name">${x.product}${x.packs > 1 ? ` ×${x.packs}` : ''}</div>
-        <div class="small muted">${fmtDay(x.at)}${x.past ? ' · logged later' : ''} · ${(k => `${k} card${k === 1 ? '' : 's'}`)(x.cards.reduce((a, c) => a + c.n, 0))}${b ? ` · best: ${cardOf(b.pid)?.n || ''}` : ''}</div>
-        <div class="small">paid ${paidText(x, rates)}</div></div>
-      <div class="right"><b>${eur(x.value)}</b>${(() => { const pe = paidEur(x, rates); return x.paid && pe != null ? html`<div class=${cx('small pack-diff', x.value >= pe ? 'up' : 'down')}>${x.value >= pe ? '+' : '−'}${eur(Math.abs(x.value - pe))}</div>` : ''; })()}</div>
-    </button>`; })}</div>`}
-    ${!list.length && html`<p class="muted">Open a pack on Scan: tap <b>Open a pack</b>, scan what came out, tap <b>Finish</b>. Packs you opened before can be logged too.</p>`}
-    ${rates?.rates?.JPY && html`<p class="small muted">¥ → € at the European Central Bank rate of ${rates.date}: €1 = ¥${rates.rates.JPY.toFixed(2)}. Prices are Cardmarket trend prices in €.</p>`}
+    ${list.length > 0 && html`<h4>${show === 'bought' ? 'Bought' : show === 'opened' ? 'Opened' : 'Everything'}</h4><div class="list">${list.map(row)}</div>`}
+    ${!mine.length && html`<p class="muted">Tap <b>Open a pack, box or deck</b>, pick what it is, and scan what came out — then you see what you pulled against what you paid. Cards bought on their own go under <b>Add cards I bought</b>.</p>`}
+    ${rates?.rates?.JPY && html`<p class="small muted">¥ → € at the European Central Bank rate of ${rates.date}: €1 = ¥${rates.rates.JPY.toFixed(2)}. Card values are Cardmarket trend prices in €.</p>`}
     ${open && P.list.some(x => x.id === open) && html`<${PackDetail} rec=${P.list.find(x => x.id === open)} rates=${rates} onClose=${() => setOpen(null)} />`}
-    ${past && html`<${LogPastSheet} game=${game} onClose=${() => setPast(false)} />`}
+    ${sheet === 'bought' && html`<${BoughtSheet} game=${game} onClose=${() => setSheet(null)} />`}
+    ${sheet === 'past' && html`<${LogPastSheet} game=${game} onClose=${() => setSheet(null)} />`}
   </div>`;
 }
 function PackDetail({ rec, rates, onClose }) {
@@ -1715,63 +1787,112 @@ function PackDetail({ rec, rates, onClose }) {
   const [editPaid, setEditPaid] = useState(false);
   const [paid, setPaid] = useState(String(rec.paid || ''));
   const [cur, setCur] = useState(rec.cur || 'JPY');
-  const cards = [...rec.cards].sort((a, b) => b.v - a.v);
+  const k = kindOf(rec), cards = [...(rec.cards || [])].sort((a, b) => b.v - a.v);
   const now = valueNow(rec);
-  return html`<${Sheet} title=${`${rec.product}${rec.packs > 1 ? ` ×${rec.packs}` : ''}`} onClose=${onClose}>
-    <p class="small muted">${fmtDay(rec.at)}${rec.past ? ' · logged later (value when logged)' : ''}</p>
+  return html`<${Sheet} title=${`${KIND_ICON[k]} ${rec.product}${rec.qty > 1 && k !== 'singles' ? ` ×${rec.qty}` : ''}`} onClose=${onClose}>
+    <div class="row gap"><label class="field grow">Date<input class="input" type="date" value=${dayInput(rec.at)} onChange=${e => updatePack(rec.id, { at: fromDay(e.target.value) })} /></label>
+      ${rec.seller && html`<div class="field">Seller<div><b>${rec.seller}</b></div></div>`}</div>
+    ${rec.status === 'coming' && html`<div class="coming-box"><b>🚚 On the way</b> — these cards aren't in your collection yet.
+      <button class="btn primary" onClick=${() => { arrive(rec); }}>It arrived — add them to my collection</button></div>`}
+    ${rec.past && html`<p class="small muted">Logged later — the value is from when it was logged.</p>`}
     <div class="pack-verdict">
-      <div><div class="label">Pulled</div><div class="total">${eur(rec.value)}</div><div class="small muted">${Math.abs(now - rec.value) >= 0.01 ? `${eur(now)} today` : 'same today'}</div></div>
-      <div><div class="label">Paid</div><div class="sub-total">${rec.paid ? paidText(rec, rates) : '—'}</div><button class="link small" onClick=${() => setEditPaid(!editPaid)}>Change</button></div>
+      <div><div class="label">${k === 'singles' ? 'Worth' : 'Pulled'}</div><div class="total">${eur(rec.status === 'coming' ? now : rec.value)}</div>
+        <div class="small muted">${rec.status !== 'coming' && Math.abs(now - rec.value) >= 0.01 ? `${eur(now)} today` : 'today'}</div></div>
+      <div><div class="label">Paid</div><div class="sub-total">${rec.paid ? paidText(rec, rates) : '—'}</div>${rec.ship ? html`<div class="small muted">incl. ${cash(rec.ship, rec.cur || 'JPY')} shipping</div>` : ''}
+        <button class="link small" onClick=${() => setEditPaid(!editPaid)}>Change</button></div>
     </div>
     ${editPaid && html`<div class="row gap"><input class="input grow" type="number" inputmode="decimal" min="0" value=${paid} onInput=${e => setPaid(e.target.value)} />
-      <div class="seg small pack-cur">${[['JPY', '¥'], ['EUR', '€']].map(([k, l]) => html`<button class=${cx(cur === k && 'on')} onClick=${() => setCur(k)}>${l}</button>`)}</div>
+      <${CurPick} cur=${cur} setCur=${setCur} />
       <button class="btn primary" onClick=${() => { updatePack(rec.id, { paid: Math.max(0, +paid || 0), cur }); setEditPaid(false); }}>Save</button></div>`}
-    <h4>${(k => `${k} card${k === 1 ? '' : 's'}`)(cards.reduce((a, c) => a + c.n, 0))}</h4>
+    <h4>${cardWord(nCards(rec))}</h4>
     <div class="list">${cards.map(c => html`<button class="lib-row" onClick=${() => setCard(c.pid)}><${Thumb} pid=${c.pid} small />
-      <span class="grow left">${c.n > 1 ? `${c.n}× ` : ''}${fullName(cardOf(c.pid))}${c.foil ? ' ★' : ''}<div class="small muted">${prLabel(db.prById.get(c.pid))}</div></span><b>${eur(c.v)}</b></button>`)}</div>
-    ${del ? html`<div class="row gap"><span class="grow small">Delete this opening? The cards stay in your collection.</span>
+      <span class="grow left">${c.n > 1 ? `${c.n}× ` : ''}${fullName(cardOf(c.pid))}${c.foil ? ' ★' : ''}<div class="small muted">${prLabel(db.prById.get(c.pid))}${c.paid != null ? ` · paid ${cash(c.paid, rec.cur || 'JPY')}${c.n > 1 ? ' each' : ''}` : ''}</div></span>
+      <b>${eur((price(c.pid, c.foil) || 0) * c.n)}</b></button>`)}</div>
+    ${del ? html`<div class="row gap"><span class="grow small">Delete this from the list? The cards stay in your collection.</span>
       <button class="btn danger" onClick=${() => { deletePack(rec.id); onClose(); }}>Delete</button><button class="btn" onClick=${() => setDel(false)}>Keep</button></div>`
-      : html`<button class="btn" onClick=${() => setDel(true)}>Delete this opening…</button>`}
+      : html`<button class="btn" onClick=${() => setDel(true)}>Delete…</button>`}
     ${card && html`<${CardSheet} cardId=${cardOf(card).id} focus=${card} onClose=${() => setCard(null)} />`}
   <//>`;
 }
-/** A pack opened before tracking: product, date, paid, and the cards (picked by name; not added to the collection unless ticked). */
-function LogPastSheet({ game, onClose }) {
-  const [product, setProduct] = useState('');
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
-  const [n, setN] = useState(1);
-  const [paid, setPaid] = useState('');
-  const [cur, setCur] = useState(lastPackCur());
-  const [cards, setCards] = useState([]);   // [{ pid, foil, n }]
-  const [finding, setFinding] = useState(false);
+/** Pick cards (type or say the name, then the version) with copies — and, for bought cards, the price paid each. */
+function BuyCards({ game, cards, setCards, withPrice, cur }) {
+  const [finding, setFinding] = useState(!cards.length);
   const [pickCard, setPickCard] = useState(null);
-  const [addToColl, setAddToColl] = useState(false);
-  const addRow = (pid, foil) => { setCards(cs => { const i = cs.findIndex(c => c.pid === pid && c.foil === foil); return i >= 0 ? cs.map((c, j) => (j === i ? { ...c, n: c.n + 1 } : c)) : [...cs, { pid, foil, n: 1 }]; }); setFinding(false); setPickCard(null); };
+  const addRow = (pid, foil) => { setCards(cs => { const i = cs.findIndex(c => c.pid === pid && c.foil === foil); return i >= 0 ? cs.map((c, j) => (j === i ? { ...c, n: c.n + 1 } : c)) : [...cs, { pid, foil, n: 1, paid: '' }]; }); setFinding(false); setPickCard(null); };
   const val = c => (price(c.pid, c.foil) || 0) * c.n;
-  const save = () => {
-    const list = cards.map(c => ({ ...c, v: val(c) }));
-    if (addToColl) for (const c of list) store.add(c.pid, c.n, c.foil);
-    logPast({ game, product: product.trim() || 'Booster pack', packs: Math.max(1, +n || 1), paid: Math.max(0, +paid || 0), cur, at: new Date(day + 'T12:00').getTime() || Date.now(), cards: list });
-    onClose();
-  };
-  return html`<${Sheet} title="Log a pack I opened before" onClose=${onClose}>
-    <label class="field">What was it?
-      <input class="input" list="pack-products-past" placeholder="Product name" value=${product} onInput=${e => setProduct(e.target.value)} />
-      <datalist id="pack-products-past">${packProducts(game).map(x => html`<option value=${x} />`)}</datalist></label>
-    <div class="row gap"><label class="field grow">When<input class="input" type="date" value=${day} onInput=${e => setDay(e.target.value)} /></label>
-      <div class="field">Packs<${Stepper} value=${+n || 1} min=${1} max=${99} label="Packs" onChange=${d => setN(x => Math.max(1, (+x || 1) + d))} /></div></div>
-    <div class="field">What you paid<div class="row gap"><input class="input grow" type="number" inputmode="decimal" min="0" placeholder="0" value=${paid} onInput=${e => setPaid(e.target.value)} />
-      <div class="seg small pack-cur">${[['JPY', '¥'], ['EUR', '€']].map(([k, l]) => html`<button class=${cx(cur === k && 'on')} onClick=${() => setCur(k)}>${l}</button>`)}</div></div></div>
-    <h4>What you pulled <span class="muted small">${eur(cards.reduce((a, c) => a + val(c), 0))}</span></h4>
-    ${cards.length > 0 && html`<div class="list">${cards.map((c, i) => html`<div class="pl-row"><${Thumb} pid=${c.pid} small /><span class="grow">${fullName(cardOf(c.pid))}${c.foil ? ' ★' : ''}<div class="small muted">${prLabel(db.prById.get(c.pid))} · ${eur(val(c))}</div></span>
-      <${Stepper} value=${c.n} min=${0} max=${20} label="Copies" onChange=${d => setCards(cs => cs.map((x, j) => (j === i ? { ...x, n: x.n + d } : x)).filter(x => x.n > 0))} /></div>`)}</div>`}
+  const upd = (i, patch) => setCards(cs => cs.map((x, j) => (j === i ? { ...x, ...patch } : x)).filter(x => x.n > 0));
+  return html`${cards.length > 0 && html`<div class="list">${cards.map((c, i) => html`<div class="buy-card">
+      <${Thumb} pid=${c.pid} small /><div class="grow"><div>${fullName(cardOf(c.pid))}</div><div class="small muted">${prLabel(db.prById.get(c.pid))} · worth ${eur(val(c))}</div>
+        <div class="row gap buy-card-acts"><${Stepper} value=${c.n} min=${0} max=${20} label="Copies" onChange=${d => upd(i, { n: c.n + d })} />
+          <button class=${cx('chip', c.foil && 'on')} onClick=${() => upd(i, { foil: !c.foil })}>★ Foil</button>
+          ${withPrice && html`<input class="input buy-price" type="number" inputmode="decimal" min="0" placeholder=${cur === 'EUR' ? '€ each' : '¥ each'} value=${c.paid} onInput=${e => upd(i, { paid: e.target.value })} aria-label="Price paid each" />`}</div></div></div>`)}</div>`}
     ${finding ? (pickCard
       ? html`<p class="small muted">Which version of <b>${fullName(pickCard.c)}</b>?</p><div class="list">${(db.prByCard.get(pickCard.c.id) || []).map(p => html`<button class="list-row" onClick=${() => addRow(p.id, !!pickCard.o.foil)}>
           <${Thumb} pid=${p.id} small /><span class="grow"><b>${setShort(p.set)}</b> #${p.no}${p.v ? ' · ' + p.v : ''} <span class="muted small">${p.r}</span></span><b>${eur(price(p.id, pickCard.o.foil))}</b></button>`)}</div>
         <button class="btn" onClick=${() => setPickCard(null)}>Back</button>`
-      : html`<${CardFind} game=${game} onCard=${(c, o) => { const prs = db.prByCard.get(c.id) || []; if (prs.length === 1) addRow(prs[0].id, !!o.foil); else setPickCard({ c, o }); }} />
-        <button class="btn" onClick=${() => setFinding(false)}>Done adding</button>`)
-      : html`<button class="btn" onClick=${() => setFinding(true)}>＋ Add a card (type or say it)</button>`}
+      : html`<${CardFind} game=${game} autofocus=${false} onCard=${(c, o) => { const prs = db.prByCard.get(c.id) || []; const byNo = o.no ? prs.filter(p => String(p.no).replace(/^0+/, '') === String(o.no).replace(/^0+/, '')) : []; if (prs.length === 1 || byNo.length === 1) addRow((byNo[0] || prs[0]).id, !!o.foil); else setPickCard({ c, o }); }} />
+        ${cards.length > 0 && html`<button class="btn" onClick=${() => setFinding(false)}>Done adding</button>`}`)
+      : html`<button class="btn" onClick=${() => setFinding(true)}>＋ Add a card (type or say it)</button>`}`;
+}
+/** Cards bought on their own (Cardmarket etc.): seller, date, price each, shipping; arrived (→ collection) or on the way. */
+function BoughtSheet({ game, onClose }) {
+  const [seller, setSeller] = useState('');
+  const [day, setDay] = useState(dayInput(Date.now()));
+  const [status, setStatus] = useState('done');
+  const [cur, setCur] = useState(lastPackCur());
+  const [ship, setShip] = useState('');
+  const [cards, setCards] = useState([]);
+  const [addColl, setAddColl] = useState(true);
+  const each = cards.reduce((a, c) => a + (+c.paid || 0) * c.n, 0), total = each + (+ship || 0);
+  const save = () => {
+    const list = cards.map(c => ({ pid: c.pid, foil: !!c.foil, n: c.n, paid: +c.paid || 0, v: (price(c.pid, c.foil) || 0) * c.n }));
+    const arrivedNow = status === 'done' && addColl;
+    if (arrivedNow) for (const c of list) store.add(c.pid, c.n, c.foil);
+    saveBuy({ game, kind: 'singles', product: seller.trim() ? `Bought from ${seller.trim()}` : 'Bought cards', seller: seller.trim(), at: fromDay(day), status, cur, ship: +ship || 0, paid: total, cards: list, inColl: arrivedNow });
+    onClose();
+  };
+  return html`<${Sheet} title="Cards I bought" onClose=${onClose}>
+    <div class="row gap"><label class="field grow">Seller (optional)<input class="input" placeholder="e.g. a Cardmarket seller" value=${seller} onInput=${e => setSeller(e.target.value)} /></label>
+      <label class="field">Date<input class="input" type="date" value=${day} onInput=${e => setDay(e.target.value)} /></label></div>
+    <div class="seg buy-status">${[['done', '✓ Arrived'], ['coming', '🚚 On the way']].map(([k, l]) => html`<button class=${cx(status === k && 'on')} onClick=${() => setStatus(k)}>${l}</button>`)}</div>
+    <h4>Cards</h4>
+    <${BuyCards} game=${game} cards=${cards} setCards=${setCards} withPrice=${true} cur=${cur} />
+    <div class="row gap"><span class="grow">Prices in</span><${CurPick} cur=${cur} setCur=${setCur} /></div>
+    <label class="field">Shipping (optional)<input class="input" type="number" inputmode="decimal" min="0" placeholder="0" value=${ship} onInput=${e => setShip(e.target.value)} /></label>
+    <p><b>Total paid: ${cash(total, cur)}</b>${cur === 'JPY' && toEur(total, cur) ? html` <span class="muted small">≈ ${eur(toEur(total, cur))}</span>` : ''} · worth <b>${eur(cards.reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0))}</b> now</p>
+    ${status === 'done' ? html`<label class="lg-check"><input type="checkbox" checked=${addColl} onChange=${e => setAddColl(e.target.checked)} /> Add them to my collection now (untick if you scanned them already)</label>`
+      : html`<p class="small muted">They go into your collection when you tap “It arrived”.</p>`}
+    <button class="btn primary big" disabled=${!cards.length} onClick=${save}>Save</button>
+  <//>`;
+}
+/** Something opened before tracking: what, when, paid, and the cards (picked by name; not added to the collection unless ticked). */
+function LogPastSheet({ game, onClose }) {
+  const cat = (CATALOG[game] || []);
+  const [kind, setKind] = useState('box');
+  const [product, setProduct] = useState(cat.find(x => x.kind === 'box')?.name || '');
+  const [day, setDay] = useState(dayInput(Date.now()));
+  const [qty, setQty] = useState(1);
+  const [paid, setPaid] = useState('');
+  const [cur, setCur] = useState(lastPackCur());
+  const [cards, setCards] = useState([]);
+  const [addToColl, setAddToColl] = useState(false);
+  const prod = cat.find(x => x.name === product);
+  const save = () => {
+    const list = cards.map(c => ({ pid: c.pid, foil: !!c.foil, n: c.n, v: (price(c.pid, c.foil) || 0) * c.n }));
+    if (addToColl) for (const c of list) store.add(c.pid, c.n, c.foil);
+    saveBuy({ past: true, game, kind, product: product.trim() || KINDS.find(k => k[0] === kind)[1], qty, packs: kind === 'box' ? qty * (prod?.packs || 24) : kind === 'pack' ? qty : 0,
+      paid: Math.max(0, +paid || 0), cur, at: fromDay(day), cards: list });
+    onClose();
+  };
+  return html`<${Sheet} title="Something I opened before" onClose=${onClose}>
+    <div class="open-kinds">${KINDS.map(([k, l]) => html`<button class=${cx('open-kind', kind === k && 'on')} onClick=${() => { setKind(k); setProduct(cat.find(x => x.kind === k)?.name || ''); }}><span>${KIND_ICON[k]}</span>${l}</button>`)}</div>
+    ${cat.some(x => x.kind === kind) && html`<div class="open-prods">${cat.filter(x => x.kind === kind).map(x => html`<button class=${cx('open-prod', product === x.name && 'on')} onClick=${() => setProduct(x.name)}>${x.name}</button>`)}</div>`}
+    <input class="input" placeholder="…or type what it was" value=${prod ? '' : product} onInput=${e => setProduct(e.target.value)} aria-label="Product name" />
+    <div class="row gap"><label class="field grow">When<input class="input" type="date" value=${day} onInput=${e => setDay(e.target.value)} /></label>
+      <div class="field">How many<${Stepper} value=${qty} min=${1} max=${99} label="How many" onChange=${d => setQty(x => Math.max(1, x + d))} /></div></div>
+    <div class="field">What you paid<div class="row gap"><input class="input grow" type="number" inputmode="decimal" min="0" placeholder="0" value=${paid} onInput=${e => setPaid(e.target.value)} /><${CurPick} cur=${cur} setCur=${setCur} /></div></div>
+    <h4>What came out <span class="muted small">${eur(cards.reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0))}</span></h4>
+    <${BuyCards} game=${game} cards=${cards} setCards=${setCards} withPrice=${false} cur=${cur} />
     <label class="lg-check"><input type="checkbox" checked=${addToColl} onChange=${e => setAddToColl(e.target.checked)} /> Also add these cards to my collection (leave off if you scanned them already)</label>
     <button class="btn primary big" onClick=${save}>Save</button>
   <//>`;
@@ -2720,10 +2841,10 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['packs', 'Packs'], ['news', 'News'], ['rules', 'Rules'], ['chats', 'Saved chats'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['packs', 'Opened & bought'], ['news', 'News'], ['rules', 'Rules'], ['chats', 'Saved chats'], ['decks', 'Decks'], ['settings', 'Settings']];
 const TAB_NAME = Object.fromEntries(TABS);
 // The side menu (☰, like the chat list in the Claude app): sections in groups.
-const MENU = [['Collection', ['scan', 'library', 'prices', 'packs']], ['Play', ['decks', 'game', 'rules', 'chats']], ['More', ['news', 'settings']]];
+const MENU = [['Collection', ['scan', 'packs', 'library', 'prices']], ['Play', ['decks', 'game', 'rules', 'chats']], ['More', ['news', 'settings']]];
 const WIDE = '(min-width: 1024px)';   // wide screens keep the menu open at the side
 function useWide() {
   const [w, setW] = useState(() => matchMedia(WIDE).matches);
@@ -2740,6 +2861,10 @@ function SideMenu({ open, tab, wide, unread, gameOn, nChats, onPick, onClose }) 
     <nav ref=${ref} class=${cx('drawer', open && 'on')} aria-label="Sections" onKeyDown=${e => e.key === 'Escape' && onClose()}>
       <div class="drawer-head"><span class="drawer-logo">Deckscan</span>
         <button class="icon-btn drawer-x" aria-label="Close menu" onClick=${onClose}><${Icon} name="x" /></button></div>
+      <div class="drawer-acts">
+        <button class="drawer-act" onClick=${() => { pendingPackOpen = true; onPick('scan'); setTimeout(() => dispatchEvent(new Event('deckscan:open-pack')), 0); }}>📦 Open a pack, box or deck</button>
+        <button class="drawer-act" onClick=${() => { pendingBought = true; onPick('packs'); setTimeout(() => dispatchEvent(new Event('deckscan:bought')), 0); }}>🛒 Add cards I bought</button>
+      </div>
       <div class="drawer-list">${MENU.map(([group, keys]) => html`<div class="drawer-group">
         <div class="drawer-label">${group}</div>
         ${keys.map(k => html`<button class=${cx('drawer-item', tab === k && 'on')} aria-current=${tab === k ? 'page' : null} onClick=${() => onPick(k)}>
