@@ -773,3 +773,5 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 .deck-sec.full { color: var(--ok, #3ddc84); } .deck-sec.part { color: #ffb547; }
 .deck-sec-sub { margin: 2px 0 6px; }
 .deck-box-line { font-size: 15px; margin-top: 3px; } .deck-box-line.full b { color: var(--ok, #3ddc84); } .deck-box-line.part b { color: #ffb547; }
+.left-line.ok { color: var(--ok, #3ddc84); font-weight: 700; } .left-line.none { color: #ff8b8b; font-weight: 700; }
+.left-btn { width: 100%; margin: 6px 0; }

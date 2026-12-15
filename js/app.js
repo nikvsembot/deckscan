@@ -560,6 +560,9 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
 }
 
 // ---------------------------------------------------------------- where the copies are (deck boxes, binders…)
+let pendingWhere = null;   // Decks → "Cards I have left": Library opens filtered
+/** Copies of a printing not in any deck's box (binders and not placed count as left). */
+const leftOf = e => { const l = locOf(e); return l.total - Object.entries(l.placed).filter(([k]) => k.startsWith('d:')).reduce((a, [, v]) => a + v, 0); };
 const customPlaces = coll => [...new Set(Object.values(coll).flatMap(e => Object.keys(e.loc || {}).filter(k => k.startsWith('p:'))))].sort();
 const moveAll = (moves, coll) => { const ch = []; for (const [id, from, to, k] of moves) ch.push(...moveCopies(id, coll, from, to, k).changes); store.setLocs(ch); };
 function CardPlaces({ cardId, game }) {
@@ -1022,7 +1025,7 @@ function LibraryView() {
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
   const [eds, setEds] = useState([]);   // overall editions: retail / beta / promo / upcoming (Cyberpunk)
-  const [where, setWhere] = useState('');   // '' anywhere · '~free' not placed · a place key (deck box / binder…)
+  const [where, setWhere] = useState(() => { const w = pendingWhere; pendingWhere = null; return w || ''; });   // '' anywhere · '~left' not in a deck box · '~free' not placed · a place key
   const [stats, setStats] = useState({});
   const [open, setOpen] = useState(null);
   const game = useGame(s);
@@ -1047,7 +1050,7 @@ function LibraryView() {
     const ids = new Set(filterCards({ q, colors, types, game, stats }).map(c => c.id));
     let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
-    if (where) list = list.filter(p => { const l = locOf(s.coll[p.id]); return where === '~free' ? l.free > 0 : (l.placed[where] || 0) > 0; });
+    if (where) list = list.filter(p => { const l = locOf(s.coll[p.id]); return where === '~left' ? leftOf(s.coll[p.id]) > 0 : where === '~free' ? l.free > 0 : (l.placed[where] || 0) > 0; });
     const counts = {};
     if (game === 'cyberpunk') {
       for (const p of list) { const k = editionOf(p.set); counts[k] = (counts[k] || 0) + (owned ? store.qty(p.id) : 1); }
@@ -1063,6 +1066,7 @@ function LibraryView() {
     }[sort] || ((a, b) => byStat(STAT_SORT[sort])(cardOf(a.id), cardOf(b.id)) || (price(b.id) || 0) - (price(a.id) || 0));
     return [list.sort(by), counts];
   }, [s.coll, q, colors, types, owned, sort, setF, eds, game, stats, where]);
+  const left = useMemo(() => { let n = 0, v = 0; for (const [pid, e] of Object.entries(s.coll)) { if (!db.prById.has(pid) || gameOf(pid) !== game) continue; const k = leftOf(e), t = (e.n || 0) + (e.f || 0); n += k; v += t ? k * ((e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0)) / t : 0; } return { n, v }; }, [s.coll, game]);
   const places = useMemo(() => allPlaces(s.coll, s.decks, game, gameOf, (pid, e) => (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0)), [s.coll, s.decks, game]);
 
   return html`<div class="page">
@@ -1089,8 +1093,8 @@ function LibraryView() {
         <option value="">${game === 'cyberpunk' ? 'Exact product: all' : 'All sets'}</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra && (game !== 'cyberpunk' || !eds.length || eds.includes(editionOf(k)))).map(k => html`<option value=${k}>${setName(k)}</option>`)}
         ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
       </select>
-      ${owned && places.list.length > 0 && html`<select class=${cx('select', where && 'on')} value=${where} onChange=${e => setWhere(e.target.value)} aria-label="Where">
-        <option value="">Where: anywhere</option><option value="~free">Not placed (${places.free})</option>
+      ${owned && (places.list.length > 0 || where) && html`<select class=${cx('select', where && 'on')} value=${where} onChange=${e => setWhere(e.target.value)} aria-label="Where">
+        <option value="">Where: anywhere</option><option value="~left">Cards I have left — not in a deck box (${left.n})</option><option value="~free">Not placed (${places.free})</option>
         ${places.list.map(x => html`<option value=${x.key}>${placeLabel(x.key, s.decks)} (${x.n} · ${eur(x.v)})</option>`)}</select>`}
       <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
         <option value="value">Sort: € worth of my copies</option><option value="price">Sort: € price per card</option>
@@ -1098,7 +1102,8 @@ function LibraryView() {
         <option value="name">Sort: name</option><option value="number">Sort: set & number</option><option value="recent">Sort: recently added</option>
       </select>
     </div>
-    ${where && where !== '~free' && html`<${PlaceBar} where=${where} decks=${s.decks} coll=${s.coll} game=${game} onDone=${() => setWhere('')} />`}
+    ${where === '~left' && html`<div class="row gap place-bar"><span class="grow">🗂️ <b>Cards I have left</b> — ${left.n} copies · ${eur(left.v)}<div class="small muted">Copies not in any deck box (binders and not placed count as left). Free to build a new deck with.</div></span></div>`}
+    ${where && where !== '~free' && where !== '~left' && html`<${PlaceBar} where=${where} decks=${s.decks} coll=${s.coll} game=${game} onDone=${() => setWhere('')} />`}
     ${!rows.length && html`<p class="muted center">${owned && !Object.keys(s.coll).length ? 'No cards yet. Scan some on the Scan tab.' : 'No cards match.'}</p>`}
     <div class="list">
       ${rows.slice(0, 400).map(p => {
@@ -1111,7 +1116,8 @@ function LibraryView() {
             <div class="small">${eur(price(p.id))} each${statLine(c) ? html` <span class="muted">· ${statLine(c)}</span>` : ''}</div>
           </div>
           <div class="col-end">
-            ${k > 0 ? html`<span class="qty">×${e.n || 0}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>` : html`<span class="muted small">—</span>`}
+            ${where === '~left' ? html`<span class="qty">${leftOf(e)} left</span><span class="small muted">of ${k}</span>`
+              : k > 0 ? html`<span class="qty">×${e.n || 0}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>` : html`<span class="muted small">—</span>`}
             ${k > 0 && html`<b>${eur((e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0))}</b>`}
           </div>
         </button>`;
@@ -1447,6 +1453,7 @@ function DecksView() {
       <button class="btn primary" onClick=${() => { setLinkProblem(null); setSheet('import'); }}>Open Import deck</button>
     <//>`}
     ${sheet === 'copy' && html`<${CopySheet} title="Ask Claude for deck advice" text=${exportText(game, s.coll, s.decks)} onClose=${() => setSheet(null)} />`}
+    <button class="btn left-btn" onClick=${() => { pendingWhere = '~left'; location.hash = '#library'; }}>🗂️ Cards I have left — not in any deck box ›</button>
     <${SuggestedDecks} game=${game} decks=${decks} onOpen=${setEdit} />
     ${!decks.length && html`<p class="muted">Build decks from your library. The app checks the deck rules, shows which cards you own, and adds up what the missing cards cost on Cardmarket.</p>`}
     ${(() => {
@@ -1570,6 +1577,7 @@ function DeckEditor({ deck, onBack }) {
   const [colors, setColors] = useState([]);
   const [fits, setFits] = useState(true);
   const [ownedOnly, setOwnedOnly] = useState(false);
+  const [leftOnly, setLeftOnly] = useState(false);   // only cards with copies not in another deck's box
   const [stats, setStats] = useState({});
   const [addSort, setAddSort] = useState('cost');
   const [view, setView] = useState('deck');
@@ -1589,6 +1597,9 @@ function DeckEditor({ deck, onBack }) {
   const split = deckColorSplit(deck);
   const need = deckNeeds(deck, s.coll);
   const own = id => ownedByCard(id, s.coll);
+  // copies still free for this deck: owned minus the ones sitting in other decks' boxes (binders etc. count as free)
+  const leftFor = id => { const cp = cardPlaces(id, s.coll); const elsewhere = Object.entries(cp.places).filter(([k]) => k.startsWith('d:') && k !== deckKey(deck.id));
+    return { left: cp.total - elsewhere.reduce((a, [, v]) => a + v, 0), elsewhere }; };
   const save = patch => store.saveDeck({ ...deck, ...patch });
   const setCount = (id, d) => {
     const main = { ...deck.main };
@@ -1612,9 +1623,10 @@ function DeckEditor({ deck, onBack }) {
     let r = filterCards({ q, types: typeF, colors, game, stats });
     if (fits && !isMtg) r = r.filter(c => c.t === 'Legend' || chk.fits(c));
     if (ownedOnly) r = r.filter(c => own(c.id) > 0);
+    if (leftOnly) r = r.filter(c => leftFor(c.id).left > 0);
     r = [...r].sort(addSort === 'name' ? (a, b) => fullName(a).localeCompare(fullName(b)) : byStat(STAT_SORT[addSort]));
     return r.slice(0, 80);
-  }, [q, typeF, colors, fits, ownedOnly, deck, s.coll, stats, addSort]);
+  }, [q, typeF, colors, fits, ownedOnly, leftOnly, deck, s.coll, stats, addSort]);
 
   const mainCards = Object.entries(deck.main).map(([id, n]) => ({ c: db.cardById.get(id), n })).filter(x => x.c)
     .sort((a, b) => types.indexOf(a.c.t) - types.indexOf(b.c.t) || (a.c.cost ?? 0) - (b.c.cost ?? 0) || a.c.n.localeCompare(b.c.n));
@@ -1679,6 +1691,7 @@ function DeckEditor({ deck, onBack }) {
       <div class="row gap wrap">
         ${!isMtg && html`<button class=${cx('chip', fits && 'on')} onClick=${() => setFits(!fits)}>Fits my Legends</button>`}
         <button class=${cx('chip', ownedOnly && 'on')} onClick=${() => setOwnedOnly(!ownedOnly)}>Only cards I own</button>
+        <button class=${cx('chip', leftOnly && 'on')} onClick=${() => setLeftOnly(!leftOnly)}>Only cards I have left</button>
         <select class="select" value=${addSort} onChange=${e => setAddSort(e.target.value)} aria-label="Sort">
           <option value="cost">Sort: ${isMtg ? 'mana value' : 'cost'}</option><option value="power">Sort: power</option>${!isMtg && html`<option value="ram">Sort: RAM</option>`}<option value="name">Sort: name</option>
         </select>
@@ -1689,7 +1702,8 @@ function DeckEditor({ deck, onBack }) {
         // once a card is in the deck, its + becomes − count + so it can be taken out right here
         const change = d => (d > 0 ? addCard(c) : legend ? save({ legends: deck.legends.filter(x => x !== c.id) }) : setCount(c.id, -1));
         return html`<div class="deck-card">
-          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div></span></button>
+          <button class="deck-open grow" onClick=${() => setOpen(c.id)}><${Thumb} pid=${thumbPid(c.id)} small /><span><${Dot} color=${c.c} /> ${fullName(c)}<div class="small muted">${isMtg ? info(c) : `${c.t} · ${info(c)}`} · own ${own(c.id)}</div>
+            ${own(c.id) > 0 && (({ left, elsewhere }) => html`<div class=${cx('small left-line', left > 0 ? 'ok' : 'none')}>${left > 0 ? `${left} left` : 'none left'}${elsewhere.length ? ` · ${elsewhere.map(([k, v]) => `${v} in ${placeLabel(k, s.decks)}`).join(', ')}` : ''}</div>`)(leftFor(c.id))}</span></button>
           ${inDeck > 0
             ? html`<${Stepper} value=${inDeck} max=${legend ? 1 : copyLimit(deck, c)} label=${`Copies of ${c.n} in the deck`} onChange=${change} />`
             : html`<button class="icon-btn add" aria-label="Add to deck" onClick=${() => addCard(c)}><${Icon} name="plus" /></button>`}</div>`;
