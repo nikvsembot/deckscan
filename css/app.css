@@ -728,3 +728,18 @@ main.tab-scan .joined-bar { flex: none; }
 .box-done summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
 .place-bar { padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
 select.select.on { border-color: var(--acc); }
+
+/* ---------------------------------------------------------------- packs */
+.pack-banner { display: flex; gap: 10px; align-items: center; padding: 10px 12px; margin-bottom: 8px; border: 2px solid var(--acc); border-radius: var(--r); background: var(--panel); }
+.pack-banner .col-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.pack-verdict { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.pack-verdict > div:last-child { text-align: right; }
+.pack-diff { font-weight: 800; } .pack-diff.up { color: var(--ok, #3ddc84); } .pack-diff.down { color: #ff8b8b; }
+p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
+.pack-cur { margin: 0; flex: none; } .pack-cur button { min-width: 40px; font-size: 16px; }
+.pack-tot { display: flex; justify-content: space-between; gap: 12px; padding: 12px; margin-bottom: 10px; }
+.pack-tot .right { text-align: right; }
+.pack-prod { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.pack-prod .right { text-align: right; }
+.pack-row .right { text-align: right; }
+.pack-ph { display: grid; place-items: center; font-size: 26px; width: 54px; height: 75px; background: var(--panel2); border-radius: 6px; }

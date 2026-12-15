@@ -88,6 +88,21 @@ jobs:
           path: testset
           retention-days: 1
 
+      - name: Exchange rate for pack prices (ECB daily euro rates; keeps the last good copy)
+        run: |
+          if curl -fsSL --retry 2 https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml -o /tmp/ecb.xml && node -e "
+            const x = require('fs').readFileSync('/tmp/ecb.xml', 'utf8');
+            const date = (x.match(/time=['\"]([0-9-]+)/) || [])[1], rates = {};
+            for (const m of x.matchAll(/currency=['\"]([A-Z]{3})['\"]\s+rate=['\"]([0-9.]+)/g)) rates[m[1]] = +m[2];
+            if (!date || !rates.JPY) process.exit(1);
+            require('fs').writeFileSync('data/fx.json', JSON.stringify({ base: 'EUR', date, source: 'ECB', rates: { JPY: rates.JPY, USD: rates.USD, GBP: rates.GBP } }));
+            console.log('EUR/JPY', rates.JPY, date);"; then
+            mkdir -p .cache && cp data/fx.json .cache/fx-last.json
+          else
+            echo "::warning::Exchange rate fetch failed; using the last good copy"
+            cp .cache/fx-last.json data/fx.json || true
+          fi
+
       - name: Show data report
         run: |
           cat data/meta.json
