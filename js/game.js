@@ -12,6 +12,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
 import { db, GAMES, hasGame } from './data.js';
+import { MicButton, voiceOK, numberize, wordSim } from './voice.js';
 import { remindersFor } from './reminders.js';
 
 const KEY = 'deckscan.game', HIST = 'deckscan.games', SETUP = 'deckscan.gameSetup';
@@ -135,6 +136,145 @@ const swap = (idA, idB) => act(g => {
   happened(g, { k: 'swap', by: g.t.p });
   log(g, `Swapped ${name(g, a.p)}'s ${dieLabel(a.die)} with ${name(g, b.p)}'s ${dieLabel(b.die)}.`);
 });
+
+// ---------------------------------------------------------------- voice ("steal d8", "add 2 to d4")
+// The speaker is the player whose turn it is, unless a name starts the sentence ("Anna steals d8").
+// Each player has one die of each size, so owner + size names a die: "my d4", "their d8", "Anna's d6" (or a colour).
+const COLOR_WORDS = { red: 'red', read: 'red', blue: 'blue', blew: 'blue', yellow: 'yellow', gold: 'yellow', green: 'green', pink: 'pink', cyan: 'cyan', teal: 'cyan' };
+const V_STEAL = /^(steal|steals|stole|stolen|stealing|grab|grabs|grabbed|nick|nicks)$/;
+const V_SWAP = /^(swap|swaps|swapped|switch|switches|exchange|exchanges|trade|trades)$/;
+const V_ROLL = /^(roll|rolls|rolled|rolling|reroll|rerolls|rerolled)$/;
+const V_PLUS = /^(add|adds|plus|raise|raises|increase|increases|up|gain|gains|boost|boosts|pump|pumps|more|higher)$/;
+const V_MINUS = /^(remove|removes|minus|lower|lowers|decrease|decreases|down|subtract|subtracts|reduce|reduces|less|drop|drops)$/;
+const V_SET = /^(set|sets|make|makes|is|to|equals|becomes|change|changes|at|now)$/;
+const WHO_ME = /^(my|mine|me|i|im|own)$/, WHO_RIVAL = /^(your|yours|their|theirs|his|her|hers|rival|rivals|opponent|opponents|enemy|enemys|enemies|other|them)$/;
+/** A player named at this word (name sounds-like, possessive "annas" too, or a colour), else -1. */
+function playerWord(g, w) {
+  if (!w || w.length < 2 || /^\d+$/.test(w) || /^d\d+$/.test(w)) return -1;
+  if (COLOR_WORDS[w]) { const p = g.players.findIndex(pl => pl.color === COLOR_WORDS[w]); if (p >= 0) return p; }
+  let best = -1, bs = 0;
+  g.players.forEach((pl, p) => {
+    for (const nw of (pl.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length >= 2)) {
+      for (const ww of [w, w.replace(/s$/, '')]) { const sc = wordSim(ww, nw); if (sc > bs) { bs = sc; best = p; } }
+    }
+  });
+  return best >= 0 && bs >= (w.length <= 3 ? 0.9 : w.length === 4 ? 0.75 : 0.68) ? best : -1;
+}
+/** Parse one command against the game; returns { k, … } to apply or { error }. */
+export function parseGig(text, g, me = g.t.p) {
+  let t = ' ' + numberize(text) + ' ';
+  t = t.replace(/\b(?:dee|de|di|d)\s?(4|6|8|10|12|20)\b/g, ' d$1 ').replace(/\b(4|6|8|10|12|20)\s?sided( die| dice)?\b/g, ' d$1 ');
+  const w = t.trim().split(/\s+/).filter(Boolean);
+  const s = ' ' + w.join(' ') + ' ';
+  if (/ (undo|oops|go back|cancel that|take (that|it) back) /.test(s)) return { k: 'undo' };
+  if (/ (end|ends|ending|finish|done with)( my| the| this| his| her| their| your)? turn | next turn | pass( the)? turn | turn (is )?over /.test(s)) return { k: 'end', anyway: / (anyway|still|anyways) /.test(s) };
+  // a name at the start = who is doing it
+  let subj = me;
+  for (let i = 0; i < Math.min(2, w.length); i++) { const p = playerWord(g, w[i]); if (p >= 0 && !/^d\d+$/.test(w[i + 1] || '')) { subj = p; break; } }
+  const rival = other(subj);
+  // dice mentioned, each with whose it is (from the 1–2 words before it)
+  const dice = [];
+  w.forEach((x, i) => {
+    const m = x.match(/^d(4|6|8|10|12|20)$/); if (!m) return;
+    // whose: the word right before the die ("my d4", "Anna's d6", "red d10"), skipping "the" / "taken"
+    let owner = null, taken = false;
+    for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+      const y = w[j];
+      if (/^(taken|stolen)$/.test(y)) { taken = true; continue; }
+      if (/^(the|a|that)$/.test(y)) continue;
+      if (WHO_ME.test(y)) owner = me; else if (WHO_RIVAL.test(y)) owner = other(subj); else { const p = playerWord(g, y); if (p >= 0 && !(j === 0 && subj === p && V_STEAL.test(w[j + 1] || ''))) owner = p; }
+      break;
+    }
+    dice.push({ d: +m[1], owner, taken, at: i });
+  });
+  const nums = w.map((x, i) => (/^\d+$/.test(x) && !/^d$/.test(w[i - 1] || '') ? +x : null)).filter(x => x != null);
+  // "add 1 to it" — the die changed last
+  if (!dice.length && w.some(x => /^(it|that|this)$/.test(x)) && g.last != null) { const f = findDie(g, g.last); if (f) dice.push({ d: f.die.d, owner: f.die.o, taken: false, at: -1 }); }
+  const has = re => w.some(x => re.test(x));
+  const all = [...g.gigs[0], ...g.gigs[1]];
+  const where = die => findDie(g, die.id);
+  /** The placed die meant by a mention. pref = which area to look in first when no owner was said. */
+  const resolve = (m, pref) => {
+    const same = all.filter(x => x.d === m.d);
+    if (m.owner != null) return same.find(x => x.o === m.owner) || null;
+    const inArea = p => g.gigs[p].filter(x => x.d === m.d).sort((a, b) => (a.o === p ? -1 : 1) - (b.o === p ? -1 : 1));
+    if (m.taken) return g.gigs[pref].find(x => x.d === m.d && x.o !== pref) || null;
+    return inArea(pref)[0] || inArea(other(pref))[0] || null;
+  };
+  const label = x => `${name(g, x.o)}’s d${x.d}`;
+  if (has(V_SWAP)) {
+    if (dice.length < 2) return { error: 'Swap which two? Say e.g. “swap my d4 with their d8”.' };
+    const a = resolve(dice[0], subj), b = resolve({ ...dice[1], owner: dice[1].owner ?? (a ? null : dice[1].owner) }, a ? other(where(a).p) : rival);
+    if (!a || !b) return { error: `There’s no ${!a ? `d${dice[0].d}` : `d${dice[1].d}`} on the table like that.` };
+    if (where(a).p === where(b).p) return { error: 'Those two are on the same side — a swap is between the two sides.' };
+    return { k: 'swap', a: a.id, b: b.id, msg: `Swapped ${label(a)} (${a.v}) with ${label(b)} (${b.v})` };
+  }
+  if (has(V_STEAL) || (has(/^(take|takes|took)$/) && dice.length && !nums.length)) {
+    if (!dice.length && nums.length === 1 && DICE.includes(nums[0])) dice.push({ d: nums[0], owner: null, taken: false });   // "steal eight"
+    if (!dice.length) return { error: 'Steal which die? Say e.g. “steal d8”.' };
+    const m = dice[0];
+    const back = / back /.test(s);
+    const cands = g.gigs[rival].filter(x => x.d === m.d);
+    const pick = m.owner != null ? cands.find(x => x.o === m.owner) : back ? cands.find(x => x.o === subj) : (cands.find(x => x.o === rival) || cands[0]);
+    if (!pick) return { error: `${name(g, rival)} has no d${m.d}${m.owner != null ? ' like that' : ''} to steal.` };
+    return { k: 'steal', id: pick.id, msg: pick.o === subj ? `${name(g, subj)} steals back their d${pick.d} (${pick.v})` : `${name(g, subj)} steals ${label(pick)} (${pick.v})` };
+  }
+  if (!dice.length) return { error: 'Which die? Say e.g. “steal d8”, “add 2 to d4” or “set d6 to 5”.' };
+  const m = dice[0];
+  if (has(V_ROLL)) {
+    const v = nums[0];
+    if (v == null) return { error: `What did the d${m.d} show? Say e.g. “roll d${m.d} ${Math.min(m.d, 5)}”.` };
+    if (v < 1 || v > m.d) return { error: `A d${m.d} shows 1–${m.d}, not ${v}.` };
+    const p = m.owner ?? subj;
+    if (g.fixer[p].includes(m.d)) {
+      if (m.d === 20 && g.fixer[p].some(x => x !== 20) && !/ (anyway|card|allowed|lets me) /.test(s)) return { error: 'The d20 comes in last (rule 8.6.5.1.1). If a card lets you, say “roll d20 … anyway”.' };
+      return { k: 'roll', p, d: m.d, v, msg: `${name(g, p)} rolled in d${m.d}: ${v}` };
+    }
+    const x = resolve(m, p);
+    if (!x) return { error: `No d${m.d} to roll.` };
+    return { k: 'set', id: x.id, v, msg: `${label(x)}: ${x.v} → ${v}` };
+  }
+  const x = resolve(m, subj);
+  if (!x) return { error: g.fixer[m.owner ?? subj].includes(m.d) ? `${name(g, m.owner ?? subj)}’s d${m.d} is still in the fixer area — say “roll d${m.d} 5” to roll it in.` : `There’s no d${m.d} like that on the table.` };
+  const plus = has(V_PLUS), minus = has(V_MINUS) || (has(/^(take|takes|took)$/) && nums.length);
+  if (plus !== minus) {
+    const k = nums[0] ?? 1;
+    const v = x.v + (plus ? k : -k);
+    if (v < 1 || v > x.d) return { error: `${label(x)} is at ${x.v}: ${plus ? '+' : '−'}${k} would leave its faces (1–${x.d}).` };
+    return { k: 'set', id: x.id, v, msg: `${label(x)}: ${x.v} ${plus ? '+' : '−'} ${k} → ${v}` };
+  }
+  if (nums.length && (has(V_SET) || !plus)) {
+    const v = nums[nums.length - 1];
+    if (v < 1 || v > x.d) return { error: `A d${x.d} shows 1–${x.d}, not ${v}.` };
+    return { k: 'set', id: x.id, v, msg: `${label(x)}: ${x.v} → ${v}` };
+  }
+  return { error: 'Didn’t get that. Try “steal d8”, “add 2 to d4”, “remove 1 from their d6”, “set d6 to 5”, “roll d10 7”, “swap my d4 with their d8” or “end turn”.' };
+}
+/** Run what was said (several commands joined by "and" / "then" run one after another). */
+function runVoice(alts) {
+  const g0 = saved.g;
+  const split = t => numberize(t).split(/\s*(?:,|;|\band then\b|\bthen\b|\band\b(?=\s+(?:steal|swap|add|remove|set|roll|raise|lower|increase|decrease|end|take|plus|minus|make)\b))\s*/).filter(Boolean);
+  // pick the first alternative whose first command makes sense
+  let parts = null;
+  for (const a of alts) { const ps = split(a); if (ps.length && !parseGig(ps[0], g0).error) { parts = ps; break; } }
+  if (!parts) { const r = parseGig(alts[0], g0); return { err: `“${alts[0]}” — ${r.error || 'didn’t get that.'}` }; }
+  const done = [];
+  for (const part of parts) {
+    const g = saved.g, r = parseGig(part, g);
+    if (r.error) return done.length ? { msg: done.join(' · '), err: `then “${part}” — ${r.error}` } : { err: `“${part}” — ${r.error}` };
+    if (r.k === 'undo') { if (!saved.undo.length) return { msg: 'Nothing to undo' }; undo(); done.push('↶ Undone'); continue; }
+    if (r.k === 'end') {
+      if (!g.rolled && g.fixer[g.t.p].length && !r.anyway) return { err: 'No Gig rolled in this turn (rule 8.6.5). Say “end turn anyway” to end it.' };
+      act(endTurn); done.push(`⏭ ${name(saved.g, saved.g.t.p)}’s turn`); continue;
+    }
+    if (r.k === 'roll') rollIn(r.p, r.d, r.v);
+    else if (r.k === 'set') setVal(r.id, r.v);
+    else if (r.k === 'steal') steal(r.id);
+    else if (r.k === 'swap') swap(r.a, r.b);
+    done.push(r.msg);
+  }
+  return { msg: done.join(' · ') };
+}
 
 // ---------------------------------------------------------------- finished games
 export const pastGames = () => ls.get(HIST, []);
@@ -503,6 +643,8 @@ export function GameView() {
   const [confirmEnd, setConfirmEnd] = useState(null);
   const [menu, setMenu] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [voice, setVoice] = useState(null);   // { listening, heard } | { msg, err }
+  useEffect(() => { if (!voice || voice.listening) return; const t = setTimeout(() => setVoice(null), voice.err ? 7000 : 4500); return () => clearTimeout(t); }, [voice]);
   // Dragging a Gig: into the other half = that player steals it; onto one of the other half's dice = swap.
   // A press only becomes a drag after 10 px, so a tap still opens the + / − menu.
   const [drag, setDrag] = useState(null);   // { id, fromP, x, y, target: { kind: 'steal', p } | { kind: 'swap', id } | null }
@@ -555,10 +697,13 @@ export function GameView() {
     <${Half} key=${g.id + ':1'} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     <div class=${'g-mid' + (g.overtime ? ' ot' : '')}>
       <button class="g-round-btn" aria-label="Game menu" onClick=${() => setMenu(true)}>≡</button>
-      <div class="g-mid-text">
-        <div class="g-round">${g.overtime ? 'OVERTIME · ' : ''}Round ${roundOf(g)} · <span style=${`color:${GAME_COLORS[g.players[g.t.p].color]}`}>${name(g, g.t.p)}</span> · turn ${turnsOf(g, g.t.p)}</div>
-        ${hint && html`<div class="g-hint">${hint}${swapFrom != null ? html` <button class="g-link" onClick=${() => setSwapFrom(null)}>cancel</button>` : ''}</div>`}
+      <div class="g-mid-text" aria-live="polite">
+        ${voice ? html`<div class=${'lg-voice' + (voice.err && !voice.msg ? ' err' : '')}>${voice.listening ? `🎤 ${voice.heard || 'Listening… e.g. “steal d8”, “add 2 to d4”'}` : html`${voice.msg ? `🎤 ${voice.msg}` : ''}${voice.err ? html`<div class="lg-voice err">🎤 ${voice.err}</div>` : ''}`}</div>`
+        : html`<div class="g-round">${g.overtime ? 'OVERTIME · ' : ''}Round ${roundOf(g)} · <span style=${`color:${GAME_COLORS[g.players[g.t.p].color]}`}>${name(g, g.t.p)}</span> · turn ${turnsOf(g, g.t.p)}</div>
+        ${hint && html`<div class="g-hint">${hint}${swapFrom != null ? html` <button class="g-link" onClick=${() => setSwapFrom(null)}>cancel</button>` : ''}</div>`}`}
       </div>
+      ${!g.winner && html`<${MicButton} cls="g-round-btn lg-mic" label="Say a move, e.g. steal d8 or add 2 to d4" showHeard=${false}
+        onState=${(on, t) => setVoice(on ? { listening: true, heard: t } : v => v)} onHeard=${alts => setVoice(runVoice(alts))} onError=${e => setVoice({ err: e })} />`}
       <button class="g-round-btn" aria-label="Undo" disabled=${!saved.undo.length} onClick=${undo}>↶</button>
     </div>
     <${Half} key=${g.id + ':0'} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
