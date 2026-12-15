@@ -40,6 +40,23 @@ export const store = {
     this.emit();
     return applied;
   },
+  /**
+   * Where copies of printings are kept: e.loc = { 'd:<deckId>' (a deck's box) | 'p:<name>' (binder, box…): copies }.
+   * changes = [[pid, key, count]]; count 0 takes the key out. Synced per key, so two phones moving different cards don't clash.
+   */
+  setLocs(changes) {
+    if (!changes.length) return;
+    const coll = { ...this.state.coll };
+    for (const [pid, key, v] of changes) {
+      const cur = coll[pid]; if (!cur) continue;
+      const loc = { ...(cur.loc || {}) };
+      if (v > 0) loc[key] = v; else delete loc[key];
+      coll[pid] = { ...cur, loc };
+      if (this.remote?.pushLoc) this.remote.pushLoc(pid, key, Math.max(0, v));
+    }
+    this.state = { ...this.state, coll };
+    this.emit();
+  },
   /** Replace the whole collection from the synced copy. */
   replaceColl(coll) { this.state = { ...this.state, coll }; this.emit(); },
 

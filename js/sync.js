@@ -212,13 +212,18 @@ function useLibrary(base) {
     pushItem: (pid, k, delta) => fb.setDoc(fb.doc(fsdb, ...base, 'coll', pid), { [k]: fb.increment(delta), t: fb.serverTimestamp() }, { merge: true }).catch(fail),
     pushDeck: d => fb.setDoc(fb.doc(fsdb, ...base, 'decks', d.id), d).catch(fail),
     deleteDeck: id => fb.deleteDoc(fb.doc(fsdb, ...base, 'decks', id)).catch(() => {}),
+    pushLoc: (pid, key, v) => fb.setDoc(fb.doc(fsdb, ...base, 'coll', pid), { loc: { [key]: v } }, { merge: true }).catch(fail),
   };
   libUnsubs.push(fb.onSnapshot(fb.collection(fsdb, ...base, 'coll'), { includeMetadataChanges: true }, snap => {
     const coll = {};
     snap.forEach(d => {
       const x = d.data();
       const n = x.n || 0, f = x.f || 0;
-      if (n + f > 0) coll[d.id] = { n, f, t: x.t?.toMillis?.() || Date.now() };
+      if (n + f > 0) {
+        coll[d.id] = { n, f, t: x.t?.toMillis?.() || Date.now() };
+        const loc = Object.entries(x.loc || {}).filter(([, v]) => v > 0);   // where the copies are (0 = taken out)
+        if (loc.length) coll[d.id].loc = Object.fromEntries(loc);
+      }
     });
     store.replaceColl(coll);
     sync.set({ status: snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'syncing' : 'synced' });

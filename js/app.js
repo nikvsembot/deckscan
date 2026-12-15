@@ -18,6 +18,7 @@ import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 import { GameView, gameInProgress } from './game.js';
 import { LifeView, lifeInProgress } from './lifegame.js';
 import { MicButton, voiceOK, matchCards, parseCardWords } from './voice.js';
+import { deckKey, placeKey, cleanPlace, placeLabel, locOf, cardPlaces, moveCopies, deckWant, boxStatus, allPlaces } from './places.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -539,6 +540,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
     </div>
     <${CardRules} c=${c} onTag=${tagTap} />
     <${CardPriceGraph} pid=${sel} game=${c.game || 'cyberpunk'} />
+    <${CardPlaces} cardId=${cardId} game=${game} />
     <h4>Versions</h4>
     <div class="list">
       ${prs.map(p => {
@@ -553,6 +555,81 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
       })}
     </div>
   <//>`;
+}
+
+// ---------------------------------------------------------------- where the copies are (deck boxes, binders…)
+const customPlaces = coll => [...new Set(Object.values(coll).flatMap(e => Object.keys(e.loc || {}).filter(k => k.startsWith('p:'))))].sort();
+const moveAll = (moves, coll) => { const ch = []; for (const [id, from, to, k] of moves) ch.push(...moveCopies(id, coll, from, to, k).changes); store.setLocs(ch); };
+function CardPlaces({ cardId, game }) {
+  const s = useStore();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const cp = cardPlaces(cardId, s.coll);
+  if (!cp.total) return null;
+  const move = (from, to, k = 1) => moveAll([[cardId, from, to, k]], s.coll);
+  const decks = Object.values(s.decks || {}).filter(d => deckGame(d) === game).sort((a, b) => a.name.localeCompare(b.name));
+  const uses = d => deckWant(d).get(cardId) || 0;
+  const options = [...decks.filter(uses).map(d => [deckKey(d.id), `${d.name} box — the deck uses ${uses(d)}`]),
+    ...customPlaces(s.coll).map(k => [k, k.slice(2)]), ...decks.filter(d => !uses(d)).map(d => [deckKey(d.id), `${d.name} box`])]
+    .filter(([k]) => !cp.places[k]);
+  const label = k => placeLabel(k, s.decks);
+  return html`<h4>Where your ${cp.total === 1 ? 'copy is' : `${cp.total} copies are`}</h4>
+    <div class="list places">
+      ${Object.entries(cp.places).map(([k, v]) => html`<div class="pl-row"><span class="grow">${k.startsWith('d:') ? '🗃️' : '📦'} ${label(k)}</span>
+        <${Stepper} value=${v} min=${0} max=${v + cp.free} label=${`Copies in ${label(k)}`} onChange=${d => (d > 0 ? move('', k, d) : move(k, '', -d))} /></div>`)}
+      <div class="pl-row"><span class="grow muted">Not placed</span><b class="pl-free">${cp.free}</b></div>
+    </div>
+    ${cp.free > 0 ? html`<select class="select pl-put" value="" aria-label="Put a copy somewhere" onChange=${e => { const v = e.target.value; e.target.value = ''; if (v === '+new') setAdding(true); else if (v) move('', v, 1); }}>
+        <option value="">＋ Put a copy in…</option>${options.map(([k, l]) => html`<option value=${k}>${l}</option>`)}<option value="+new">＋ New place (binder, box…)</option></select>`
+      : html`<p class="small muted">Every copy has a place — tap − to take one out.</p>`}
+    ${adding && html`<div class="row gap"><input class="input grow" autofocus placeholder="Name, e.g. Binder, Bulk box" maxlength="30" value=${name} onInput=${e => setName(e.target.value)} />
+      <button class="btn primary" disabled=${!cleanPlace(name)} onClick=${() => { move('', placeKey(name), 1); setAdding(false); setName(''); }}>Put 1 copy there</button></div>`}`;
+}
+
+/** A deck's box: which of its cards are in it, where the rest are, fill it / empty it. */
+function DeckBox({ deck, onClose, onOpen }) {
+  const s = useStore();
+  const [empty, setEmpty] = useState(false);
+  const st = boxStatus(deck, s.coll);
+  const short = st.rows.filter(r => r.inBox < r.n), done = st.rows.filter(r => r.inBox >= r.n);
+  const canFill = short.reduce((a, r) => a + Math.min(r.free, r.n - r.inBox), 0);
+  const label = k => placeLabel(k, s.decks);
+  const owned = r => r.inBox + r.free + r.elsewhere.reduce((a, x) => a + x.n, 0);
+  return html`<${Sheet} title=${`${deck.name} — deck box`} onClose=${onClose}>
+    <div class="box-sum"><b>${st.boxed}/${st.need}</b> cards in the box</div>
+    <p class="small muted">Mark what's sleeved in this deck's box. The app then knows where every copy is, so another deck can tell you “2 in ${deck.name} box”.</p>
+    ${canFill > 0 && html`<button class="btn primary" onClick=${() => moveAll(short.map(r => [r.id, '', st.key, r.n - r.inBox]), s.coll)}>Put in the ${canFill} free cop${canFill === 1 ? 'y' : 'ies'} (not in any place)</button>`}
+    ${short.length > 0 && html`<h4>Not in the box yet</h4><div class="list">${short.map(r => html`<div class="box-row">
+      <button class="deck-open grow" onClick=${() => onOpen(r.id)}><${Thumb} pid=${thumbPid(r.id)} small /><span>${fullName(r.c)}
+        <div class="small muted">in box ${r.inBox}/${r.n}${r.free ? ` · ${r.free} not placed` : ''}${owned(r) < r.n ? ` · ${r.n - owned(r)} not owned` : ''}</div></span></button>
+      <div class="box-acts">
+        ${r.free > 0 && html`<button class="btn small" onClick=${() => moveAll([[r.id, '', st.key, r.n - r.inBox]], s.coll)}>＋ Put ${Math.min(r.free, r.n - r.inBox)} in</button>`}
+        ${r.elsewhere.map(x => html`<button class="btn small box-take" onClick=${() => moveAll([[r.id, x.key, st.key, r.n - r.inBox]], s.coll)}>Take ${Math.min(x.n, r.n - r.inBox)} from ${label(x.key)}</button>`)}
+      </div></div>`)}</div>`}
+    ${st.strays.length > 0 && html`<h4>In the box, but not in this deck</h4><div class="list">${st.strays.map(r => html`<div class="box-row">
+      <button class="deck-open grow" onClick=${() => onOpen(r.id)}><${Thumb} pid=${thumbPid(r.id)} small /><span>${r.n}× ${fullName(r.c)}</span></button>
+      <button class="btn small" onClick=${() => moveAll([[r.id, st.key, '', r.n]], s.coll)}>Take out</button></div>`)}</div>`}
+    ${done.length > 0 && html`<details class="box-done"><summary>✓ ${done.length} card${done.length === 1 ? ' is' : 's are'} fully in the box</summary>
+      <div class="list">${done.map(r => html`<button class="deck-open" onClick=${() => onOpen(r.id)}><${Thumb} pid=${thumbPid(r.id)} small /><span>${r.n}× ${fullName(r.c)}</span></button>`)}</div></details>`}
+    ${st.boxed + st.strays.length > 0 && (empty
+      ? html`<div class="row gap"><span class="grow small">Take every card out of this box (they become “not placed”)?</span>
+        <button class="btn danger" onClick=${() => { moveAll([...st.rows.filter(r => r.inBox || r.extra).map(r => [r.id, st.key, '', 999]), ...st.strays.map(r => [r.id, st.key, '', 999])], s.coll); setEmpty(false); }}>Empty it</button>
+        <button class="btn" onClick=${() => setEmpty(false)}>Keep</button></div>`
+      : html`<button class="btn" onClick=${() => setEmpty(true)}>Empty the box…</button>`)}
+  <//>`;
+}
+
+/** Library filtered to one place: its name and "Empty this place…". */
+function PlaceBar({ where, decks, coll, game, onDone }) {
+  const [sure, setSure] = useState(false);
+  const empty = () => {
+    const ch = [];
+    for (const [pid, e] of Object.entries(coll)) { if (gameOf(pid) !== game) continue; const v = locOf(e).placed[where]; if (v) ch.push([pid, where, 0]); }
+    store.setLocs(ch); onDone();
+  };
+  return html`<div class="row gap place-bar"><span class="grow">${where.startsWith('d:') ? '🗃️' : '📦'} <b>${placeLabel(where, decks)}</b></span>
+    ${sure ? html`<span class="small">Take everything out?</span><button class="btn small danger" onClick=${empty}>Empty it</button><button class="btn small" onClick=${() => setSure(false)}>Keep</button>`
+      : html`<button class="btn small" onClick=${() => setSure(true)}>Empty this place…</button>`}</div>`;
 }
 
 // ---------------------------------------------------------------- manual add sheet
@@ -818,6 +895,7 @@ function LibraryView() {
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
   const [eds, setEds] = useState([]);   // overall editions: retail / beta / promo / upcoming (Cyberpunk)
+  const [where, setWhere] = useState('');   // '' anywhere · '~free' not placed · a place key (deck box / binder…)
   const [stats, setStats] = useState({});
   const [open, setOpen] = useState(null);
   const game = useGame(s);
@@ -842,6 +920,7 @@ function LibraryView() {
     const ids = new Set(filterCards({ q, colors, types, game, stats }).map(c => c.id));
     let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
+    if (where) list = list.filter(p => { const l = locOf(s.coll[p.id]); return where === '~free' ? l.free > 0 : (l.placed[where] || 0) > 0; });
     const counts = {};
     if (game === 'cyberpunk') {
       for (const p of list) { const k = editionOf(p.set); counts[k] = (counts[k] || 0) + (owned ? store.qty(p.id) : 1); }
@@ -856,7 +935,8 @@ function LibraryView() {
       recent: (a, b) => (s.coll[b.id]?.t || 0) - (s.coll[a.id]?.t || 0),
     }[sort] || ((a, b) => byStat(STAT_SORT[sort])(cardOf(a.id), cardOf(b.id)) || (price(b.id) || 0) - (price(a.id) || 0));
     return [list.sort(by), counts];
-  }, [s.coll, q, colors, types, owned, sort, setF, eds, game, stats]);
+  }, [s.coll, q, colors, types, owned, sort, setF, eds, game, stats, where]);
+  const places = useMemo(() => allPlaces(s.coll, s.decks, game, gameOf, (pid, e) => (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0)), [s.coll, s.decks, game]);
 
   return html`<div class="page">
     <${GameSwitch} value=${game} onChange=${setGame} />
@@ -882,12 +962,16 @@ function LibraryView() {
         <option value="">${game === 'cyberpunk' ? 'Exact product: all' : 'All sets'}</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra && (game !== 'cyberpunk' || !eds.length || eds.includes(editionOf(k)))).map(k => html`<option value=${k}>${setName(k)}</option>`)}
         ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
       </select>
+      ${owned && places.list.length > 0 && html`<select class=${cx('select', where && 'on')} value=${where} onChange=${e => setWhere(e.target.value)} aria-label="Where">
+        <option value="">Where: anywhere</option><option value="~free">Not placed (${places.free})</option>
+        ${places.list.map(x => html`<option value=${x.key}>${placeLabel(x.key, s.decks)} (${x.n} · ${eur(x.v)})</option>`)}</select>`}
       <select class="select" value=${sort} onChange=${e => setSort(e.target.value)} aria-label="Sort">
         <option value="value">Sort: € worth of my copies</option><option value="price">Sort: € price per card</option>
         <option value="cost">Sort: ${game === 'mtg' ? 'mana value' : 'cost'} (low → high)</option><option value="power">Sort: power (low → high)</option>${game !== 'mtg' && html`<option value="ram">Sort: RAM (low → high)</option>`}
         <option value="name">Sort: name</option><option value="number">Sort: set & number</option><option value="recent">Sort: recently added</option>
       </select>
     </div>
+    ${where && where !== '~free' && html`<${PlaceBar} where=${where} decks=${s.decks} coll=${s.coll} game=${game} onDone=${() => setWhere('')} />`}
     ${!rows.length && html`<p class="muted center">${owned && !Object.keys(s.coll).length ? 'No cards yet. Scan some on the Scan tab.' : 'No cards match.'}</p>`}
     <div class="list">
       ${rows.slice(0, 400).map(p => {
@@ -1356,6 +1440,7 @@ function DeckEditor({ deck, onBack }) {
   const [share, setShare] = useState(false);
   const [open, setOpen] = useState(null);
   const [guideSheet, setGuideSheet] = useState(null); // 'edit' | 'ask'
+  const [box, setBox] = useState(false);
   const game = deckGame(deck), isMtg = game === 'mtg';
   const types = GAME_TYPES[game];
   const [texts, setTexts] = useState(db.texts[game]);
@@ -1417,7 +1502,9 @@ function DeckEditor({ deck, onBack }) {
     <div class="checks">
       ${chk.checks.map(x => html`<div class=${cx('check', x.ok ? 'ok' : 'bad')}><${Icon} name=${x.ok ? 'check' : 'x'} size="14" /> ${x.text}</div>`)}
       <div class="check"><b>${need.ownedCopies}/${need.totalCopies}</b> cards owned${need.missingCost > 0 ? html` · missing ones cost <b>${eur(need.missingCost)}</b>` : ''}</div>
+      ${need.totalCopies > 0 && (() => { const b = boxStatus(deck, s.coll); return html`<button class="check box-btn" onClick=${() => setBox(true)}>🗃️ In its deck box: <b>${b.boxed}/${b.need}</b>${b.strays.length ? ` · ${b.strays.length} not from this deck` : ''} <span class="muted">· open ›</span></button>`; })()}
     </div>
+    ${box && html`<${DeckBox} deck=${deck} onClose=${() => setBox(false)} onOpen=${id => setOpen(id)} />`}
 
     <div class="tabs2">
       <button class=${cx(view === 'deck' && 'on')} onClick=${() => setView('deck')}>Deck (${chk.mainCount})</button>
