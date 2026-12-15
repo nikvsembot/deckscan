@@ -420,6 +420,7 @@ function Menu({ g, onClose, onNew, onLog }) {
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
     <${GamePick} value="cyberpunk" onPick=${onClose} />
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
+    <button class="btn" onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { lookup: true, game: 'cyberpunk', flip: false } })); }}>🔍 Look up a card (type or say it)</button>
     <button class="btn" onClick=${() => { onLog(); onClose(); }}>Game log</button>
     ${[0, 1].some(p => g.players[p].deck) ? html`<div class="g-deck-btns">${[0, 1].filter(p => g.players[p].deck).map(p => html`
       <button class="btn g-deck-btn" style=${`--pc:${GAME_COLORS[g.players[p].color] || GAME_COLORS.yellow}`}

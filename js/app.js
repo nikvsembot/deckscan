@@ -17,6 +17,7 @@ import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
 import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
 import { GameView, gameInProgress } from './game.js';
 import { LifeView, lifeInProgress } from './lifegame.js';
+import { MicButton, voiceOK, matchCards, parseCardWords } from './voice.js';
 
 // ---------------------------------------------------------------- helpers
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -555,19 +556,63 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
 }
 
 // ---------------------------------------------------------------- manual add sheet
-function ManualAdd({ onPick, onClose, game }) {
+/** This game's cards for voice matching (name + subtitle), built once per game. */
+const voiceCards = {};
+function voiceList(game) {
+  return (voiceCards[game] ||= db.cards.filter(c => c.game === game && !/token/i.test(c.t || '')).map(c => ({ id: c.id, name: c.n, sub: c.s || '' })));
+}
+/**
+ * Find a card by typing or by saying its name. `heard` = speech alternatives to start with (e.g. from the camera's
+ * "Say the name" button). onCard(card, { no, foil }) — `no` / `foil` when the speaker said "number 52" / "foil".
+ */
+function CardFind({ game, onCard, heard: heard0, autofocus = true, placeholder = 'Card name…' }) {
   const [q, setQ] = useState('');
+  const [heard, setHeard] = useState(heard0 || null);
+  const [err, setErr] = useState('');
+  const typed = useMemo(() => filterCards({ q, game }).slice(0, 60), [q, game]);
+  const said = useMemo(() => {
+    if (!heard) return null;
+    const w = parseCardWords(heard[0]);
+    return { text: heard[0], no: w.no, foil: w.foil, cards: matchCards(voiceList(game), heard).map(m => db.cardById.get(m.id)).filter(Boolean) };
+  }, [heard, game]);
+  const row = (c, extra) => html`<button class="list-row" onClick=${() => onCard(c, extra || {})}><${Thumb} pid=${thumbPid(c.id)} small /> <${Dot} color=${c.c} /> <span class="grow">${fullName(c)}</span><span class="muted small">${c.t}</span></button>`;
+  return html`<div class="cfind">
+    <div class="row gap"><input class="input grow" autofocus=${autofocus && !heard0} placeholder=${placeholder} value=${q} onInput=${e => { setQ(e.target.value); setHeard(null); }} />
+      <${MicButton} cls="btn cfind-mic" label="Say the card’s name" text="Say it" onHeard=${a => { setErr(''); setQ(''); setHeard(a); }} onError=${setErr} /></div>
+    ${err && html`<p class="small err">${err}</p>`}
+    ${said ? html`<p class="small muted">Heard “<b>${said.text}</b>”${said.no ? ` · number ${said.no}` : ''}${said.foil ? ' · foil' : ''} — tap the card:</p>
+      ${said.cards.length ? html`<div class="list">${said.cards.map(c => row(c, { no: said.no, foil: said.foil }))}</div>`
+        : html`<p class="muted">No card sounds like that. Try again, or type it.</p>`}`
+      : html`<div class="list">${typed.map(c => row(c))}</div>`}
+  </div>`;
+}
+
+function ManualAdd({ onPick, onClose, game, heard }) {
   const [card, setCard] = useState(null);
-  const res = useMemo(() => filterCards({ q, game }).slice(0, 60), [q]);
+  const [opts, setOpts] = useState({});
+  const pick = (c, o) => {
+    const prs = db.prByCard.get(c.id) || [];
+    const byNo = o.no ? prs.filter(p => String(p.no).replace(/^0+/, '').toLowerCase() === String(o.no).replace(/^0+/, '').toLowerCase()) : [];
+    // one version, or the number said picks it: add straight away
+    if (prs.length === 1 || byNo.length === 1) return onPick((byNo[0] || prs[0]).id, o);
+    setOpts(o); setCard(c);
+  };
   return html`<${Sheet} title=${card ? fullName(card) : 'Add a card by name'} onClose=${onClose}>
-    ${!card ? html`
-      <input class="input" autofocus placeholder="Card name…" value=${q} onInput=${e => setQ(e.target.value)} />
-      <div class="list">${res.map(c => html`<button class="list-row" onClick=${() => setCard(c)}><${Dot} color=${c.c} /> <span class="grow">${fullName(c)}</span><span class="muted small">${c.t}</span></button>`)}</div>`
+    ${!card ? html`<${CardFind} game=${game} heard=${heard} onCard=${pick} />`
     : html`
-      <p class="muted small">Pick the version you have:</p>
-      <div class="list">${(db.prByCard.get(card.id) || []).map(p => html`<button class="list-row" onClick=${() => onPick(p.id)}>
-        <span class="grow"><b>${setShort(p.set)}</b> #${p.no}${p.v ? ' · ' + p.v : ''} <span class="muted small">${p.r}</span></span><b>${eur(price(p.id))}</b></button>`)}</div>
+      <p class="muted small">Pick the version you have${opts.foil ? ' (adding as foil ★)' : ''}:</p>
+      <div class="list">${(db.prByCard.get(card.id) || []).map(p => html`<button class="list-row" onClick=${() => onPick(p.id, opts)}>
+        <${Thumb} pid=${p.id} small /><span class="grow"><b>${setShort(p.set)}</b> #${p.no}${p.v ? ' · ' + p.v : ''} <span class="muted small">${p.r}</span></span><b>${eur(price(p.id, opts.foil))}</b></button>`)}</div>
       <button class="btn" onClick=${() => setCard(null)}>Back</button>`}
+  <//>`;
+}
+
+/** "Look up a card" from the Game menus: find it (type or say), then its card page opens on top, facing the same way. */
+function LookupSheet({ game, flip, onFlip, onClose }) {
+  return html`<${Sheet} title="Look up a card" onClose=${onClose}>
+    <div class="row gap"><span class="small muted grow">Type or say the name — the card opens on top.</span>
+      <button class="btn small" onClick=${onFlip} aria-label="Turn this around for the other player">↻ Turn around</button></div>
+    <${CardFind} game=${game} autofocus=${false} onCard=${c => peek({ card: c.id })} />
   <//>`;
 }
 
@@ -581,8 +626,10 @@ function ScanView() {
   const [paused, setPaused] = useState(false);
   const [torch, setTorch] = useState(false);
   const [flash, setFlash] = useState(0);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState(false);   // true, or the speech alternatives from the camera's 🎤 button
   const [editing, setEditing] = useState(null);
+  const [lookFind, setLookFind] = useState(null);   // Look up mode + 🎤: what was heard
+  const [stuck, setStuck] = useState(false);   // a card has been in the frame for a while without being recognised
   const [confirmClear, setConfirmClear] = useState(false);
   const [mode, setMode] = useState('add');
   const [foilMode, setFoilMode] = useState(false);
@@ -600,8 +647,8 @@ function ScanView() {
   const qty = Math.min(4, Math.max(1, s.settings.scanQty || 1));
   const last = session[0];
 
-  const addPid = useCallback((pid, how) => {
-    const foil = (how === 'scan' || how === 'manual') && foilRef.current;   // "All foil" switch: every card added here counts as foil
+  const addPid = useCallback((pid, how, foilSaid) => {
+    const foil = !!foilSaid || ((how === 'scan' || how === 'manual') && foilRef.current);   // "All foil" switch: every card added here counts as foil
     // ×1–×4 picked before scanning: each scan adds that many copies (fix it after with − / +)
     const n = how === 'scan' || how === 'manual' ? Math.min(4, Math.max(1, store.state.settings.scanQty || 1)) : 1;
     store.add(pid, n, foil);
@@ -651,6 +698,12 @@ function ScanView() {
     return () => { document.removeEventListener('visibilitychange', vis); stop(); };
   }, []);
   useEffect(() => { if (scRef.current) scRef.current.paused = paused; }, [paused]);
+  // a card held in the frame for 4 s without a match → offer "Say the name"
+  useEffect(() => {
+    if (st.state !== 'tracking') { if (st.state === 'locked') setStuck(false); return; }
+    const t = setTimeout(() => setStuck(true), 4000);
+    return () => clearTimeout(t);
+  }, [st.state]);
   // switching game while the camera runs: swap in that game's matcher
   useEffect(() => {
     if (!scRef.current) return;
@@ -703,6 +756,9 @@ function ScanView() {
           ${err && html`<p class="err">${err}</p>`}
           <p class="small muted">Hold cards one at a time inside the frame. Each card is added automatically. Lift it out and put the next one in.</p>`}
       </div>`}
+      ${cam === 'on' && voiceOK() && html`<div class=${cx('cam-say', stuck && 'stuck')}>
+        <${MicButton} cls="btn" label="Say the card’s name" text=${stuck ? 'Not recognised? Say the name' : 'Say the name'}
+          onHeard=${a => { setStuck(false); if (mode === 'look') setLookFind(a); else setManual(a); }} onError=${toast} /></div>`}
       ${cam === 'on' && html`<div class="cam-tools">
         ${scRef.current?.torchSupported && html`<button class=${cx('round', torch && 'on')} aria-label="Flashlight" onClick=${async () => { try { await scRef.current.setTorch(!torch); setTorch(!torch); } catch {} }}><${Icon} name="torch" /></button>`}
         <button class="round" aria-label=${paused ? 'Resume' : 'Pause'} onClick=${() => setPaused(!paused)}><${Icon} name=${paused ? 'play' : 'pause'} /></button>
@@ -741,7 +797,10 @@ function ScanView() {
           <b>${eur((price(e.pid, e.foil) || 0) * nOf(e))}</b><button class="icon-btn" aria-label="Remove" onClick=${() => undo(e)}><${Icon} name="x" size="16" /></button></div>`;
       })}</div>`}
     </div>
-    ${manual && html`<${ManualAdd} game=${game} onClose=${() => setManual(false)} onPick=${pid => { addPid(pid, 'manual'); setManual(false); }} />`}
+    ${manual && html`<${ManualAdd} game=${game} heard=${Array.isArray(manual) ? manual : null} onClose=${() => setManual(false)}
+      onPick=${(pid, o) => { addPid(pid, 'manual', o?.foil); setManual(false); }} />`}
+    ${lookFind && html`<${Sheet} title="Look up a card" onClose=${() => setLookFind(null)}>
+      <${CardFind} game=${game} heard=${lookFind} onCard=${c => { setLookFind(null); setLook(thumbPid(c.id)); }} /><//>`}
     ${editing && html`<${CardSheet} cardId=${editing} focus=${last?.pid} onClose=${() => setEditing(null)} />`}
     ${confirmClear && html`<${Confirm} text="Start a new session? The running total resets to €0 and copies per scan go back to ×1. Your cards stay in the collection." yes="New session" onYes=${() => { store.sessionClear(); store.set({ scanQty: 1 }); }} onClose=${() => setConfirmClear(false)} />`}
   </div>`;
@@ -2547,6 +2606,8 @@ function App() {
     <div class=${cx('peeks', peekTo?.flip && 'flipped')}>
     ${peekTo?.card && html`<${CardSheet} key=${peeks.length + peekTo.card} cardId=${peekTo.card} onClose=${closePeek} />`}
     ${peekTo?.word && html`<${WordSheet} key=${peeks.length + peekTo.word} game=${peekTo.game} term=${peekTo.word} onClose=${closePeek} />`}
+    ${peekTo?.lookup && html`<${LookupSheet} key=${peeks.length + 'lookup'} game=${peekTo.game || game}
+      onFlip=${() => setPeeks(st => st.map((x, i) => (i === st.length - 1 ? { ...x, flip: !x.flip } : x)))} onClose=${closePeek} />`}
     ${peekTo?.deck && html`<${DeckPeek} key=${peeks.length + peekTo.deck} deckId=${peekTo.deck} player=${peekTo.player} flip=${peekTo.flip}
       onFlip=${() => setPeeks(st => st.map((x, i) => (i === st.length - 1 ? { ...x, flip: !x.flip } : x)))} onClose=${closePeek} />`}
     </div>

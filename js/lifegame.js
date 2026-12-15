@@ -10,6 +10,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
 import { GAME_COLORS, useWakeLock, GamePick } from './game.js';
+import { MicButton, voiceOK, numberize, wordSim } from './voice.js';
 
 const KEY = 'deckscan.mtgGame', HIST = 'deckscan.mtgGames', SETUP = 'deckscan.mtgSetup';
 const ls = {
@@ -103,6 +104,124 @@ function recordResult(g) {
     players: g.players.map((pl, p) => ({ name: nm(g, p), color: pl.color, deckName: pl.deckName || '', life: g.life[p], out: outWhy(g, p) })),
   });
   ls.set(HIST, list.slice(0, 200));
+}
+
+// ---------------------------------------------------------------- voice ("Anna minus five")
+const COLOR_WORDS = { red: 'red', read: 'red', blue: 'blue', blew: 'blue', yellow: 'yellow', gold: 'yellow', green: 'green', pink: 'pink', cyan: 'cyan', teal: 'cyan', turquoise: 'cyan' };
+const MINUS = /\b(minus|take|takes|took|taking|lose|loses|lost|losing|down|damage|damaged|hurt|subtract|less|pay|pays|paid|drain|drains|drained|bleed|bleeds|negative)\b/;
+const PLUS = /\b(plus|gain|gains|gained|gaining|up|heal|heals|healed|add|adds|added|get|gets|got|more|lifelink|positive)\b/;
+const SET = /\b(set|sets|is at|is on|at|is|now|has|have|to|equals|becomes)\b/;
+const HIT = /\b(deals|deal|dealt|hits|hit|attacks|attacked|attack|swings|swung)\b/;
+/** Who is meant: names (sounds-like), "player 2", colours, seats ("top left"), "me", "everyone (else)". */
+function refsIn(words, g) {
+  const n = g.players.length, refs = [];
+  const seats = SEATS[n].map((x, p) => [x.toLowerCase().split(' '), p]).sort((a, b) => b[0].length - a[0].length);
+  const meP = Math.max(0, g.players.findIndex(pl => (pl.name || '').trim().toLowerCase() === 'me'));
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], two = words.slice(i, i + 2).join(' '), three = words.slice(i, i + 3).join(' ');
+    const add = (p, len, group) => { refs.push({ p, at: i, len, group }); i += len - 1; };
+    if (/^(everyone|everybody|all|each) (else|opponents?|other(s| players?)?)$/.test(two) || /^(each|all|my|the) opponents?$/.test(two) || /^(the )?others$/.test(two)) { add(null, 2, 'others'); continue; }
+    if (/^(all|each) (of )?the opponents$/.test(three)) { add(null, 3, 'others'); continue; }
+    if (/^(opponents|others)$/.test(w)) { add(null, 1, 'others'); continue; }
+    if (/^(everyone|everybody|all players|each player)$/.test(w) || /^(all|each) players?$/.test(two)) { add(null, /^(all|each) players?$/.test(two) ? 2 : 1, 'all'); continue; }
+    if (w === 'player' && /^\d$/.test(words[i + 1] || '') && +words[i + 1] >= 1 && +words[i + 1] <= n) { add(+words[i + 1] - 1, 2); continue; }
+    const seat = seats.find(([sw]) => words.slice(i, i + sw.length).join(' ') === sw.join(' '));
+    if (seat) { add(seat[1], seat[0].length); continue; }
+    if (/^(me|i|im|my|myself|mine)$/.test(w)) { add(meP, 1); continue; }
+    if (COLOR_WORDS[w]) { const p = g.players.findIndex(pl => pl.color === COLOR_WORDS[w]); if (p >= 0) { add(p, 1); continue; } }
+    if (w.length >= 2 && !/^\d+$/.test(w) && !MINUS.test(w) && !PLUS.test(w) && !SET.test(w) && !HIT.test(w) && !/^(from|by|for|and|life|poison|commander|counters?|the|a|of|with|turn|next|undo|except|but|not)$/.test(w)) {
+      let best = -1, bs = 0;
+      g.players.forEach((pl, p) => {
+        for (const nw of (pl.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length >= 2 && x !== 'player')) {
+          const sc = wordSim(w, nw);
+          if (sc > bs) { bs = sc; best = p; }
+        }
+      });
+      if (best >= 0 && bs >= (w.length <= 3 ? 0.9 : w.length === 4 ? 0.75 : 0.68)) add(best, 1);
+    }
+  }
+  return refs;
+}
+/** Turn what was said into changes. Returns { ops: [...] } or { error }. */
+export function parseLife(text, g) {
+  const t = numberize(text);
+  if (/\b(undo|oops|go back|cancel that|take (that|it) back)\b/.test(t)) return { ops: [{ k: 'undo' }] };
+  if (/\b(next turn|next player|pass( the)? turn|end( of)?( my| the| his| her| their| your)? turn|turn (is )?over|my turn is done)\b/.test(t)) return { ops: [{ k: 'next' }] };
+  const alive = g.players.map((_, p) => p).filter(p => !outWhy(g, p));
+  const ops = [];
+  let carry = [];
+  for (const clause of t.split(/\s*(?:,|;|\band then\b|\bthen\b|\band\b(?=\s+\S+\s+(?:minus|plus|gains?|loses?|takes?|poison|commander|is|to|at|set)\b)|\balso\b)\s*/)) {
+    const words = clause.split(' ').filter(Boolean);
+    if (!words.length) continue;
+    const refs = refsIn(words, g);
+    const nums = words.map((w, i) => (/^\d+$/.test(w) && !refs.some(r => i >= r.at && i < r.at + r.len) ? +w : null)).filter(x => x != null);
+    const s = ' ' + words.join(' ') + ' ';
+    const exceptAt = words.findIndex(w => w === 'except' || w === 'but');
+    let targets = [], source = null;
+    const fromAt = words.findIndex(w => w === 'from' || w === 'by');
+    const cmd = /\bcommander\b/.test(s), poison = /\b(poison|poisoned|infect|toxic)\b/.test(s);
+    const people = refs.filter(r => !r.group && (exceptAt < 0 || r.at < exceptAt));
+    const groups = refs.filter(r => r.group);
+    const excluded = exceptAt >= 0 ? refs.filter(r => !r.group && r.at > exceptAt).map(r => r.p) : [];
+    if (cmd) {
+      const src = fromAt >= 0 ? people.find(r => r.at > fromAt) : people.find(r => words[r.at + r.len] === 'commander' || words[r.at + r.len] === 's');
+      source = src ? src.p : null;
+      targets = people.filter(r => r !== src).map(r => r.p);
+    } else if (HIT.test(s) && people.length >= 2) {
+      const vAt = words.findIndex(w => HIT.test(w));
+      targets = people.filter(r => r.at > vAt).map(r => r.p);
+    } else targets = people.map(r => r.p);
+    for (const gr of groups) {
+      const turnP = g.turn;
+      targets.push(...alive.filter(p => gr.group === 'all' || p !== (people.length ? people[0].p : turnP)));
+      if (gr.group === 'others' && people.length) targets = targets.filter(p => p !== people[0].p);
+    }
+    targets = [...new Set(targets)].filter(p => !excluded.includes(p));
+    if (!nums.length) {
+      if (targets.length && !MINUS.test(s) && !PLUS.test(s)) { carry = targets; continue; }
+      return { error: 'How much? Say a number, e.g. “Anna minus 5”.' };
+    }
+    targets = [...new Set([...carry, ...targets])];   // "Anna and Bob minus 3"
+    carry = [];
+    if (!targets.length) return { error: 'Who? Say a name, a colour or a seat, e.g. “Red minus 5” or “top left plus 3”.' };
+    const v = nums[0];
+    if (cmd) {
+      if (!g.cmdOn) return { error: 'Commander damage is off for this game.' };
+      if (source == null) return { error: 'Whose commander? Say e.g. “Anna commander 6 from Bob”.' };
+      const sign = /\b(minus|remove|undo|take away|less|subtract)\b/.test(s) ? -1 : 1;
+      for (const p of targets) if (p !== source) ops.push({ k: 'cmd', p, q: source, d: sign * v });
+      continue;
+    }
+    if (poison) { const sign = /\b(minus|remove|take away|less|subtract|lose|loses)\b/.test(s) ? -1 : 1; for (const p of targets) ops.push({ k: 'poison', p, d: sign * v }); continue; }
+    const minus = MINUS.test(s) || HIT.test(s), plus = PLUS.test(s);
+    if (minus && !plus) { for (const p of targets) ops.push({ k: 'life', p, d: -v }); continue; }
+    if (plus && !minus) { for (const p of targets) ops.push({ k: 'life', p, d: v }); continue; }
+    if (SET.test(s) || (!minus && !plus)) {
+      if (!minus && !plus && !SET.test(s)) return { error: `Plus or minus? Say e.g. “${nm(g, targets[0])} minus ${v}” or “set ${nm(g, targets[0])} to ${v}”.` };
+      for (const p of targets) ops.push({ k: 'set', p, v });
+      continue;
+    }
+    return { error: 'Plus or minus? Say e.g. “Anna minus 5”.' };
+  }
+  return ops.length ? { ops } : { error: 'Didn’t get that. Try “Anna minus 5”, “Red plus 3” or “everyone else minus 2”.' };
+}
+/** Apply what parseLife found as one undo step; returns a short summary ("Anna −5 → 35 · Bob +3 → 43"). */
+function applyVoice(ops) {
+  if (ops[0]?.k === 'undo') { const had = saved.undo.length; undo(); return had ? '↶ Undone' : 'Nothing to undo'; }
+  if (ops[0]?.k === 'next') { nextTurn(); return `⏭ ${nm(saved.g, saved.g.turn)}’s turn`; }
+  act(g => {
+    for (const o of ops) {
+      if (o.k === 'life') g.life[o.p] += o.d;
+      else if (o.k === 'set') g.life[o.p] = o.v;
+      else if (o.k === 'poison') g.poison[o.p] = Math.max(0, g.poison[o.p] + o.d);
+      else if (o.k === 'cmd') { const v = Math.max(0, g.cmd[o.p][o.q] + o.d), d = v - g.cmd[o.p][o.q]; g.cmd[o.p][o.q] = v; g.life[o.p] -= d; }
+    }
+  });
+  const g = saved.g, sg = d => (d > 0 ? '+' : '−') + Math.abs(d);
+  return ops.map(o => o.k === 'life' ? `${nm(g, o.p)} ${sg(o.d)} → ${g.life[o.p]}`
+    : o.k === 'set' ? `${nm(g, o.p)} = ${g.life[o.p]}`
+    : o.k === 'poison' ? `${nm(g, o.p)} ☠ ${sg(o.d)} → ${g.poison[o.p]}`
+    : `${nm(g, o.p)} ⚔ ${sg(o.d)} from ${nm(g, o.q)} → ${g.cmd[o.p][o.q]} (life ${g.life[o.p]})`).join(' · ');
 }
 
 // ---------------------------------------------------------------- pieces
@@ -200,6 +319,7 @@ function Menu({ g, onClose, onNew }) {
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
     <${GamePick} value="mtg" onPick=${onClose} />
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
+    <button class="btn" onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { lookup: true, game: 'mtg', flip: false } })); }}>🔍 Look up a card (type or say it)</button>
     <div class="lg-rnd">${[['6', 'd6'], ['20', 'd20'], ['coin', 'Coin'], ['player', 'Player']].map(([k, l]) => html`<button class="btn small" onClick=${() => roll(k === 'coin' || k === 'player' ? k : +k)}>${k === 'coin' ? '🪙' : k === 'player' ? '👤' : '🎲'} ${l}</button>`)}</div>
     ${rnd && html`<div class="lg-rnd-out" aria-live="polite">${rnd}</div>`}
     ${withDeck.length > 0 && html`<div class="g-deck-btns">${withDeck.map(p => html`
@@ -304,6 +424,8 @@ export function LifeView() {
   const [setup, setSetup] = useState(!g);
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(null);
+  const [voice, setVoice] = useState(null);   // { listening, heard } | { msg } | { err }
+  useEffect(() => { if (!voice || voice.listening) return; const t = setTimeout(() => setVoice(null), voice.err ? 7000 : 4500); return () => clearTimeout(t); }, [voice]);
   useWakeLock(!!g && !g.winner && !setup);
   useEffect(() => { setMenu(false); setMore(null); }, [g?.id, !!g?.winner]);
   const board = !setup && !!g;
@@ -318,15 +440,24 @@ export function LifeView() {
     saved = { g: newGame({ players: g.players.map(x => ({ ...x })), life: g.start, cmdOn: g.cmdOn, first: f, firstRandom: first == null }), undo: [] }; emit();
   };
   const tc = col(g.players[g.turn]);
+  const heard = alts => {
+    let r = null;
+    for (const a of alts) { r = parseLife(a, g); if (r.ops) break; }
+    if (r.ops) setVoice({ msg: '🎤 ' + applyVoice(r.ops), said: alts[0] });
+    else setVoice({ err: `🎤 “${alts[0]}” — ${r.error}` });
+  };
   return html`<div class="game lg">
     <div class=${`lg-board n${n}`}>
       ${g.players.map((_, p) => html`<${Panel} key=${g.id + ':' + p} g=${g} p=${p} onMore=${setMore} />`)}
       <div class="g-mid lg-mid">
         <button class="g-round-btn" aria-label="Game menu" onClick=${() => setMenu(true)}>≡</button>
-        <div class="g-mid-text">
-          <div class="g-round">Round ${g.round} · <span style=${`color:${tc}`}>${nm(g, g.turn)}</span>’s turn</div>
-          <div class="g-hint">${g.turns === 1 && g.firstRandom ? `🎲 ${nm(g, g.turn)} goes first (random pick)` : 'Hold − / + for 10 · ⏭ next turn'}</div>
+        <div class="g-mid-text" aria-live="polite">${voice
+          ? html`<div class=${'lg-voice' + (voice.err ? ' err' : '')}>${voice.listening ? `🎤 ${voice.heard || 'Listening… say e.g. “Anna minus 5”'}` : voice.msg || voice.err}</div>`
+          : html`<div class="g-round">Round ${g.round} · <span style=${`color:${tc}`}>${nm(g, g.turn)}</span>’s turn</div>
+          <div class="g-hint">${g.turns === 1 && g.firstRandom ? `🎲 ${nm(g, g.turn)} goes first (random pick)` : voiceOK() ? 'Hold − / + for 10 · 🎤 say “Anna minus 5”' : 'Hold − / + for 10 · ⏭ next turn'}</div>`}
         </div>
+        <${MicButton} cls="g-round-btn lg-mic" label="Say a life change, e.g. Anna minus 5" showHeard=${false}
+          onState=${(on, t) => setVoice(on ? { listening: true, heard: t } : v => v)} onHeard=${heard} onError=${e => setVoice({ err: '🎤 ' + e })} />
         <button class="g-round-btn" aria-label="Next turn" onClick=${nextTurn}>⏭</button>
         <button class="g-round-btn" aria-label="Undo" disabled=${!saved.undo.length} onClick=${undo}>↶</button>
       </div>
