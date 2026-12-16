@@ -775,3 +775,5 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 .deck-box-line { font-size: 15px; margin-top: 3px; } .deck-box-line.full b { color: var(--ok, #3ddc84); } .deck-box-line.part b { color: #ffb547; }
 .left-line.ok { color: var(--ok, #3ddc84); font-weight: 700; } .left-line.none { color: #ff8b8b; font-weight: 700; }
 .left-btn { width: 100%; margin: 6px 0; }
+.fix-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 10px 0; border: 2px solid #ffb547; border-radius: var(--r); background: color-mix(in srgb, #ffb547 8%, var(--panel)); }
+.fix-box details summary { cursor: pointer; }

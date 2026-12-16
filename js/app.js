@@ -1730,6 +1730,55 @@ const dayInput = t => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60000)
 const fromDay = v => (v ? new Date(v + 'T12:00').getTime() : null);
 const nCards = rec => (rec.cards || []).reduce((a, c) => a + c.n, 0);
 /** Put bought cards that arrived into the collection. */
+/**
+ * Bought cards that the Library has as another version of the same card (the scanner can't tell some promos from the
+ * main-set card): what to switch, from which version. Starter-deck and box-topper versions are left alone.
+ */
+function versionFixes(list, coll) {
+  const need = new Map();
+  for (const r of list) if (kindOf(r) === 'singles' && r.status !== 'coming') for (const c of r.cards || []) { const x = need.get(c.pid) || { n: 0, foil: !!c.foil }; x.n += c.n; need.set(c.pid, x); }
+  const fixes = [], used = {};
+  for (const [pid, x] of need) {
+    const e = coll[pid], p = db.prById.get(pid);
+    let short = x.n - ((e?.n || 0) + (e?.f || 0));
+    if (short <= 0 || !p) continue;
+    const others = (db.prByCard.get(p.c) || []).filter(o => o.id !== pid && !need.has(o.id) && !/starterdeck|boxtopper/.test(o.set))
+      .sort((a, b) => (/welcometonightcity/.test(a.set) ? 1 : 0) - (/welcometonightcity/.test(b.set) ? 1 : 0));   // other promo versions first
+    for (const o of others) {
+      if (short <= 0) break;
+      const oe = coll[o.id], k = Math.min((oe?.n || 0) + (oe?.f || 0) - (used[o.id] || 0), short);
+      if (k <= 0) continue;
+      fixes.push({ from: o.id, to: pid, n: k, foil: x.foil }); used[o.id] = (used[o.id] || 0) + k; short -= k;
+    }
+  }
+  return fixes;
+}
+/** Move copies to the bought version; a copy that sat in a deck box or binder keeps its place. */
+function applyFixes(fixes) {
+  let moved = 0;
+  for (const f of fixes) for (let i = 0; i < f.n; i++) {
+    const e = store.state.coll[f.from]; if (!e) break;
+    const l = locOf(e), key = l.free > 0 ? null : Object.keys(l.placed).pop();
+    store.add(f.from, -1, (e.f || 0) > 0);
+    store.add(f.to, 1, f.foil);
+    if (key) store.setLocs([[f.from, key, l.placed[key] - 1], [f.to, key, (locOf(store.state.coll[f.to]).placed[key] || 0) + 1]]);
+    moved++;
+  }
+  return moved;
+}
+function VersionFix({ list, coll }) {
+  const fixes = versionFixes(list, coll);
+  const n = fixes.reduce((a, f) => a + f.n, 0);
+  if (!n) return null;
+  const label = pid => { const p = db.prById.get(pid); return `${setName(p.set).replace(/ – Retail$/, '')} #${p.no}`; };
+  return html`<div class="fix-box">
+    <b>⚠️ ${n} card${n === 1 ? '' : 's'} you bought ${n === 1 ? 'is' : 'are'} saved as a different version</b>
+    <div class="small">The scanner can't always tell a promo from the same card in the main set. Switch them to the versions you bought — their values change to the promo prices, and deck boxes keep their cards.</div>
+    <details><summary class="small">Show which</summary><div class="list">${fixes.map(f => html`<div class="pl-row small"><span class="grow"><b>${fullName(cardOf(f.to))}</b>${f.n > 1 ? ` ×${f.n}` : ''}<div class="muted">${label(f.from)} → ${label(f.to)}${f.foil ? ' ★' : ''}</div></span>
+      <span>${eur(price(f.from))} → <b>${eur(price(f.to, f.foil))}</b></span></div>`)}</div></details>
+    <button class="btn primary" onClick=${() => toast(`Switched ${applyFixes(fixes)} cards to the versions you bought`)}>Switch ${n === 1 ? 'it' : `all ${n}`} to the versions I bought</button>
+  </div>`;
+}
 function arrive(rec) { for (const c of rec.cards || []) store.add(c.pid, c.n, !!c.foil); updatePack(rec.id, { status: 'done', arrived: Date.now(), inColl: true }); }
 function PacksView() {
   const s = useStore();
@@ -1781,6 +1830,7 @@ function PacksView() {
         ${tot.paid.JPY && tot.paidE ? html`<div class="small muted">≈ ${eur(tot.paidE)}</div>` : ''}
         ${net != null && html`<div class=${cx('pack-diff small', net >= 0 ? 'up' : 'down')}>${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}</div>`}</div>
     </div>
+    <${VersionFix} list=${mine} coll=${s.coll} />
     ${coming.length > 0 && html`<h4>🚚 On the way</h4><div class="list">${coming.map(x => html`<div class="coming-row">${row(x)}
       <button class="btn small primary" onClick=${() => arrive(x)}>It arrived — add ${cardWord(nCards(x))} to my collection</button></div>`)}</div>`}
     ${mine.length > 0 && html`<div class="chips buy-show">${[['all', 'All'], ['opened', 'Opened'], ['bought', 'Bought']].map(([k, l]) => html`<button class=${cx('chip', show === k && 'on')} onClick=${() => setShow(k)}>${l}</button>`)}</div>`}
@@ -1789,7 +1839,7 @@ function PacksView() {
       <span class="right"><b>${eur(r.then / r.packs)}</b><div class="small muted">pulled a pack</div></span></div>`)}</div>`}
     ${list.length > 0 && html`<h4>${show === 'bought' ? 'Bought' : show === 'opened' ? 'Opened' : 'Everything'}</h4><div class="list">${list.map(row)}</div>`}
     ${!mine.length && html`<p class="muted">Tap <b>Open a pack, box or deck</b>, pick what it is, and scan what came out — then you see what you pulled against what you paid. Cards bought on their own go under <b>Add cards I bought</b>.</p>`}
-    ${rates?.rates?.JPY && html`<p class="small muted">¥ → € at the European Central Bank rate of ${rates.date}: €1 = ¥${rates.rates.JPY.toFixed(2)}. Card values are Cardmarket trend prices in €.</p>`}
+    ${rates?.rates?.JPY && html`<p class="small muted">¥ → € at the European Central Bank rate of ${rates.date}: €1 = ¥${rates.rates.JPY.toFixed(2)}. Card values are Cardmarket trend prices in € (never below the cheapest copy for sale, unless recent sales were lower).</p>`}
     ${open && P.list.some(x => x.id === open) && html`<${PackDetail} rec=${P.list.find(x => x.id === open)} rates=${rates} onClose=${() => setOpen(null)} />`}
     ${sheet === 'bought' && html`<${BoughtSheet} game=${game} onClose=${() => setSheet(null)} />`}
     ${sheet === 'past' && html`<${LogPastSheet} game=${game} onClose=${() => setSheet(null)} />`}
@@ -2835,7 +2885,7 @@ function SettingsView({ installEvt }) {
 
     <${AiSettings} />
     <section><h4>Prices</h4>
-      <p class="small muted">Cardmarket “price trend” in euros, from Cardmarket’s daily price guides (Cyberpunk updated ${pricesDate('cyberpunk')}${hasGame('mtg') ? `, Magic updated ${pricesDate('mtg')}` : ''}). Foil-only versions (Epic, Iconic, Secret, Nova) use the foil trend; versions too new to have a trend use the lowest listing. A few promo versions aren’t sold on Cardmarket yet and show “–”. Magic cards are matched to Cardmarket by Scryfall’s product ids.</p>
+      <p class="small muted">Cardmarket “price trend” in euros, from Cardmarket’s daily price guides (Cyberpunk updated ${pricesDate('cyberpunk')}${hasGame('mtg') ? `, Magic updated ${pricesDate('mtg')}` : ''}). Foil-only versions (Epic, Iconic, Secret, Nova) use the foil trend; versions too new to have a trend use the lowest listing. When the trend is below the cheapest copy for sale (it lags on rare promos), the cheapest copy for sale counts instead (or the 30-day average sale price if lower). A few promo versions aren’t sold on Cardmarket yet and show “–”. Magic cards are matched to Cardmarket by Scryfall’s product ids.</p>
     </section>
 
     <section><h4>Backup</h4>

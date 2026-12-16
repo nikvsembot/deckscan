@@ -123,9 +123,14 @@ export function price(pid, foil = false) {
   const p = db.prices.p[pid];
   if (!p) return null;
   const v = x => (x > 0 ? x : null);
+  // Cardmarket's trend lags on thin markets (promos): it can sit below the cheapest copy for sale (16 Dec 2026: the
+  // Showdown Sandevistan, trend €9.89 with nothing for sale under €16). Then the cheapest copy for sale counts — or the
+  // 30-day average sale price if that's lower — never less than the trend.
+  const side = (t, low, avg) => { t = v(t); low = v(low); avg = v(avg); return t != null && low != null && t < low ? Math.max(t, Math.min(low, avg ?? low)) : t; };
+  const N = side(p[1], p[2], p[3]), F = side(p[4], p[5], p[6]);
   return foil
-    ? (v(p[4]) ?? v(p[1]) ?? v(p[5]) ?? v(p[2]) ?? null)
-    : (v(p[1]) ?? v(p[4]) ?? v(p[3]) ?? v(p[6]) ?? v(p[2]) ?? v(p[5]) ?? null);
+    ? (F ?? N ?? v(p[5]) ?? v(p[2]) ?? null)
+    : (N ?? F ?? v(p[3]) ?? v(p[6]) ?? v(p[2]) ?? v(p[5]) ?? null);
 }
 export const productId = pid => db.prices.p[pid]?.[0] ?? null;
 export function cmLink(pid) {
