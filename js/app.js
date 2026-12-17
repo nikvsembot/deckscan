@@ -2390,14 +2390,20 @@ function cardLinks(game, deckIds = []) {
   // the deck's cards: name alone, subtitle, first name, last word ("Radioport", "Viktor")
   const local = new Map();
   const add = (a, id) => { if (a && a.length >= 3) local.set(a, local.has(a) && local.get(a) !== id ? null : id); };
+  // Magic: a deck's creature types ("Hero", "Heroes") are never a card's short name (Plaza of Heroes)
+  const types = new Set();
+  if (game === 'mtg') for (const id of deckIds) for (const t of db.cardById.get(id)?.tags || []) { const l = t.toLowerCase(); types.add(l); types.add(l + 's'); types.add(l + 'es'); }
   for (const id of deckIds) {
     const c = db.cardById.get(id);
     if (!c) continue;
     add(c.n, id);
     if (c.s) add(c.s, id);
-    const w = c.n.split(/\s+/);
-    if (w.length > 1 && w[0].length >= 4) add(w[0], id);
-    if (w.length > 1 && w[w.length - 1].length >= 6) add(w[w.length - 1], id);
+    // Magic legends are "Name, Title" ("Iron Man, Armored Avenger"): the part before the comma is the short name
+    const head = game === 'mtg' && c.n.includes(', ') ? c.n.split(', ')[0] : null;
+    if (head) add(head, id);
+    const w = c.n.replace(/,/g, '').split(/\s+/), ok = a => !types.has(a.toLowerCase());
+    if (!head && w.length > 1 && w[0].length >= 4 && ok(w[0])) add(w[0], id);
+    if (w.length > 1 && w[w.length - 1].length >= 6 && ok(w[w.length - 1])) add(w[w.length - 1], id);
   }
   for (const [a, id] of local) if (id) map.set(a, id); else if (!map.get(a) || deckIds.includes(map.get(a))) map.delete(a);
   const keys = [...map].filter(([, id]) => id).map(([a]) => a);
