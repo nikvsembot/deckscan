@@ -67,6 +67,10 @@ export const CATALOG = {
     { kind: 'deck', name: 'Warhammer 40,000 Commander – Tyranid Swarm', deck: 'Tyranid Swarm' },
     { kind: 'deck', name: 'Warhammer 40,000 Commander – Forces of the Imperium', deck: 'Forces of the Imperium' },
     { kind: 'deck', name: 'Warhammer 40,000 Commander – The Ruinous Powers', deck: 'Ruinous Powers' },
+    { kind: 'deck', name: 'Marvel Super Heroes Commander – Avengers Assemble', deck: 'Avengers Assemble', set: 'msc' },
+    { kind: 'deck', name: 'Marvel Super Heroes Commander – Wakanda Forever', deck: 'Wakanda Forever', set: 'msc' },
+    { kind: 'deck', name: 'Marvel Super Heroes Commander – The Fantastic Four', deck: 'Fantastic Four', set: 'msc' },
+    { kind: 'deck', name: 'Marvel Super Heroes Commander – Doom Prevails', deck: 'Doom Prevails', set: 'msc' },
   ],
 };
 

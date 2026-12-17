@@ -40,10 +40,11 @@ const SETS = [
   ['e:psos', 'psos'],
   ['e:soc', 'soc'],          // Secrets of Strixhaven Commander decks (5 precons + Codex Bundle promos)
   ['e:40k', '40k'],          // Warhammer 40,000 Commander decks (regular + Collector's Edition surge foils)
+  ['e:msc', 'msc'],          // Marvel Super Heroes Commander decks (Avengers Assemble, Wakanda Forever, The Fantastic Four, Doom Prevails; + Collector's Editions)
   ['e:tsos', 'tsos'],        // Secrets of Strixhaven tokens (Inkling, Pest, Elemental, Spirit, Fractal, Treasure …)
 ];
-const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander', tsos: 'SOS Tokens' };
-const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k', 'tsos'];
+const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander', msc: 'Marvel Super Heroes Commander', tsos: 'SOS Tokens' };
+const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k', 'msc', 'tsos'];
 // Suggested decks (decks/mtg/*.txt) are shown in the app's Decks tab. Every card they use that isn't in the sets
 // above is added too, with all its English paper printings (so prices and "cheapest version" work). Their printings
 // get set labels "x:<scryfall set code>". To keep the scanner sharp they get no scan references by default

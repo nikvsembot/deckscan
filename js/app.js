@@ -717,7 +717,9 @@ const CurPick = ({ cur, setCur }) => html`<div class="seg small pack-cur">${[['J
 function pickPrinting(cardId, prod, game) {
   const prs = db.prByCard.get(cardId) || [];
   const beta = /beta/i.test(prod?.name || '');
-  return (prod?.set && prs.find(p => p.set === prod.set))
+  const own = prod?.set ? prs.filter(p => p.set === prod.set) : [];
+  // a precon's own plain printing first (not its Collector's Edition surge foil or a borderless extra)
+  return own.find(p => !p.v) || own.find(p => !/surge/i.test(p.v)) || own[0]
     || (game === 'cyberpunk' && prs.find(p => p.set === (beta ? 'welcometonightcitybeta' : 'welcometonightcityretail')))
     || prs[0];
 }
