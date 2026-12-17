@@ -470,6 +470,11 @@ const MTG_WORDS = [
   { t: 'Commander', aka: ['commander tax'], g: 'basics', m: '\\bcommander', s: 'Your deck’s leader in the Commander format: a legendary creature in the command zone. Casting it again costs {2} more each time.' },
   { t: 'Color identity', aka: ['colour identity'], g: 'basics', s: 'All the mana symbols on your commander. Every card in your Commander deck must fit inside them.' },
   ...Object.entries(MTG_KEYWORDS).map(([t, s]) => ({ t, g: 'keys', s, m: `(^|[^a-z])${t.toLowerCase()}([^a-z]|$)` })),
+  { t: 'Cycling', aka: ['cycle'], g: 'keys', m: '\\bcycl(ing|e)\\b', s: 'Pay the cycling cost and discard this card from your hand: draw a card. Some cards do something extra when you cycle them (Dismantling Wave).' },
+  { t: 'Crew', aka: ['Vehicle', 'vehicles', 'crewed'], g: 'keys', m: '\\bcrew(ed)?\\b|\\bvehicles?\\b', s: 'A Vehicle is an artifact that isn’t a creature until you crew it. Crew N: tap any of your untapped creatures with total power N or more; the Vehicle is an artifact creature until end of turn and can attack or block.' },
+  { t: 'Phasing', aka: ['phase out', 'phases out', 'phased out'], g: 'keys', m: '\\bphas(e|es|ed|ing)\\b', s: 'A permanent that phases out (with everything attached) is treated as though it doesn’t exist until its controller’s next untap step, then phases back in. It doesn’t die or leave the battlefield, so removal can’t touch it.' },
+  { t: 'Modified', aka: ['modifications', 'modification'], g: 'keys', m: '\\bmodifi(ed|cations?)\\b', s: 'A creature is modified if it has a counter on it, is equipped, or has an Aura you control attached to it.' },
+  { t: 'Background', aka: ['Choose a Background'], g: 'cards', m: '\\bbackground\\b', s: 'A legendary enchantment type for Commander. A commander with “Choose a Background” can start with a Background as a second commander; otherwise you just cast it from your hand like any enchantment.' },
   { t: 'Keyword', aka: ['keywords'], g: 'keys', s: 'A word that stands for a longer rule (Flying, Trample…). Reminder text in brackets often explains it.' },
 ];
 
