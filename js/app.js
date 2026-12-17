@@ -1725,9 +1725,6 @@ function DeckEditor({ deck, onBack }) {
 
 // ---------------------------------------------------------------- OPENED & BOUGHT (☰): packs, boxes, decks opened; singles bought
 const valueNow = rec => (rec.cards || []).reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0);
-/** Purchases that come with an invoice: anything with a price paid, and cards bought on their own. */
-const needsInv = x => (x.paid || 0) > 0 || kindOf(x) === 'singles';
-const setInv = (x, on) => updatePack(x.id, { inv: !!on, invAt: on ? Date.now() : null });
 const fmtDay = t => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'date not set');
 const dayInput = t => (t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
 const fromDay = v => (v ? new Date(v + 'T12:00').getTime() : null);
@@ -1793,9 +1790,7 @@ function PacksView() {
   useEffect(() => { const h = () => { if (pendingBought) { pendingBought = false; setSheet('bought'); } }; h(); addEventListener('deckscan:bought', h); return () => removeEventListener('deckscan:bought', h); }, []);
   const mine = P.list.filter(x => x.game === game);
   const coming = mine.filter(x => x.status === 'coming');
-  const invAll = mine.filter(needsInv), invMissing = invAll.filter(x => !x.inv);
-  const list = show === 'noinv' ? invMissing
-    : mine.filter(x => x.status !== 'coming' && (show === 'all' || (show === 'bought') === (kindOf(x) === 'singles')));
+  const list = mine.filter(x => x.status !== 'coming' && (show === 'all' || (show === 'bought') === (kindOf(x) === 'singles')));
   const tot = mine.reduce((t, x) => {
     const pe = paidEur(x, rates), k = kindOf(x);
     if (k === 'singles') t.cards += nCards(x); else if (k === 'deck') t.decks += x.qty || 1; else t.packs += x.packs || (x.qty || 1);
@@ -1813,15 +1808,13 @@ function PacksView() {
   const best = rec => [...(rec.cards || [])].sort((a, b) => b.v - a.v)[0];
   const net = tot.paidE ? tot.now - tot.paidE : null;
   const row = x => { const b = best(x), k = kindOf(x), pe = paidEur(x, rates), v = x.status === 'coming' ? valueNow(x) : x.value;
-    return html`<div class="pack-line"><button class="lib-row pack-row" onClick=${() => setOpen(x.id)}>
+    return html`<button class="lib-row pack-row" onClick=${() => setOpen(x.id)}>
       ${b ? html`<${Thumb} pid=${b.pid} />` : html`<div class="thumb pack-ph">${KIND_ICON[k]}</div>`}
       <div class="grow left"><div class="name">${KIND_ICON[k]} ${x.product}${x.qty > 1 && k !== 'singles' ? ` ×${x.qty}` : ''}</div>
         <div class="small muted">${fmtDay(x.at)}${x.past ? ' · logged later' : ''} · ${cardWord(nCards(x))}${k === 'box' && x.packs ? ` · ${x.packs} packs` : ''}${b && k !== 'singles' ? ` · best: ${cardOf(b.pid)?.n || ''}` : ''}</div>
         <div class="small">paid ${paidText(x, rates)}${x.status === 'coming' ? html` · <b class="pack-coming">🚚 on the way</b>` : ''}</div></div>
       <div class="right"><b>${eur(v)}</b>${x.paid && pe != null ? html`<div class=${cx('small pack-diff', v >= pe ? 'up' : 'down')}>${v >= pe ? '+' : '−'}${eur(Math.abs(v - pe))}</div>` : ''}</div>
-    </button>${needsInv(x) && html`<button class=${cx('inv-tick', x.inv && 'on')} role="checkbox" aria-checked=${x.inv ? 'true' : 'false'}
-      aria-label=${`Invoice downloaded for ${x.product}`} title=${x.inv ? `Invoice downloaded${x.invAt ? ' ' + fmtDay(x.invAt) : ''} — tap to untick` : 'Tick when you’ve downloaded the invoice'}
-      onClick=${() => setInv(x, !x.inv)}><span class="inv-box">${x.inv ? '✓' : ''}</span><span class="inv-word">invoice</span></button>`}</div>`; };
+    </button>`; };
   return html`<div class="page packs-page">
     <${GameSwitch} value=${game} onChange=${setGame} />
     <div class="buy-acts">
@@ -1838,15 +1831,13 @@ function PacksView() {
         ${net != null && html`<div class=${cx('pack-diff small', net >= 0 ? 'up' : 'down')}>${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}</div>`}</div>
     </div>
     <${VersionFix} list=${mine} coll=${s.coll} />
-    ${coming.length > 0 && show !== 'noinv' && html`<h4>🚚 On the way</h4><div class="list">${coming.map(x => html`<div class="coming-row">${row(x)}
+    ${coming.length > 0 && html`<h4>🚚 On the way</h4><div class="list">${coming.map(x => html`<div class="coming-row">${row(x)}
       <button class="btn small primary" onClick=${() => arrive(x)}>It arrived — add ${cardWord(nCards(x))} to my collection</button></div>`)}</div>`}
-    ${mine.length > 0 && html`<div class="chips buy-show">${[['all', 'All'], ['opened', 'Opened'], ['bought', 'Bought'], ...(invMissing.length || show === 'noinv' ? [['noinv', `🧾 No invoice yet (${invMissing.length})`]] : [])].map(([k, l]) => html`<button class=${cx('chip', show === k && 'on')} onClick=${() => setShow(k)}>${l}</button>`)}</div>`}
-    ${invAll.length > 0 && html`<p class=${cx('small inv-sum', !invMissing.length && 'done')}>🧾 Invoices downloaded: <b>${invAll.length - invMissing.length} of ${invAll.length}</b>${invMissing.length ? ' — tick the box on a purchase once its invoice is saved' : ' — all done'}</p>`}
+    ${mine.length > 0 && html`<div class="chips buy-show">${[['all', 'All'], ['opened', 'Opened'], ['bought', 'Bought']].map(([k, l]) => html`<button class=${cx('chip', show === k && 'on')} onClick=${() => setShow(k)}>${l}</button>`)}</div>`}
     ${show !== 'bought' && byProduct.length > 0 && html`<h4>Packs by product</h4><div class="list">${byProduct.map(r => html`<div class="pack-prod">
       <span class="grow"><b>${r.product}</b><div class="small muted">${r.packs} pack${r.packs === 1 ? '' : 's'}${r.paidN ? ` · paid ${eur(r.paidE / r.paidN)} a pack` : ''}</div></span>
       <span class="right"><b>${eur(r.then / r.packs)}</b><div class="small muted">pulled a pack</div></span></div>`)}</div>`}
-    ${list.length > 0 && html`<h4>${show === 'noinv' ? 'Invoice not downloaded yet' : show === 'bought' ? 'Bought' : show === 'opened' ? 'Opened' : 'Everything'}</h4><div class="list">${list.map(row)}</div>`}
-    ${show === 'noinv' && !invMissing.length && html`<p class="muted">✓ Every invoice is downloaded.</p>`}
+    ${list.length > 0 && html`<h4>${show === 'bought' ? 'Bought' : show === 'opened' ? 'Opened' : 'Everything'}</h4><div class="list">${list.map(row)}</div>`}
     ${!mine.length && html`<p class="muted">Tap <b>Open a pack, box or deck</b>, pick what it is, and scan what came out — then you see what you pulled against what you paid. Cards bought on their own go under <b>Add cards I bought</b>.</p>`}
     ${rates?.rates?.JPY && html`<p class="small muted">¥ → € at the European Central Bank rate of ${rates.date}: €1 = ¥${rates.rates.JPY.toFixed(2)}. Card values are Cardmarket trend prices in € (never below the cheapest copy for sale, unless recent sales were lower).</p>`}
     ${open && P.list.some(x => x.id === open) && html`<${PackDetail} rec=${P.list.find(x => x.id === open)} rates=${rates} onClose=${() => setOpen(null)} />`}
@@ -1865,8 +1856,6 @@ function PackDetail({ rec, rates, onClose }) {
   return html`<${Sheet} title=${`${KIND_ICON[k]} ${rec.product}${rec.qty > 1 && k !== 'singles' ? ` ×${rec.qty}` : ''}`} onClose=${onClose}>
     <div class="row gap"><label class="field grow">Date<input class="input" type="date" value=${dayInput(rec.at)} onChange=${e => updatePack(rec.id, { at: fromDay(e.target.value) })} /></label>
       ${rec.seller && html`<div class="field">Seller<div><b>${rec.seller}</b></div></div>`}</div>
-    <label class=${cx('lg-check inv-check', rec.inv && 'on')}><input type="checkbox" checked=${!!rec.inv} onChange=${e => setInv(rec, e.target.checked)} />
-      🧾 Invoice downloaded${rec.inv && rec.invAt ? html` <span class="muted small">· ticked ${fmtDay(rec.invAt)}</span>` : ''}</label>
     ${rec.status === 'coming' && html`<div class="coming-box"><b>🚚 On the way</b> — these cards aren't in your collection yet.
       <button class="btn primary" onClick=${() => { arrive(rec); }}>It arrived — add them to my collection</button></div>`}
     ${rec.past && html`<p class="small muted">Logged later — the value is from when it was logged.</p>`}
@@ -1918,13 +1907,12 @@ function BoughtSheet({ game, onClose }) {
   const [ship, setShip] = useState('');
   const [cards, setCards] = useState([]);
   const [addColl, setAddColl] = useState(true);
-  const [inv, setInvNow] = useState(false);
   const each = cards.reduce((a, c) => a + (+c.paid || 0) * c.n, 0), total = each + (+ship || 0);
   const save = () => {
     const list = cards.map(c => ({ pid: c.pid, foil: !!c.foil, n: c.n, paid: +c.paid || 0, v: (price(c.pid, c.foil) || 0) * c.n }));
     const arrivedNow = status === 'done' && addColl;
     if (arrivedNow) for (const c of list) store.add(c.pid, c.n, c.foil);
-    saveBuy({ game, kind: 'singles', product: seller.trim() ? `Bought from ${seller.trim()}` : 'Bought cards', seller: seller.trim(), at: fromDay(day), status, cur, ship: +ship || 0, paid: total, cards: list, inColl: arrivedNow, inv, invAt: inv ? Date.now() : null });
+    saveBuy({ game, kind: 'singles', product: seller.trim() ? `Bought from ${seller.trim()}` : 'Bought cards', seller: seller.trim(), at: fromDay(day), status, cur, ship: +ship || 0, paid: total, cards: list, inColl: arrivedNow });
     onClose();
   };
   return html`<${Sheet} title="Cards I bought" onClose=${onClose}>
@@ -1938,7 +1926,6 @@ function BoughtSheet({ game, onClose }) {
     <p><b>Total paid: ${cash(total, cur)}</b>${cur === 'JPY' && toEur(total, cur) ? html` <span class="muted small">≈ ${eur(toEur(total, cur))}</span>` : ''} · worth <b>${eur(cards.reduce((a, c) => a + (price(c.pid, c.foil) || 0) * c.n, 0))}</b> now</p>
     ${status === 'done' ? html`<label class="lg-check"><input type="checkbox" checked=${addColl} onChange=${e => setAddColl(e.target.checked)} /> Add them to my collection now (untick if you scanned them already)</label>`
       : html`<p class="small muted">They go into your collection when you tap “It arrived”.</p>`}
-    <label class="lg-check"><input type="checkbox" checked=${inv} onChange=${e => setInvNow(e.target.checked)} /> 🧾 I’ve downloaded the invoice</label>
     <button class="btn primary big" disabled=${!cards.length} onClick=${save}>Save</button>
   <//>`;
 }

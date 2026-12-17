@@ -777,19 +777,3 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 .left-btn { width: 100%; margin: 6px 0; }
 .fix-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 10px 0; border: 2px solid #ffb547; border-radius: var(--r); background: color-mix(in srgb, #ffb547 8%, var(--panel)); }
 .fix-box details summary { cursor: pointer; }
-
-/* invoice ticks (17 Dec) */
-.pack-line { display: flex; gap: 6px; align-items: stretch; }
-.pack-line > .pack-row { flex: 1; min-width: 0; }
-.inv-tick { flex: none; width: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--muted); font: inherit; cursor: pointer; }
-.inv-box { width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--muted); border-radius: 6px; font-size: 18px; font-weight: 900; line-height: 1; }
-.inv-word { font-size: 11px; }
-.inv-tick.on { color: var(--text); border-color: var(--ok, #3ddc84); }
-.inv-tick.on .inv-box { background: var(--ok, #3ddc84); border-color: var(--ok, #3ddc84); color: #000; }
-.inv-sum { margin: 0 0 8px; color: var(--muted); } .inv-sum.done b { color: var(--ok, #3ddc84); }
-.inv-check { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); min-height: 44px; }
-.inv-check input { width: 22px; height: 22px; } .inv-check.on { border-color: var(--ok, #3ddc84); }
-.coming-row .pack-line { margin-bottom: 8px; }
-.buy-show { flex-wrap: wrap; overflow: visible; }
-@media (max-width: 360px) { .inv-tick { width: 44px; } .inv-box { width: 24px; height: 24px; } .inv-word { font-size: 10px; } }
