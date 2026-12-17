@@ -89,14 +89,16 @@ function colorName(c) {
 // Collectors'/International Edition and 30th Anniversary have non-standard backs; World Championship decks have gold borders
 const NOT_LEGAL_SETS = new Set(['ced', 'cei', '30a']);
 function variantLabel(c) {
-  const fx = c.frame_effects || [], pt = (c.promo_types || []).filter(x => x !== 'universesbeyond');   // every Marvel / 40K card has it
+  // every Marvel card has 'universesbeyond'; a Marvel precon printing = the regular deck's non-foil card + the Collector's
+  // Edition surge foil, so 'surgefoil' only names it when the printing is foil-only
+  const shared = (c.finishes || []).includes('nonfoil');
+  const fx = c.frame_effects || [], pt = (c.promo_types || []).filter(x => x !== 'universesbeyond' && !(shared && x === 'surgefoil'));
   if (c.border_color === 'gold') return 'Gold border · not tournament legal';
   if (NOT_LEGAL_SETS.has(c.set)) return 'Not tournament legal';
   if (pt.includes('bundle')) return 'Bundle promo';
   if (pt.includes('prerelease')) return 'Prerelease';
   if (pt.includes('serialized')) return 'Serialized';
-  // Marvel precons: one printing = the regular deck's non-foil card + the Collector's Edition surge foil → no label
-  if (pt.includes('surgefoil') && !(c.finishes || []).includes('nonfoil')) return 'Surge foil';
+  if (pt.includes('surgefoil')) return 'Surge foil';
   if (c.border_color === 'borderless') return 'Borderless';
   if (fx.includes('extendedart')) return 'Extended art';
   if (fx.includes('showcase')) return 'Showcase';
