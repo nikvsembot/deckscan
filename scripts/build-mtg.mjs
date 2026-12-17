@@ -40,11 +40,12 @@ const SETS = [
   ['e:psos', 'psos'],
   ['e:soc', 'soc'],          // Secrets of Strixhaven Commander decks (5 precons + Codex Bundle promos)
   ['e:40k', '40k'],          // Warhammer 40,000 Commander decks (regular + Collector's Edition surge foils)
+  ['e:msh', 'msh'],          // Marvel Super Heroes main set (some precon cards and the Islands are printed only here)
   ['e:msc', 'msc'],          // Marvel Super Heroes Commander decks (Avengers Assemble, Wakanda Forever, The Fantastic Four, Doom Prevails; + Collector's Editions)
   ['e:tsos', 'tsos'],        // Secrets of Strixhaven tokens (Inkling, Pest, Elemental, Spirit, Fractal, Treasure …)
 ];
-const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander', msc: 'Marvel Super Heroes Commander', tsos: 'SOS Tokens' };
-const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k', 'msc', 'tsos'];
+const SET_NAMES = { sos: 'Secrets of Strixhaven', soa: 'Mystical Archive', spg: 'Special Guests', psos: 'SOS Promos', soc: 'Secrets of Strixhaven Commander', '40k': 'Warhammer 40,000 Commander', msh: 'Marvel Super Heroes', msc: 'Marvel Super Heroes Commander', tsos: 'SOS Tokens' };
+const SET_ORDER = ['sos', 'soa', 'spg', 'psos', 'soc', '40k', 'msh', 'msc', 'tsos'];
 // Suggested decks (decks/mtg/*.txt) are shown in the app's Decks tab. Every card they use that isn't in the sets
 // above is added too, with all its English paper printings (so prices and "cheapest version" work). Their printings
 // get set labels "x:<scryfall set code>". To keep the scanner sharp they get no scan references by default
@@ -88,13 +89,14 @@ function colorName(c) {
 // Collectors'/International Edition and 30th Anniversary have non-standard backs; World Championship decks have gold borders
 const NOT_LEGAL_SETS = new Set(['ced', 'cei', '30a']);
 function variantLabel(c) {
-  const fx = c.frame_effects || [], pt = c.promo_types || [];
+  const fx = c.frame_effects || [], pt = (c.promo_types || []).filter(x => x !== 'universesbeyond');   // every Marvel / 40K card has it
   if (c.border_color === 'gold') return 'Gold border · not tournament legal';
   if (NOT_LEGAL_SETS.has(c.set)) return 'Not tournament legal';
   if (pt.includes('bundle')) return 'Bundle promo';
   if (pt.includes('prerelease')) return 'Prerelease';
   if (pt.includes('serialized')) return 'Serialized';
-  if (pt.includes('surgefoil')) return 'Surge foil';
+  // Marvel precons: one printing = the regular deck's non-foil card + the Collector's Edition surge foil → no label
+  if (pt.includes('surgefoil') && !(c.finishes || []).includes('nonfoil')) return 'Surge foil';
   if (c.border_color === 'borderless') return 'Borderless';
   if (fx.includes('extendedart')) return 'Extended art';
   if (fx.includes('showcase')) return 'Showcase';

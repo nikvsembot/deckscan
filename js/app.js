@@ -720,6 +720,7 @@ function pickPrinting(cardId, prod, game) {
   const own = prod?.set ? prs.filter(p => p.set === prod.set) : [];
   // a precon's own plain printing first (not its Collector's Edition surge foil or a borderless extra)
   return own.find(p => !p.v) || own.find(p => !/surge/i.test(p.v)) || own[0]
+    || (game === 'mtg' && prod?.set && prs.find(p => !p.v && !p.set.startsWith('x:')))   // a precon card printed in the main set
     || (game === 'cyberpunk' && prs.find(p => p.set === (beta ? 'welcometonightcitybeta' : 'welcometonightcityretail')))
     || prs[0];
 }
