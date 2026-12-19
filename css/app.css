@@ -777,3 +777,6 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 .left-btn { width: 100%; margin: 6px 0; }
 .fix-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin: 10px 0; border: 2px solid #ffb547; border-radius: var(--r); background: color-mix(in srgb, #ffb547 8%, var(--panel)); }
 .fix-box details summary { cursor: pointer; }
+
+/* Library: owned in another version (19 Dec) */
+.own-other { color: var(--ok, #3ddc84); font-weight: 600; text-align: right; max-width: 92px; line-height: 1.2; }

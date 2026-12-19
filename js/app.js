@@ -1024,7 +1024,10 @@ function LibraryView() {
   const [types, setTypes] = useState([]);
   const [share, setShare] = useState(false);
   const [shareLib, setShareLib] = useState(false);
-  const [owned, setOwned] = useState(true);
+  const [show, setShow] = useState('mine');   // mine · all · have = cards I own in any version · none = cards I don't own at all
+  const owned = show === 'mine';
+  const [group, setGroupS] = useState(() => { try { return localStorage.getItem('deckscan.libGroup') === '1'; } catch { return false; } });   // one row per card, all versions together
+  const setGroup = v => { setGroupS(v); try { localStorage.setItem('deckscan.libGroup', v ? '1' : '0'); } catch {} };
   const [sort, setSort] = useState('value');
   const [setF, setSetF] = useState('');
   const [eds, setEds] = useState([]);   // overall editions: retail / beta / promo / upcoming (Cyberpunk)
@@ -1041,18 +1044,26 @@ function LibraryView() {
   }, []);
 
   const totals = useMemo(() => {
-    let v = 0, n = 0, u = 0;
+    let v = 0, n = 0, u = 0; const cards = new Set();
     for (const [pid, e] of Object.entries(s.coll)) {
       const k = (e.n || 0) + (e.f || 0); if (!k || !db.prById.has(pid) || gameOf(pid) !== game) continue;
-      n += k; u++; v += (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0);
+      n += k; u++; cards.add(db.prById.get(pid).c); v += (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0);
     }
-    return { v, n, u };
+    return { v, n, u, d: cards.size };
   }, [s.coll, game]);
+  // copies of each card in any version ("do I own it at all?")
+  const byCard = useMemo(() => {
+    const m = new Map();
+    for (const [pid, e] of Object.entries(s.coll)) { const k = (e.n || 0) + (e.f || 0), p = db.prById.get(pid); if (k && p) m.set(p.c, (m.get(p.c) || 0) + k); }
+    return m;
+  }, [s.coll]);
 
   const [rows, edCounts] = useMemo(() => {
     const ids = new Set(filterCards({ q, colors, types, game, stats }).map(c => c.id));
     let list = db.printings.filter(p => ids.has(p.c) && (!setF || (setF === '@extra' ? db.sets[p.set]?.extra : p.set === setF)));
     if (owned) list = list.filter(p => store.qty(p.id) > 0);
+    if (show === 'have') list = list.filter(p => byCard.get(p.c) > 0);
+    if (show === 'none') list = list.filter(p => !byCard.get(p.c));
     if (where) list = list.filter(p => { const l = locOf(s.coll[p.id]); return where === '~left' ? leftOf(s.coll[p.id]) > 0 : where === '~free' ? l.free > 0 : (l.placed[where] || 0) > 0; });
     const counts = {};
     if (game === 'cyberpunk') {
@@ -1060,15 +1071,31 @@ function LibraryView() {
       if (eds.length) list = list.filter(p => eds.includes(editionOf(p.set)));
     }
     const val = p => { const e = s.coll[p.id] || {}; return (e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0); };
+    const byNumber = (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, ''));
     const by = {
       value: (a, b) => val(b) - val(a) || (price(b.id) || 0) - (price(a.id) || 0),
       price: (a, b) => (price(b.id) || 0) - (price(a.id) || 0),
       name: (a, b) => fullName(cardOf(a.id)).localeCompare(fullName(cardOf(b.id))),
-      number: (a, b) => db.setOrder.indexOf(a.set) - db.setOrder.indexOf(b.set) || parseInt(a.no.replace(/\D/g, '')) - parseInt(b.no.replace(/\D/g, '')),
+      number: byNumber,
       recent: (a, b) => (s.coll[b.id]?.t || 0) - (s.coll[a.id]?.t || 0),
     }[sort] || ((a, b) => byStat(STAT_SORT[sort])(cardOf(a.id), cardOf(b.id)) || (price(b.id) || 0) - (price(a.id) || 0));
-    return [list.sort(by), counts];
-  }, [s.coll, q, colors, types, owned, sort, setF, eds, game, stats, where]);
+    list.sort(by);
+    if (!group) return [list, counts];
+    // one row per card: the versions that passed the filters, totals over every version
+    const groups = new Map();
+    for (const p of list) { let g = groups.get(p.c); if (!g) groups.set(p.c, g = { group: true, id: p.c, prs: [] }); g.prs.push(p); }
+    const out = [...groups.values()].map(g => {
+      const all = db.prByCard.get(g.id) || [];
+      const mine = all.filter(p => store.qty(p.id) > 0).sort((a, b) => store.qty(b.id) - store.qty(a.id) || val(b) - val(a));
+      const shown = mine.find(p => g.prs.includes(p)) || [...g.prs].sort(byNumber)[0];
+      const prices = all.map(p => price(p.id)).filter(x => x != null);
+      return { ...g, rep: shown, mine, versions: all.length, val: mine.reduce((a, p) => a + val(p), 0), from: prices.length ? Math.min(...prices) : null,
+        t: Math.max(0, ...mine.map(p => s.coll[p.id]?.t || 0)) };
+    });
+    if (sort === 'value') out.sort((a, b) => b.val - a.val);
+    if (sort === 'recent') out.sort((a, b) => b.t - a.t);
+    return [out, counts];
+  }, [s.coll, q, colors, types, show, group, byCard, sort, setF, eds, game, stats, where]);
   const left = useMemo(() => { let n = 0, v = 0; for (const [pid, e] of Object.entries(s.coll)) { if (!db.prById.has(pid) || gameOf(pid) !== game) continue; const k = leftOf(e), t = (e.n || 0) + (e.f || 0); n += k; v += t ? k * ((e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0)) / t : 0; } return { n, v }; }, [s.coll, game]);
   const places = useMemo(() => allPlaces(s.coll, s.decks, game, gameOf, (pid, e) => (e.n || 0) * (price(pid) || 0) + (e.f || 0) * (price(pid, true) || 0)), [s.coll, s.decks, game]);
 
@@ -1076,7 +1103,7 @@ function LibraryView() {
     <${GameSwitch} value=${game} onChange=${setGame} />
     <div class="stat-row">
       <div><div class="label">${GAMES[game].name} collection value</div><div class="total">${eur(totals.v)}</div></div>
-      <div class="right small muted">${totals.n} cards<br />${totals.u} different<br />prices ${pricesDate(game)}</div>
+      <div class="right small muted">${totals.n} cards<br />${totals.d} different cards<br />${totals.u} versions<br />prices ${pricesDate(game)}</div>
     </div>
     <div class="row gap lib-actions">
       <button class="btn ask-claude grow" onClick=${() => setShare(true)}><${Icon} name="copy" size="16" /> Copy for Claude — deck advice</button>
@@ -1091,7 +1118,12 @@ function LibraryView() {
     ${game === 'cyberpunk' && html`<div class="chips editions" role="group" aria-label="Edition">${EDITIONS.filter(([k]) => edCounts[k] || eds.includes(k)).map(([k, label]) => html`<button class=${cx('chip', eds.includes(k) && 'on')} aria-pressed=${eds.includes(k)}
       title=${k === 'upcoming' ? 'Not on Cardmarket yet: prize cards not handed out yet, sets before release' : ''} onClick=${() => { setEds(eds.includes(k) ? eds.filter(x => x !== k) : [...eds, k]); setSetF(''); }}>${label} <span class="muted">${edCounts[k] || 0}</span></button>`)}</div>`}
     <div class="row gap wrap">
-      <button class=${cx('chip', owned && 'on')} onClick=${() => setOwned(!owned)}>${owned ? 'My cards' : 'All cards'}</button>
+      <select class=${cx('select', (show === 'have' || show === 'none') && 'on')} value=${show} aria-label="Show"
+        onChange=${e => { setShow(e.target.value); if (e.target.value !== 'mine') setWhere(''); }}>
+        <option value="mine">My cards</option><option value="all">All cards</option>
+        <option value="have">Cards I own (any version)</option><option value="none">Cards I don't own at all</option></select>
+      <button class=${cx('chip', group && 'on')} aria-pressed=${group} onClick=${() => setGroup(!group)}
+        title="Each card once, with your copies of every version added up">One row per card</button>
       <select class="select" value=${setF} onChange=${e => setSetF(e.target.value)} aria-label="Set">
         <option value="">${game === 'cyberpunk' ? 'Exact product: all' : 'All sets'}</option>${(db.games[game]?.setOrder || []).filter(k => !db.sets[k]?.extra && (game !== 'cyberpunk' || !eds.length || eds.includes(editionOf(k)))).map(k => html`<option value=${k}>${setName(k)}</option>`)}
         ${(db.games[game]?.setOrder || []).some(k => db.sets[k]?.extra) && html`<option value="@extra">Other sets (suggested decks)</option>`}
@@ -1107,10 +1139,25 @@ function LibraryView() {
     </div>
     ${where === '~left' && html`<div class="row gap place-bar"><span class="grow">🗂️ <b>Cards I have left</b> — ${left.n} copies · ${eur(left.v)}<div class="small muted">Copies not in any deck box (binders and not placed count as left). Free to build a new deck with.</div></span></div>`}
     ${where && where !== '~free' && where !== '~left' && html`<${PlaceBar} where=${where} decks=${s.decks} coll=${s.coll} game=${game} onDone=${() => setWhere('')} />`}
-    ${!rows.length && html`<p class="muted center">${owned && !Object.keys(s.coll).length ? 'No cards yet. Scan some on the Scan tab.' : 'No cards match.'}</p>`}
+    ${!rows.length && html`<p class="muted center">${owned && !Object.keys(s.coll).length ? 'No cards yet. Scan some on the Scan tab.' : show === 'none' ? 'You own at least one copy of every card that matches.' : 'No cards match.'}</p>`}
     <div class="list">
       ${rows.slice(0, 400).map(p => {
-        const c = cardOf(p.id), e = s.coll[p.id] || {}, k = (e.n || 0) + (e.f || 0);
+        if (p.group) {
+          const c = db.cardById.get(p.id), t = byCard.get(p.id) || 0;
+          const parts = p.mine.map(v => { const e = s.coll[v.id] || {}; return `${prLabel(v)} ×${e.n ? e.n : ''}${e.n && e.f ? ' + ' : ''}${e.f ? e.f + '★' : ''}`; });
+          return html`<button class="lib-row" onClick=${() => setOpen({ card: c.id, pid: p.rep.id })}>
+            <${Thumb} pid=${p.rep.id} />
+            <div class="grow left">
+              <div class="name">${fullName(c)}</div>
+              <div class="small muted">${t ? parts.join(' · ') : 'You don’t own it'}</div>
+              <div class="small">${p.versions > 1 ? `${p.versions} versions · from ` : ''}${eur(p.from)}${p.versions > 1 ? '' : ' each'}${statLine(c) ? html` <span class="muted">· ${statLine(c)}</span>` : ''}</div>
+            </div>
+            <div class="col-end">
+              ${t ? html`<span class="qty">×${t}</span><b>${eur(p.val)}</b>` : html`<span class="muted small">none</span>`}
+            </div>
+          </button>`;
+        }
+        const c = cardOf(p.id), e = s.coll[p.id] || {}, k = (e.n || 0) + (e.f || 0), t = byCard.get(p.c) || 0;
         return html`<button class="lib-row" onClick=${() => setOpen({ card: c.id, pid: p.id })}>
           <${Thumb} pid=${p.id} />
           <div class="grow left">
@@ -1120,8 +1167,10 @@ function LibraryView() {
           </div>
           <div class="col-end">
             ${where === '~left' ? html`<span class="qty">${leftOf(e)} left</span><span class="small muted">of ${k}</span>`
-              : k > 0 ? html`<span class="qty">×${e.n || 0}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>` : html`<span class="muted small">—</span>`}
+              : k > 0 ? html`<span class="qty">×${e.n || 0}${e.f ? html` <span class="foil">+${e.f}★</span>` : ''}</span>`
+              : t > 0 ? html`<span class="small own-other" title="You own this card in another version">✓ ${t} in another version</span>` : html`<span class="muted small">—</span>`}
             ${k > 0 && html`<b>${eur((e.n || 0) * (price(p.id) || 0) + (e.f || 0) * (price(p.id, true) || 0))}</b>`}
+            ${k > 0 && t > k && where !== '~left' && html`<span class="small muted">${t} in all versions</span>`}
           </div>
         </button>`;
       })}
