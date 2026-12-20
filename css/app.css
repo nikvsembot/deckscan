@@ -781,68 +781,184 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 /* Library: owned in another version (19 Dec) */
 .own-other { color: var(--ok, #3ddc84); font-weight: 600; text-align: right; max-width: 92px; line-height: 1.2; }
 
-/* ───────── Play online (20 Dec 2026) ───────── */
+/* ───────── Play online (20 Dec 2026; board reworked the same day: Hearthstone-style) ───────── */
 main.tab-online { padding-bottom: 96px; }
+html.ol-on, html.ol-on body { overflow: hidden; overscroll-behavior: none; }
 .ol-link { font-family: monospace; font-size: 13px; word-break: break-all; padding: 10px; border: 1px dashed var(--line); border-radius: var(--r); margin: 8px 0; }
 .ol-deck { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 12px; margin: 6px 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text); font: inherit; }
 .ol-deck.bad { opacity: .55; }
-.ol-table { display: flex; flex-direction: column; gap: 6px; }
-.ol-side { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
-.ol-side.rival { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-.ol-who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
-.ol-who b { font-size: 15px; margin-right: auto; }
-.ol-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ol-legends { display: flex; gap: 4px; }
-.ol-leg { position: relative; width: 52px; height: 72px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #1b1d24; color: var(--muted); font: inherit; overflow: hidden; }
-.ol-leg.up { border-color: var(--acc); }
-.ol-leg.spent { opacity: .6; }
-.ol-back { display: grid; place-items: center; height: 100%; font-size: 9px; letter-spacing: .08em; font-weight: 700; color: var(--muted); background: repeating-linear-gradient(45deg, #23262f 0 6px, #1a1c23 6px 12px); }
-.ol-lname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 1.1; background: rgba(0,0,0,.75); color: #fff; padding: 1px 2px; }
-.ol-spent { position: absolute; top: 2px; right: 2px; font-size: 9px; background: rgba(0,0,0,.8); color: var(--muted); padding: 0 3px; border-radius: 3px; }
-.ol-gigs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
-.ol-die { display: inline-flex; flex-direction: column; align-items: center; min-width: 34px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; font-size: 10px; color: var(--muted); }
-.ol-die b { font-size: 16px; color: var(--text); line-height: 1.1; }
-.ol-die.max { border-color: var(--ok); } .ol-die.min { border-color: var(--acc2); }
-.ol-fixer { font-size: 11px; color: var(--muted); }
-.ol-field { display: flex; gap: 6px; overflow-x: auto; min-height: 92px; padding: 4px 2px; align-items: center; }
-.ol-unit { position: relative; flex: none; width: 68px; height: 92px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #15171d; color: var(--text); font: inherit; overflow: hidden; transition: transform .15s; }
-.ol-unit.spent { transform: rotate(8deg) scale(.94); opacity: .62; }
-.ol-unit.target { outline: 2px solid var(--bad); }
-.ol-unit.glow, .ol-hcard.glow, .ol-leg.glow { box-shadow: 0 0 0 2px var(--acc), 0 0 12px color-mix(in srgb, var(--acc) 55%, transparent); }
-.ol-pw { position: absolute; top: 2px; left: 2px; min-width: 20px; font-weight: 800; font-size: 14px; background: rgba(0,0,0,.8); color: var(--acc); border-radius: 4px; padding: 0 3px; }
-.ol-uname { position: absolute; left: 0; right: 0; bottom: 12px; font-size: 9px; line-height: 1.1; background: rgba(0,0,0,.75); color: #fff; padding: 1px 2px; text-align: left; }
-.ol-flags { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; background: rgba(0,0,0,.85); color: var(--muted); text-align: left; padding: 0 2px; }
-.ol-pic { width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, #111), #111); color: #fff; font-size: 10px; text-align: center; overflow: hidden; }
-.ol-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.ol-pic.big { width: 120px; height: 168px; flex: none; border-radius: 8px; }
-.ol-mid { padding: 4px 2px; }
-.ol-status { font-size: 14px; }
-.ol-log { font-size: 12px; color: var(--muted); max-height: 34px; overflow: hidden; cursor: pointer; }
-.ol-warn { color: var(--bad); font-size: 13px; margin-top: 4px; }
-.ol-hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; min-height: 112px; }
-.ol-hcard { position: relative; flex: none; width: 76px; height: 106px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #15171d; color: var(--text); font: inherit; overflow: hidden; }
-.ol-cost { position: absolute; top: 2px; left: 2px; min-width: 18px; font-weight: 800; background: rgba(0,0,0,.85); color: #fff; border-radius: 50%; font-size: 12px; }
-.ol-eddie { position: absolute; top: 2px; right: 2px; font-size: 11px; background: var(--acc); color: #000; border-radius: 4px; padding: 0 3px; font-weight: 800; }
-.ol-hname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.1; background: rgba(0,0,0,.8); color: #fff; padding: 2px; text-align: left; }
-.ol-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 6px; align-items: center; padding: 8px 4px; background: var(--bg, #0d0e12); border-top: 1px solid var(--line); }
-.ol-must { color: var(--bad); }
-.ol-sheet .btn { width: 100%; margin: 4px 0; }
-.ol-cardinfo { display: flex; gap: 10px; margin-bottom: 8px; }
-.ol-cardinfo p { white-space: pre-line; margin: 6px 0 0; }
-.ol-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.ol-picks .btn { width: auto; flex: 1 1 40%; }
-.ol-pickcard { width: 84px; padding: 0 0 4px; border: 2px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
-.ol-pickcard .ol-pic { height: 100px; }
-.ol-pickcard.on { border-color: var(--acc); box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
-.ol-pickcard .ol-back { height: 100px; }
-.ol-nums { display: flex; flex-wrap: wrap; gap: 6px; } .ol-nums .btn { width: 52px; flex: none; }
-.ol-loglist { max-height: 60vh; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
-.ol-over { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 20px; }
-.ol-over-box { background: var(--panel); border: 1px solid var(--acc); border-radius: var(--r); padding: 20px; text-align: center; max-width: 360px; width: 100%; }
-.ol-over-box .btn { width: 100%; margin-top: 8px; }
-.ol-ask .sheet { max-height: 75vh; overflow: auto; }
-.ol-yours { color: var(--acc); font-weight: 700; }
 .ol-invite { display: flex; gap: 8px; align-items: center; padding: 10px; margin: 8px 0; border: 1px solid var(--acc); border-radius: var(--r); background: color-mix(in srgb, var(--acc) 10%, var(--panel)); }
 .ol-invites { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
 .ol-invites .btn { width: 100%; }
 .ol-code input { min-width: 0; padding: 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }
+.ol-yours { color: var(--acc); font-weight: 700; }
+.ol-sheet .btn { width: 100%; margin: 4px 0; }
+.ol-cardinfo { display: flex; gap: 10px; margin-bottom: 8px; }
+.ol-cardinfo p { white-space: pre-line; margin: 6px 0 0; }
+.ol-loglist { max-height: 60vh; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.ol-over { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 20px; animation: olfade .4s; }
+.ol-over-box { background: var(--panel); border: 1px solid var(--acc); border-radius: var(--r); padding: 20px; text-align: center; max-width: 360px; width: 100%; animation: olpop .5s cubic-bezier(.2,1.4,.4,1); }
+.ol-over-box .btn { width: 100%; margin-top: 8px; }
+.ol-pic { width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, #111), #111); color: #fff; font-size: 10px; text-align: center; overflow: hidden; }
+.ol-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; -webkit-user-drag: none; pointer-events: none; }
+.ol-pic.big { width: 120px; height: 168px; flex: none; border-radius: 8px; }
+.ol-warn { color: #ff6b7d; font-size: 12px; margin-top: 4px; background: rgba(0,0,0,.8); border-radius: 8px; padding: 4px 8px; }
+.ol-nums { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .ol-nums .btn { width: 52px; flex: none; }
+
+/* the table */
+.ol-board { position: fixed; bottom: 0; z-index: 15; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 0; overflow: hidden; color: #eef2ff; isolation: isolate;
+  --me: #19e3ff; --rv: #ff2e88; --gold: #ffe14d; --go: #39ff88; --hit: #ff3355; --cw: 64px; --ch: 90px;
+  background: radial-gradient(120% 50% at 50% -8%, rgba(255,46,136,.25), transparent 62%), radial-gradient(120% 50% at 50% 108%, rgba(25,227,255,.22), transparent 62%), linear-gradient(#0b0614, #05060c 50%, #031019);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ol-board::before, .ol-board::after { content: ''; position: absolute; left: -45%; right: -45%; height: 50%; z-index: -1; pointer-events: none; background-size: 30px 30px; }
+.ol-board::before { top: 0; transform: perspective(320px) rotateX(-52deg); transform-origin: 50% 100%;
+  background-image: linear-gradient(rgba(255,46,136,.3) 1px, transparent 1px), linear-gradient(90deg, rgba(255,46,136,.3) 1px, transparent 1px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 5%, #000 85%); mask-image: linear-gradient(to bottom, transparent 5%, #000 85%); }
+.ol-board::after { bottom: 0; transform: perspective(320px) rotateX(52deg); transform-origin: 50% 0;
+  background-image: linear-gradient(rgba(25,227,255,.28) 1px, transparent 1px), linear-gradient(90deg, rgba(25,227,255,.28) 1px, transparent 1px);
+  -webkit-mask-image: linear-gradient(to top, transparent 5%, #000 85%); mask-image: linear-gradient(to top, transparent 5%, #000 85%); }
+.ol-bg { position: absolute; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; }
+.ol-bg i { position: absolute; width: 65%; aspect-ratio: 1; border-radius: 50%; filter: blur(46px); opacity: .32; will-change: transform; animation: oldrift 16s ease-in-out infinite alternate; }
+.ol-bg i:nth-child(1) { background: var(--rv); left: -18%; top: 2%; }
+.ol-bg i:nth-child(2) { background: var(--me); right: -18%; bottom: 6%; animation-delay: -6s; animation-duration: 19s; }
+.ol-bg i:nth-child(3) { background: #7a3cff; left: 25%; top: 38%; width: 45%; opacity: .18; animation-delay: -11s; animation-duration: 23s; }
+@keyframes oldrift { to { transform: translate(20%, -14%) scale(1.25); } }
+
+.ol-strip { flex: none; position: relative; display: flex; flex-direction: column; gap: 2px; padding: 3px 6px 4px; border-radius: 10px; background: rgba(8,10,18,.66); border: 1px solid rgba(255,255,255,.08); }
+.ol-strip.rival { border-color: color-mix(in srgb, var(--rv) 45%, transparent); }
+.ol-strip.mine { border-color: color-mix(in srgb, var(--me) 45%, transparent); }
+.ol-strip.rival.turn { box-shadow: 0 0 18px -5px var(--rv); } .ol-strip.mine.turn { box-shadow: 0 0 18px -5px var(--me); }
+.ol-who { display: flex; gap: 2px 9px; align-items: center; font-size: 12px; white-space: nowrap; }
+.ol-who b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.ol-who > :nth-child(2) { margin-left: auto; }
+.ol-strip.rival .ol-who b { color: color-mix(in srgb, var(--rv) 60%, #fff); } .ol-strip.mine .ol-who b { color: color-mix(in srgb, var(--me) 60%, #fff); }
+.ol-cred { color: var(--gold); font-weight: 800; }
+.ol-eds { padding: 0 4px; border-radius: 5px; }
+.ol-board.dragging .ol-strip.mine .ol-eds { outline: 1px dashed var(--gold); }
+.ol-rhand { display: inline-flex; padding-left: 6px; } .ol-rback { width: 12px; height: 17px; margin-left: -4px; border-radius: 2px; background: linear-gradient(135deg, #4a1035, #150719); border: 1px solid color-mix(in srgb, var(--rv) 70%, transparent); box-shadow: 0 1px 3px #000; }
+.ol-row { display: flex; gap: 6px; align-items: center; min-height: 64px; }
+.ol-legends { display: flex; gap: 2px; flex: none; }
+.ol-gigs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; align-content: center; min-height: 46px; padding: 3px; border-radius: 9px; border: 1px dashed transparent; transition: box-shadow .2s, border-color .2s; }
+.ol-gigs.targeted, .ol-gigs.hover { border-color: var(--hit); box-shadow: inset 0 0 16px -2px var(--hit); }
+.ol-gigs.targeted { animation: olshake .45s 2; }
+.ol-die { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 34px; height: 40px; border-radius: 8px; --dc: var(--me);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--dc) 38%, #111), #0a0c14); border: 1px solid var(--dc); box-shadow: 0 0 8px -3px var(--dc); font-size: 9px; color: #cfd6e6; perspective: 200px; }
+.ol-die i { font-style: normal; line-height: 1; opacity: .8; }
+.ol-die b { font-size: 17px; color: #fff; line-height: 1.05; animation: olroll .55s ease-out; }
+.ol-die.max { box-shadow: 0 0 14px -1px var(--dc); }
+.ol-die.stolen::after { content: '★'; position: absolute; top: -6px; right: -4px; font-size: 10px; color: var(--gold); text-shadow: 0 0 4px #000; }
+@keyframes olroll { 0% { transform: rotateX(100deg) scale(1.6); opacity: 0; } 60% { transform: rotateX(-15deg) scale(1.15); opacity: 1; } 100% { transform: none; } }
+.ol-fixer { display: flex; flex-direction: column; flex-wrap: wrap; gap: 2px; max-height: 64px; flex: none; }
+.ol-fdie { font-size: 10px; padding: 1px 4px; border-radius: 4px; border: 1px solid rgba(255,255,255,.2); color: #aab3c6; background: rgba(0,0,0,.3); }
+
+.ol-field { flex: 1 1 0; min-height: 96px; display: flex; gap: 10px; align-items: center; justify-content: safe center; overflow-x: auto; overflow-y: hidden; padding: 8px 8px; scrollbar-width: none; border-radius: 14px; transition: background .2s, outline-color .2s; outline: 2px dashed transparent; outline-offset: -6px; }
+.ol-field::-webkit-scrollbar, .ol-hand::-webkit-scrollbar { display: none; }
+.ol-board.drop-ok .ol-field.mine { background: radial-gradient(closest-side, rgba(25,227,255,.22), transparent); outline-color: rgba(25,227,255,.7); }
+.ol-empty { color: rgba(255,255,255,.32); font-size: 12px; }
+
+.ol-slot { position: relative; flex: none; width: var(--cw); height: var(--ch); transition: width .35s ease, transform .3s ease; touch-action: pan-x; cursor: pointer; }
+.ol-slot.small { --cw: 44px; --ch: 62px; }
+.ol-slot.spent { width: var(--ch); }
+.ol-face { position: absolute; left: 50%; top: 50%; width: var(--cw); height: var(--ch); transform: translate(-50%, -50%); transition: transform .4s cubic-bezier(.3,1.35,.5,1), filter .3s, box-shadow .2s;
+  border-radius: 7px; overflow: hidden; background: #111; border: 1px solid rgba(255,255,255,.2); box-shadow: 0 5px 12px rgba(0,0,0,.6); }
+.ol-face .ol-pic { position: absolute; inset: 0; }
+.ol-face.up { animation: olflip .5s ease-out; }
+.ol-slot.spent .ol-face { transform: translate(-50%, -50%) rotate(90deg); filter: brightness(.72) saturate(.75); }
+@keyframes olflip { from { transform: translate(-50%, -50%) rotateY(90deg) scale(1.15); filter: brightness(2); } }
+.ol-back { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: radial-gradient(circle at 50% 40%, rgba(255,46,136,.25), transparent 60%), repeating-linear-gradient(45deg, #1d0c25 0 5px, #12081a 5px 10px); }
+.ol-back i { font-style: normal; font-weight: 900; font-size: 12px; letter-spacing: .12em; color: var(--rv, #ff2e88); text-shadow: 0 0 6px var(--rv, #ff2e88); }
+.ol-pw { position: absolute; left: 3px; bottom: 15px; min-width: 22px; height: 22px; padding: 0 3px; display: grid; place-items: center; font-weight: 900; font-size: 13px; background: radial-gradient(#fff27a, #e0a800); color: #000; border-radius: 11px; box-shadow: 0 0 6px #000; }
+.ol-uname, .ol-lname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 1.15; background: rgba(0,0,0,.8); color: #fff; padding: 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-flags { position: absolute; top: 2px; right: 2px; font-size: 10px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.ol-atk { position: absolute; top: -9px; right: -7px; font-size: 16px; filter: drop-shadow(0 0 4px var(--go)); animation: olbob 1.1s ease-in-out infinite; pointer-events: none; z-index: 2; }
+@keyframes olbob { 50% { transform: translateY(-3px) rotate(-8deg); } }
+.ol-slot.can-attack .ol-face { box-shadow: 0 0 0 2px var(--go), 0 0 16px var(--go); }
+.ol-slot.can-act:not(.can-attack) .ol-face { box-shadow: 0 0 0 2px var(--gold), 0 0 12px var(--gold); }
+.ol-slot.pickable .ol-face, .ol-die.pickable, .ol-fdie.pickable, .ol-gigs.pickable { box-shadow: 0 0 0 2px var(--gold), 0 0 16px var(--gold); animation: olpulse 1s ease-in-out infinite; }
+.ol-slot.picked .ol-face, .ol-die.picked, .ol-fdie.picked { box-shadow: 0 0 0 3px var(--go), 0 0 20px var(--go); animation: none; }
+.ol-slot.hover .ol-face { box-shadow: 0 0 0 3px var(--hit), 0 0 22px var(--hit); }
+.ol-field.mine .ol-slot.attacking { transform: translateY(-16px) scale(1.06); } .ol-field.rival .ol-slot.attacking { transform: translateY(16px) scale(1.06); }
+.ol-slot.attacking .ol-face { box-shadow: 0 0 0 2px var(--hit), 0 0 24px var(--hit); }
+.ol-slot.targeted { animation: olshake .45s 2; } .ol-slot.targeted .ol-face { box-shadow: 0 0 0 2px var(--hit), 0 0 20px var(--hit); }
+@keyframes olshake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes olpulse { 50% { filter: brightness(1.35); } }
+
+.ol-mid { flex: none; position: relative; padding: 3px 6px; text-align: center; cursor: pointer; }
+.ol-mid::before { content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,225,77,.7), transparent); }
+.ol-mid::after { content: ''; position: absolute; top: 13px; left: 0; width: 28%; height: 3px; background: linear-gradient(90deg, transparent, #fff, transparent); filter: blur(1px); animation: olstreak 3.6s linear infinite; will-change: transform; }
+@keyframes olstreak { from { transform: translateX(-110%); } to { transform: translateX(470%); } }
+.ol-status { position: relative; z-index: 1; display: inline-block; padding: 2px 12px; border-radius: 999px; background: rgba(5,6,10,.9); border: 1px solid rgba(255,225,77,.4); font-size: 12.5px; }
+.ol-board.my-turn .ol-status { border-color: var(--me); box-shadow: 0 0 12px -2px var(--me); }
+.ol-log { position: relative; z-index: 1; margin-top: 2px; color: rgba(225,232,255,.72); font-size: 11px; line-height: 1.3; max-height: 29px; overflow: hidden; }
+
+.ol-hand { flex: none; height: 118px; display: flex; padding: 8px 6px 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; align-items: flex-end; }
+.ol-hcard { position: relative; flex: none; width: 76px; height: 106px; margin-right: -8px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255,255,255,.22); background: #111;
+  box-shadow: 0 6px 14px rgba(0,0,0,.65); transition: transform .18s, opacity .15s; touch-action: pan-x; cursor: grab; }
+.ol-hcard:last-child { margin-right: 0; }
+.ol-hcard .ol-pic { position: absolute; inset: 0; }
+.ol-hcard.playable { box-shadow: 0 0 0 2px var(--go), 0 0 14px var(--go); transform: translateY(-5px); z-index: 1; }
+.ol-hcard.lifted { opacity: .25; transform: translateY(-12px); }
+.ol-cost { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(#4b8cff, #0b2a7a); color: #fff; font-weight: 900; font-size: 13px; box-shadow: 0 0 4px #000; }
+.ol-eddie { position: absolute; top: 3px; right: 3px; font-size: 11px; background: var(--gold); color: #000; border-radius: 4px; padding: 0 3px; font-weight: 800; }
+.ol-hname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9.5px; line-height: 1.15; background: rgba(0,0,0,.82); color: #fff; padding: 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ol-bar { flex: none; display: flex; gap: 6px; align-items: center; padding: 5px 2px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(255,255,255,.08); }
+.ol-hint { color: rgba(255,255,255,.55); line-height: 1.2; font-size: 11.5px; }
+.ol-end { flex: none; min-width: 108px; height: 44px; padding: 0 12px; border-radius: 22px; border: 2px solid #8a6a00; background: linear-gradient(#fff07a, #e0a800); color: #1a1200; font: inherit; font-weight: 900; letter-spacing: .06em; font-size: 13px; box-shadow: 0 0 14px rgba(255,225,77,.5); }
+.ol-end:active { transform: scale(.96); }
+.ol-end.ready { background: linear-gradient(#7dffb0, #18c060); border-color: #0d7a3a; box-shadow: 0 0 18px var(--go); animation: olpulse 1.2s ease-in-out infinite; }
+.ol-end.wait { background: #22252e; color: #8f98aa; border-color: #353946; box-shadow: none; font-size: 10.5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-end.must { background: #4a1220; color: #ffb3bf; border-color: var(--hit); box-shadow: none; font-size: 11px; }
+
+.ol-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 60%; overflow-y: auto; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); background: rgba(8,9,15,.95); border-top: 2px solid var(--gold); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 30px rgba(0,0,0,.65); animation: olup .28s cubic-bezier(.2,1.2,.4,1); }
+.ol-dock.slim { max-height: 36%; background: rgba(8,9,15,.9); }
+.ol-dock-head { display: flex; align-items: center; gap: 8px; } .ol-dock-head b { font-size: 15px; }
+.ol-dock p { margin: 4px 0; }
+.ol-dock-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .ol-dock-btns .btn { flex: 1 1 45%; }
+.ol-dock-btns.chips .btn { flex: 0 1 auto; min-width: 60px; }
+.ol-dock-cards { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px 4px; }
+.ol-dcard { flex: none; width: 84px; display: flex; flex-direction: column; gap: 3px; padding: 0 0 4px; border: 2px solid rgba(255,255,255,.15); border-radius: 9px; background: #111; color: #eee; font: inherit; overflow: hidden; text-align: center; transition: transform .15s; }
+.ol-dcard .ol-pic, .ol-dcard .ol-back { position: relative; height: 116px; flex: none; }
+.ol-dcard.on { border-color: var(--go); box-shadow: 0 0 12px var(--go); transform: translateY(-4px); }
+.ol-dock-min { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 40; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--gold); background: rgba(8,9,15,.95); color: var(--gold); font: inherit; font-weight: 800; box-shadow: 0 0 16px rgba(255,225,77,.4); max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: olpulse 1.4s infinite; }
+@keyframes olup { from { transform: translateY(100%); } }
+
+.ol-spot { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: radial-gradient(closest-side, rgba(0,0,0,.72), rgba(0,0,0,.3)); animation: olfade .2s; cursor: pointer; }
+.ol-spot-in { width: min(80%, 320px); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.ol-spot.from-rival .ol-spot-in { animation: olfromtop .5s cubic-bezier(.2,1.25,.4,1); }
+.ol-spot.from-me .ol-spot-in { animation: olfrombottom .5s cubic-bezier(.2,1.25,.4,1); }
+@keyframes olfromtop { from { transform: translateY(-42vh) scale(.35) rotate(-10deg); opacity: 0; } }
+@keyframes olfrombottom { from { transform: translateY(42vh) scale(.35) rotate(10deg); opacity: 0; } }
+@keyframes olfade { from { opacity: 0; } }
+@keyframes olpop { from { transform: scale(.6); opacity: 0; } }
+.ol-spot-card { width: 60%; aspect-ratio: 63 / 88; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 0 42px rgba(255,225,77,.5), 0 20px 40px rgba(0,0,0,.75); }
+.ol-spot.from-rival .ol-spot-card { box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 0 42px rgba(255,46,136,.6), 0 20px 40px rgba(0,0,0,.75); }
+.ol-spot.from-me .ol-spot-card { box-shadow: 0 0 0 2px rgba(255,255,255,.35), 0 0 42px rgba(25,227,255,.55), 0 20px 40px rgba(0,0,0,.75); }
+.ol-spot-sub { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); text-shadow: 0 0 8px rgba(255,225,77,.6); }
+.ol-spot-title { font-size: 16px; font-weight: 900; text-shadow: 0 2px 6px #000; }
+.ol-spot-line { font-size: 13px; background: rgba(5,6,10,.9); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 4px 10px; animation: olline .35s backwards; }
+@keyframes olline { from { opacity: 0; transform: translateY(10px); } }
+.ol-fight { display: flex; align-items: center; gap: 10px; }
+.ol-fcard { position: relative; width: 112px; aspect-ratio: 63 / 88; border-radius: 10px; overflow: hidden; box-shadow: 0 10px 24px rgba(0,0,0,.75); }
+.ol-fcard b { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); min-width: 36px; height: 36px; display: grid; place-items: center; border-radius: 18px; background: radial-gradient(#fff27a, #e0a800); color: #000; font-size: 20px; font-weight: 900; box-shadow: 0 0 8px #000; }
+.ol-fcard.win { animation: olwin .9s .55s both; } .ol-fcard.lose { animation: ollose .9s .75s both; }
+@keyframes olwin { 50% { transform: scale(1.14); box-shadow: 0 0 34px var(--go); } 100% { transform: scale(1.06); box-shadow: 0 0 24px var(--go); } }
+@keyframes ollose { 30% { transform: translateX(-7px) rotate(-4deg); } 60% { transform: translateX(7px) rotate(4deg); filter: brightness(1.9) hue-rotate(-40deg); } 100% { transform: scale(.9) rotate(-6deg); filter: grayscale(1) brightness(.45); } }
+.ol-vs { font-size: 22px; font-weight: 900; color: var(--hit); text-shadow: 0 0 12px var(--hit); }
+
+.ol-banners { position: absolute; left: 0; right: 0; top: 40%; z-index: 55; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.ol-banner { max-width: 90%; padding: 6px 14px; border-radius: 999px; background: rgba(5,6,10,.92); border: 1px solid var(--gold); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 0 0 14px rgba(255,225,77,.35); animation: olban 2.2s ease forwards; }
+@keyframes olban { 0% { opacity: 0; transform: scale(.7); } 12% { opacity: 1; transform: scale(1.06); } 20% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+.ol-arrow { position: absolute; width: 100vw; height: 100vh; z-index: 50; pointer-events: none; overflow: visible; }
+.ol-arrow line { stroke: var(--hit); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 10 7; filter: drop-shadow(0 0 4px var(--hit)); animation: olmarch .6s linear infinite; }
+.ol-arrow.live line { stroke-width: 6; }
+@keyframes olmarch { to { stroke-dashoffset: -17; } }
+.ol-dragcard { position: absolute; z-index: 65; width: 90px; height: 126px; transform: translate(-50%, -75%) rotate(-5deg) scale(1.1); border-radius: 9px; overflow: hidden; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--go), 0 18px 32px rgba(0,0,0,.75), 0 0 26px rgba(57,255,136,.5); }
+.ol-ghost { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .ol-board *, .ol-board::after, .ol-bg i, .ol-mid::after { animation: none !important; transition: none !important; } }
+.ol-spot.turn { background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
+.ol-turnflash { font-size: 34px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; padding: 14px 26px; border-radius: 16px; background: rgba(5,6,10,.85); animation: olturn 1.1s cubic-bezier(.2,1.3,.4,1) both; }
+.ol-spot.turn.from-me .ol-turnflash { color: var(--me); border: 2px solid var(--me); box-shadow: 0 0 40px var(--me), inset 0 0 20px rgba(25,227,255,.3); text-shadow: 0 0 14px var(--me); }
+.ol-spot.turn.from-rival .ol-turnflash { font-size: 22px; color: var(--rv); border: 2px solid var(--rv); box-shadow: 0 0 30px var(--rv); text-shadow: 0 0 12px var(--rv); }
+@keyframes olturn { 0% { transform: scale(2.2); opacity: 0; } 25% { transform: scale(.95); opacity: 1; } 35% { transform: none; } 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.1); } }

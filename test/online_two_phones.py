@@ -39,6 +39,7 @@ FAKE = """
 """
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', '8810', '-d', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 errors = []; R = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 7)
+SHOTS = {}
 def act(pg):
     pg.bring_to_front()
     try: return act1(pg)
@@ -47,26 +48,53 @@ def act(pg):
             global LASTERR; LASTERR = str(e)
             return 'race'
         raise
+def center(loc):
+    b = loc.bounding_box(); return (b['x'] + b['width'] / 2, b['y'] + b['height'] / 2)
+def drag(pg, src, dst_xy):
+    x, y = center(src); pg.mouse.move(x, y); pg.mouse.down()
+    for k in range(1, 9): pg.mouse.move(x + (dst_xy[0] - x) * k / 8, y + (dst_xy[1] - y) * k / 8)
+    pg.mouse.up()
 def act1(pg):
     if pg.locator('.ol-over').count(): return 'over'
-    if pg.locator('.ol-ask').count():
-        if pg.locator('.ol-ask .ol-picks').count():
-            items = pg.locator('.ol-ask .ol-picks > *'); n = items.count()
-            hint = pg.locator('.ol-ask p.small.muted').first.inner_text()
-            import re; m = re.findall(r'\d+', hint); lo = int(m[0]); hi = int(m[-1])
-            k = R.randint(lo, min(hi, n)) if n else 0
-            for i in R.sample(range(n), k): items.nth(i).click(timeout=4000)
-            pg.locator('.ol-ask .btn.big').click(timeout=4000); return 'pick'
-        if pg.locator('.ol-ask .ol-nums').count():
-            pg.locator('.ol-ask .btn.big').click(timeout=4000); return 'num'
-        btns = pg.locator('.ol-ask .btn'); btns.nth(R.randrange(btns.count())).click(timeout=4000); return 'opt'
-    end = pg.locator('.ol-bar .btn.primary', has_text='End turn')
-    glows = pg.locator('.glow')
-    if glows.count() and (R.random() < 0.75 or not end.count()):
-        glows.nth(R.randrange(glows.count())).click(timeout=4000)
+    if pg.locator('.ol-spot').count():
+        SHOTS['spot'] = SHOTS.get('spot', 0) + 1
+        if SHOTS['spot'] <= 4: pg.wait_for_timeout(700); pg.screenshot(path=f"/tmp/ol-spot-{SHOTS['spot']}.png")
+        if pg.locator('.ol-spot').count(): pg.locator('.ol-spot').first.click(timeout=3000)
+        return 'spot'
+    dbg = pg.evaluate("globalThis.__olDebug ? { ask: globalThis.__olDebug.ask && { type: __olDebug.ask.type, min: __olDebug.ask.min, max: __olDebug.ask.max, n: (__olDebug.ask.from || []).length }, board: __olDebug.boardPick } : null")
+    ask = dbg and dbg['ask']
+    if pg.locator('.ol-dock').count() and ask:
+        tag = ask['type'] + ('-board' if dbg.get('board') else '')
+        if tag not in SHOTS: SHOTS[tag] = 1; pg.wait_for_timeout(400); pg.screenshot(path=f"/tmp/ol-dock-{tag}.png")
+        if ask['type'] == 'pick':
+            cands = pg.locator('.ol-board .pickable, .ol-dock .ol-dcard, .ol-dock-btns.chips .btn')
+            n = cands.count(); k = R.randint(ask['min'], min(ask['max'], n)) if n else 0
+            one = ask['min'] == 1 and ask['max'] == 1
+            for i in R.sample(range(n), k): cands.nth(i).click(timeout=4000)
+            conf = pg.locator('.ol-dock-btns:not(.chips) .btn.primary')
+            if pg.locator('.ol-dock').count() and conf.count() and conf.first.is_enabled(): conf.first.click(timeout=4000)
+            return 'pick'
+        btns = pg.locator('.ol-dock .ol-dock-btns .btn:not([disabled]), .ol-dock .ol-nums .btn')
+        btns.nth(R.randrange(btns.count())).click(timeout=4000); return 'opt'
+    if pg.locator('.ol-sheet').count(): pg.locator('.ol-sheet [aria-label=Close]').first.click(timeout=3000); return 'close'
+    if not ask or ask['type'] != 'main': return 'wait'
+    end = pg.locator('.ol-end:not([disabled])')
+    plays = pg.locator('.ol-hcard.playable'); atks = pg.locator('.ol-field.mine .ol-slot.can-attack'); acts = pg.locator('.ol-slot.can-act')
+    r = R.random()
+    if plays.count() and r < .35:
+        tgt = pg.locator('.ol-field.mine'); x, y = center(tgt)
+        drag(pg, plays.nth(R.randrange(plays.count())), (x, y)); return 'dragplay'
+    if atks.count() and r < .6:
+        tgt = pg.locator('.ol-strip.rival .ol-gigs') if R.random() < .6 or not pg.locator('.ol-field.rival .ol-slot').count() else pg.locator('.ol-field.rival .ol-slot').nth(0)
+        drag(pg, atks.nth(R.randrange(atks.count())), center(tgt)); return 'dragattack'
+    pool = [plays, atks, acts, pg.locator('.ol-hcard')]
+    pool = [p for p in pool if p.count()]
+    if pool and (r < .85 or not end.count()):
+        p = R.choice(pool); p.nth(R.randrange(p.count())).click(timeout=4000)
         b = pg.locator('.ol-sheet .btn.primary')
         if b.count(): b.nth(R.randrange(b.count())).click(timeout=4000); return 'main'
-        pg.locator('.ol-sheet [aria-label=Close]').click(timeout=4000); return 'look'
+        if pg.locator('.ol-sheet').count(): pg.locator('.ol-sheet [aria-label=Close]').first.click(timeout=3000)
+        return 'look'
     if end.count(): end.click(timeout=4000); return 'end'
     return 'wait'
 try:
@@ -82,7 +110,7 @@ try:
         A.wait_for_selector('.ol-link'); link = A.locator('.ol-link').inner_text().replace('http://127.0.0.1:8810/', 'http://127.0.0.1:8810/?u=B')
         print('link', link)
         Bp.goto(link); Bp.wait_for_selector('text=Pick a deck and join'); Bp.get_by_text('Pick a deck and join').click(timeout=4000); Bp.get_by_text('Red Green test').click(timeout=4000)
-        A.wait_for_selector('.ol-table'); Bp.wait_for_selector('.ol-table')
+        A.wait_for_selector('.ol-board'); Bp.wait_for_selector('.ol-board')
         A.screenshot(path='/tmp/ol-A-start.png'); Bp.screenshot(path='/tmp/ol-B-start.png')
         counts = {}; shot = 0
         def loop():
@@ -90,10 +118,10 @@ try:
             moved = False
             for pg in (A, Bp):
                 r = act(pg); counts[r] = counts.get(r, 0) + 1
-                if r == 'race': print('race', step, LASTERR[-900:], pg.locator('.ol-ask').inner_text()[:300] if pg.locator('.ol-ask').count() else '-', flush=True)
+                if r == 'race': print('race', step, LASTERR[-500:], pg.locator('.ol-ask').inner_text()[:300] if pg.locator('.ol-ask').count() else '-', flush=True)
                 if r == 'over': return step
                 if r != 'wait': moved = True; pg.wait_for_timeout(60)
-            if step in (12, 24): A.screenshot(path=f'/tmp/ol-A-{step}.png'); Bp.screenshot(path=f'/tmp/ol-B-{step}.png')
+            if step in (8, 16, 30, 50): A.screenshot(path=f'/tmp/ol-A-{step}.png'); Bp.screenshot(path=f'/tmp/ol-B-{step}.png')
             if not moved: A.wait_for_timeout(150)
         try: print('steps', loop())
         except Exception as e: print('loop err', str(e)[:1200])

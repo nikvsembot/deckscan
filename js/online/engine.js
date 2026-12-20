@@ -22,7 +22,7 @@ export class Game {
     this.C = lib.cards; this.S = lib.scripts || {};
     this.rand = mulberry(hash(setup.seed));
     this.objs = {}; this.nid = 0;
-    this.mods = []; this.pending = []; this.flags = {}; this.logs = []; this.seq = 0;
+    this.mods = []; this.pending = []; this.flags = {}; this.logs = []; this.seq = 0; this.fxs = [];
     this.turn = 0; this.turnN = 0; this.first = 0; this.streak = 0; this.overtime = false;
     this.phase = 'setup'; this.winner = null; this.reason = ''; this.attack = null; this.fight = null;
     this.P = setup.players.map((p, i) => ({ i, name: p.name || `Player ${i + 1}`, deck: [], hand: [], field: [], legends: [], eddies: [], trash: [], removed: [], fixer: [], gigs: [], sold: -1, called: -1 }));
@@ -80,6 +80,8 @@ export class Game {
 
   // ───────────────────────── helpers: cards, zones ─────────────────────────
   log(t) { this.logs.push({ n: ++this.seq, turn: this.turnN, t }); }
+  /** What just happened, for the screen's animations (never read by the rules). log = last log line before it. */
+  fx(e) { this.fxs.push({ n: this.fxs.length + 1, log: this.seq, turn: this.turnN, ...e }); }
   card(o) { return this.C.get(typeof o === 'string' ? this.objs[o].id : o.id) || {}; }
   o(uid) { return this.objs[uid]; }
   script(o) { return this.S[o.id] || {}; }
@@ -220,7 +222,7 @@ export class Game {
       }
     }
   }
-  drawRaw(p) { const P = this.P[p]; const u = P.deck[0]; if (!u) return null; this.move(this.objs[u], 'hand'); return this.objs[u]; }
+  drawRaw(p) { const P = this.P[p]; const u = P.deck[0]; if (!u) return null; this.move(this.objs[u], 'hand'); this.fx({ k: 'draw', p, uid: u }); return this.objs[u]; }
 
   // ───────────────────────── turns (8.x) ─────────────────────────
   *doTurn() {
@@ -228,6 +230,7 @@ export class Game {
     this.turnN++; this.phase = 'start';
     if (P === this.P[this.first]) this.round = (this.round || 0) + 1;
     this.log(`— Turn ${this.turnN}: ${P.name} —`);
+    this.fx({ k: 'turn', p });
     if (P.gigs.length >= 7) this.win(p, '7 Gigs at the start of the turn');   // 8.6.1 / 1.10
     const bothEmpty = !this.P[0].fixer.length && !this.P[1].fixer.length;
     this.streak = bothEmpty ? this.streak + 1 : 0;
@@ -288,6 +291,7 @@ export class Game {
     P.fixer = P.fixer.filter(x => x !== d);
     d.v = this.roll(d.d);
     this.log(`🎲 ${P.name} rolls in the d${d.d}: ${d.v}.`);
+    this.fx({ k: 'roll', p, die: d.uid, d: d.d, v: d.v });
     P.gigs.push(d);
     const ev = { p, die: d };
     yield* this.emit('rollIn', ev);   // Kerry may reroll here
@@ -308,7 +312,7 @@ export class Game {
     const hand = this.P[p].hand.map(u => this.objs[u]).filter(o => !filter || filter(o));
     if (!hand.length) return [];
     const picked = yield* this.pick(p, prompt || `Discard ${n}`, hand, { min: optional ? 0 : n, max: n });
-    for (const o of picked) { this.move(o, 'trash'); this.log(`${this.P[p].name} discards ${this.name(o)}.`); }
+    for (const o of picked) { this.move(o, 'trash'); this.log(`${this.P[p].name} discards ${this.name(o)}.`); this.fx({ k: 'discard', p, uid: o.uid }); }
     yield* this.emit('discarded', { p, cards: picked });
     return picked;
   }
@@ -442,6 +446,7 @@ export class Game {
     if (opt.k === 'sell') {
       this.P[p].sold = this.turnN;
       this.log(`${this.P[p].name} reveals ${this.name(o)} to sell it.`);
+      this.fx({ k: 'sell', p, uid: o.uid });
       yield* this.emit('sellReveal', { p, uid: o.uid });
       this.sell(o, p);
       return;
@@ -456,6 +461,7 @@ export class Game {
   *activate(p, o, a) {
     const cost = typeof a.cost === 'function' ? a.cost(this, o) : (a.cost || 0);
     this.log(`${this.P[p].name} uses ${this.name(o)}${a.label ? ` (${a.label})` : ''}.`);
+    this.fx({ k: 'ability', p, uid: o.uid, label: a.label || '' });
     if (a.spend) yield* this.spendCard(o, 'act');
     if (!(yield* this.pay(p, cost, a.spend ? [o.uid] : []))) return;
     yield* a.run(this, o, a.gear && this.objs[a.gear]);
@@ -473,6 +479,7 @@ export class Game {
     P.called = this.turnN;
     l.up = true; l.known = false;
     this.log(`📣 ${P.name} calls ${this.name(l)}.`);
+    this.fx({ k: 'call', p, uid: l.uid });
     yield* this.emit('call', { p, uid: l.uid });
     return l;
   }
@@ -485,6 +492,7 @@ export class Game {
     l.up = true; l.solo = solo; l.played = this.turnN;
     if (solo) { l.spent = false; l.lag = false; } else { l.spent = wasSpent; l.lag = true; }   // 4.5.1 / Go Solo: ready Unit
     this.log(`⚡ ${this.P[p].name} ${solo ? 'goes solo with' : 'plays'} ${this.name(l)}.`);
+    this.fx({ k: 'play', p, uid: l.uid, solo });
     yield* this.emit('play', { p, uid: l.uid });
   }
 
@@ -502,6 +510,7 @@ export class Game {
     if (!(yield* this.pay(p, cost))) return false;
     for (const m of this.mods.filter(m => m.kind === 'cost' && m.by === p && m.oneShot && m.test(this, o, how))) this.mods = this.mods.filter(x => x !== m);
     this.log(`${this.P[p].name} plays ${this.name(o)}${opts.free ? ' for free' : cost ? ` (${cost} €$)` : ''}.`);
+    this.fx({ k: 'play', p, uid: o.uid, t: c.t, to: target?.uid || null });
     if (c.t === 'Unit') {
       this.move(o, 'field', { ctrl: p }); o.spent = false; o.lag = true; o.played = this.turnN; o.up = true;
       if (opts.after) opts.after(o);
@@ -562,6 +571,7 @@ export class Game {
     this.attack = { by: p, attacker: u.uid, target: t.t === 'unit' ? t.uid : null, gigs: t.t === 'gigs' ? r : null, blocked: false };
     this.mark(`attacked:${u.uid}`);
     this.log(`⚔️ ${this.name(u)} attacks ${t.t === 'unit' ? this.name(this.objs[t.uid]) : `${this.P[r].name}'s Gig area`}.`);
+    this.fx({ k: 'attack', p, uid: u.uid, target: t.t === 'unit' ? t.uid : null, gigs: t.t === 'gigs' ? r : null });
     if (this.mods.some(m => m.kind === 'attackReady' && m.target === u.uid && m.once)) this.mods = this.mods.filter(m => !(m.kind === 'attackReady' && m.target === u.uid && m.once));
     yield* this.spendCard(u, 'attack');
     yield* this.emit('attack', { p, uid: u.uid });
@@ -607,6 +617,7 @@ export class Game {
         yield* this.spendCard(b, 'block');
         this.attack.target = b.uid; this.attack.gigs = null; this.attack.blocked = true;
         this.log(`🛡 ${this.name(b)} blocks.`);
+        this.fx({ k: 'block', p: d, uid: b.uid, attacker: this.attack.attacker });
         yield* this.emit('block', { p: d, uid: b.uid });
       } else if (o.k === 'call') yield* this.callLegend(d, {});
       else if (o.k === 'play') yield* this.playCard(d, this.objs[o.uid]);
@@ -630,6 +641,7 @@ export class Game {
     const aLoses = !aWins, dLoses = !dWins;
     this.log(`🥊 ${this.name(a)} (${pa}) vs ${this.name(d)} (${pd}): ${aWins ? `${this.name(a)} wins` : dWins ? `${this.name(d)} wins` : 'both lose'}.`);
     const ev = { a: a.uid, d: d.uid, aWins, dWins, pa, pd };
+    this.fx({ k: 'fight', a: a.uid, d: d.uid, pa, pd, aWins, dWins });
     yield* this.emit('fightResult', ev);   // lasting "next time…" effects can change defeats here
     const kill = [];
     if (dLoses && this.power(a) > 0 && !ev.noDefeatD) kill.push([d, a]);
@@ -660,7 +672,7 @@ export class Game {
       if (ev.prevented) { this.log(`The d${d.d} isn't stolen.`); continue; }
       stolen.push(d);
     }
-    for (const d of stolen) { this.P[r].gigs = this.P[r].gigs.filter(x => x !== d); this.P[p].gigs.push(d); }
+    for (const d of stolen) { this.P[r].gigs = this.P[r].gigs.filter(x => x !== d); this.P[p].gigs.push(d); this.fx({ k: 'steal', p, uid: actor.uid, die: d.uid, d: d.d, v: d.v, from: r }); }
     if (stolen.length) this.log(`💰 ${this.name(actor)} steals ${stolen.map(d => `d${d.d} (${d.v})`).join(', ')}.`);
     this.checkOvertime();
     for (const d of stolen) { this.mark(`stole:${actor.uid}`); yield* this.emit('steal', { uid: actor.uid, die: d, from: r }); }
@@ -679,6 +691,7 @@ export class Game {
       const h = this.holder(o);
       this.move(o, 'trash');
       this.log(`💥 ${this.name(o)} is defeated.`);
+      this.fx({ k: 'defeat', uid: o.uid, id: o.id, ctrl: o.ctrl });
       yield* this.emit('defeated', { uid: o.uid, gear: true, holder: h?.uid, ctrl: o.ctrl });
       return true;
     }
@@ -696,6 +709,7 @@ export class Game {
     const gearScripts = this.gearOf(o).map(g => ({ g, s: this.script(g).gear || {} }));
     this.move(o, 'trash');
     this.log(`💥 ${snap.name} is defeated${ctx.fight ? ' in a fight' : ''}.`);
+    this.fx({ k: 'defeat', uid: o.uid, id: o.id, ctrl: snap.ctrl, fight: !!ctx.fight });
     yield* this.emit('defeated', { ...snap, gearScripts });
     return true;
   }
@@ -728,6 +742,7 @@ export class Game {
     if (v === die.v) return null;   // 6.4.3
     const owner = this.gigOwner(die), was = die.v;
     die.v = v;
+    this.fx({ k: 'gig', p, die: die.uid, d: die.d, from: was, v });
     this.log(`${this.P[p].name} ${how === 'set' ? 'sets' : v > was ? 'increases' : 'decreases'} ${owner != null ? this.P[owner].name + "'s " : ''}d${die.d}: ${was} → ${v}.`);
     if (owner != null && owner !== p) yield* this.emit('rivalTouchedGig', { p, owner, die });
     this.checkOvertime();
@@ -745,7 +760,7 @@ export class Game {
   /** Gather everything that triggers on an event. Self hooks: play, attack, defeated, call, spent, steal, block,
    *  winFight, loseFight, endTurn, startTurn. Listener hooks: on[event](g, src, ev) → generator fn or nothing. */
   *emit(event, ev) {
-    const add = (ctrl, fn, src) => { if (fn) this.pending.push({ ctrl, fn, src: src?.uid }); };
+    const add = (ctrl, fn, src) => { if (fn) this.pending.push({ ctrl, fn, src: src?.uid, ev: event }); };
     const self = ev.uid && this.objs[ev.uid];
     if (self) {
       const s = this.script(self);
@@ -797,7 +812,9 @@ export class Game {
     while (this.pending.length) {
       const idx = Math.max(0, this.pending.findIndex(x => x.ctrl === this.turn));
       const [e] = this.pending.splice(idx, 1);
+      const f = e.src ? (this.fx({ k: 'trigger', p: e.ctrl, uid: e.src, ev: e.ev }), this.fxs[this.fxs.length - 1]) : null;
       yield* e.fn();
+      if (f) f.end = this.seq;   // log lines f.log+1 … f.end are what this ability did
     }
   }
 }
