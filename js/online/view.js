@@ -267,7 +267,8 @@ function useFlip(rootRef, g, sig) {
         const frames = defeated
           ? [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.18) rotate(-5deg)', filter: 'brightness(2.2) saturate(2) hue-rotate(-30deg)', offset: .22 }, { transform: 'scale(1.05) rotate(4deg)', filter: 'brightness(1.4) grayscale(.6)', opacity: .9, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.2) rotate(40deg)`, opacity: 0 }]
           : [{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0 }];
-        ghost.animate(frames, { duration: defeated ? 950 : 520, easing: 'ease-in' }).onfinish = () => ghost.remove();
+        ghost.animate(frames, { duration: defeated ? 950 : 520, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
+        setTimeout(() => ghost.remove(), 1400);   // also if the app was in the background and the animation never finished
       }
     }
     if (globalThis.__onlineFake) (globalThis.__olFlip = globalThis.__olFlip || []).push(moved);
