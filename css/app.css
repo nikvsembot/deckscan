@@ -1011,3 +1011,27 @@ html.ol-land .ol-sheet { max-height: 94dvh; }
 html.ol-land .ol-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; align-content: start; }
 html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
 @media (orientation: landscape) and (max-height: 560px) { .ol-sheet .ol-cardinfo .ol-pic.big { width: 96px; height: 134px; } }
+/* Cards on the table: one wrapper turns sideways when spent (with any Gear), Gear peeks out behind the card */
+.ol-turn { position: absolute; left: calc(50% - var(--cw) / 2); top: calc(50% - var(--ch) / 2); width: var(--cw); height: var(--ch); transition: transform .4s cubic-bezier(.3,1.35,.5,1); }
+.ol-slot.spent .ol-turn { transform: rotate(90deg); }
+.ol-face { left: 0; top: 0; width: 100%; height: 100%; transform: none; z-index: 1; }
+.ol-slot.spent .ol-face { transform: none; }
+@keyframes olflip { from { transform: rotateY(90deg) scale(1.15); filter: brightness(2); } }
+.ol-gcard { position: absolute; left: 0; width: 100%; height: 100%; top: calc(var(--gi) * -15px); border-radius: 7px; overflow: hidden; background: #111;
+  border: 1px solid rgba(255,225,77,.75); box-shadow: 0 0 8px rgba(255,225,77,.35); cursor: pointer; }
+.ol-gcard .ol-pic { position: absolute; inset: 0; filter: brightness(.85); }
+.ol-gname { position: absolute; left: 0; right: 0; top: 0; height: 15px; padding: 0 3px; font-size: 8.5px; line-height: 15px; font-weight: 700; color: var(--gold);
+  background: linear-gradient(90deg, rgba(58,44,0,.96), rgba(18,14,0,.92)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ol-slot.theirs .ol-gcard { top: calc(var(--gi) * 15px); }
+.ol-slot.theirs .ol-gname { top: auto; bottom: 0; }
+.ol-slot.small .ol-gcard { top: calc(var(--gi) * -8px); } .ol-slot.small.theirs .ol-gcard { top: calc(var(--gi) * 8px); }
+.ol-slot.small .ol-gname { display: none; }
+.ol-gcard.pickable { box-shadow: 0 0 0 2px var(--gold), 0 0 16px var(--gold); animation: olpulse 1s ease-in-out infinite; }
+.ol-gcard.picked { box-shadow: 0 0 0 3px var(--go), 0 0 20px var(--go); }
+.ol-pw.buff { background: radial-gradient(#9dffc4, #19b85a); box-shadow: 0 0 8px var(--go); }
+.ol-pw.nerf { background: radial-gradient(#ffb0b8, #d8263c); color: #fff; }
+/* room for the peeking Gear: your Units sit low in your field, the rival's high in theirs */
+.ol-field.mine { align-items: flex-end; padding-top: 30px; }
+.ol-field.rival { align-items: flex-start; padding-bottom: 30px; }
+.ol-board[data-land] .ol-field.mine { padding: 22px 6px 2px; }
+.ol-board[data-land] .ol-field.rival { padding: 2px 6px 22px; }

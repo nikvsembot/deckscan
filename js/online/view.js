@@ -388,7 +388,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
       } else if ((f.k === 'play' || f.k === 'call' || f.k === 'ability' || f.k === 'sell') && o) {
         const verb = { play: f.solo ? 'goes solo with' : f.t === 'Gear' ? 'equips' : 'plays', call: 'calls', ability: 'uses', sell: 'sells' }[f.k];
         const lines = f.k === 'play' && f.t === 'Program' || f.k === 'ability' ? linesOf(f) : [];
-        items.push({ kind: 'card', uid: f.uid, id: o.id, who: f.p, title: g.name(o), sub: `${g.P[f.p].name} ${verb}${f.label ? ` · ${f.label}` : ''}`, lines, merge: true, quiet: f.p === me && f.k !== 'ability' && f.t !== 'Program' });
+        const onto = f.k === 'play' && f.t === 'Gear' && f.to && g.objs[f.to] ? ` on ${g.name(g.o(f.to))}` : '';
+        items.push({ kind: 'card', uid: f.uid, id: o.id, who: f.p, title: g.name(o), sub: `${g.P[f.p].name} ${verb}${onto}${f.label ? ` · ${f.label}` : ''}`, lines, merge: true, quiet: f.p === me && f.k !== 'ability' && f.t !== 'Program' });
       } else if (f.k === 'fight') items.push({ kind: 'fight', who: g.o(f.a).ctrl, ...f, ida: g.o(f.a).id, idd: g.o(f.d).id });
       else if (f.k === 'steal') banner(`💰 ${g.P[f.p].name} steals the d${f.d} (${f.v})`);
       else if (f.k === 'roll' && f.turn > 0) banner(`🎲 ${g.P[f.p].name} rolls in the d${f.d}: ${f.v}`);
@@ -458,7 +459,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
   const P = g.P[me], R = g.P[rv];
 
   // choosing on the board: every option of the pick is something shown on the board
-  const onBoard = new Set([...g.P.flatMap(p => [...p.field, ...p.legends, ...p.gigs.map(d => d.uid), ...p.fixer.map(d => d.uid)]), 'gigs-0', 'gigs-1']);
+  const onBoard = new Set([...g.P.flatMap(p => [...p.field, ...p.legends, ...[...p.field, ...p.legends].flatMap(u => g.o(u).gear.slice(-3)), ...p.gigs.map(d => d.uid), ...p.fixer.map(d => d.uid)]), 'gigs-0', 'gigs-1']);
   const pickKeys = mine && ask.type === 'pick' ? ask.from.map(fromKey) : null;
   const boardPick = !!pickKeys && pickKeys.every(k => k && onBoard.has(k));
   const blockers = mine && ask.type === 'react' ? ask.options.map((o, i) => ({ o, i })).filter(x => x.o.k === 'block') : [];
@@ -490,7 +491,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
       g.attack?.attacker === k && 'attacking', g.attack?.target === k && 'targeted', drag?.t === k && 'hover');
   };
   const card = o => { const k = o.uid, c = ccls(k);
-    return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
+    return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
   if (globalThis.__onlineFake) globalThis.__olDebug = { ask: mine ? ask : null, boardPick };
 
   return html`<main class="tab-online"><div class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
@@ -545,17 +546,26 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
 }
 
 /** A card on the table (Unit or Legend). Spent cards turn sideways. */
-function Slot({ g, o, me, cls, onTap, onDown, small }) {
+/** A card on the table (Unit or Legend). Spent cards turn sideways (with their Gear). Equipped Gear sits tucked
+ *  behind the card, peeking out toward the middle of the table with its name (20 Dec 2026; the user: "When i equip
+ *  gear i dont see it on the card"). */
+function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK }) {
   const c = g.card(o), show = o.up || (o.ctrl === me && o.known);
   const isField = o.zone === 'field';
-  return html`<div class=${cx('ol-slot', small && 'small', o.spent && 'spent', cls)} data-k=${o.uid} data-t=${o.uid} data-kind="card" data-owner=${o.owner}
-    onClick=${onTap} onPointerDown=${onDown}>
-    <div class=${cx('ol-face', show ? 'up' : 'down')} key=${show ? 'u' : 'd'}>
-      ${show ? html`<${Pic} id=${o.id} />` : html`<span class="ol-back"><i>CP</i></span>`}
-      ${show && isField && html`<span class="ol-pw">${g.power(o)}</span>`}
-      ${show && !isField && html`<span class="ol-lname">${c.n}${!o.up ? ' 👁' : ''}</span>`}
-      ${isField && html`<span class="ol-uname">${c.n}</span>`}
-      <span class="ol-flags">${o.lag ? '⏳' : ''}${o.solo ? '★' : ''}${o.gear.length ? `⚙${o.gear.length}` : ''}</span>
+  const gear = g.gearOf(o), peek = gear.slice(-3);
+  const pw = isField ? g.power(o) : 0, base = c.pw ?? 0;
+  return html`<div class=${cx('ol-slot', small && 'small', o.spent && 'spent', o.ctrl !== me && 'theirs', gear.length > 0 && 'geared', cls)} data-k=${o.uid} data-t=${o.uid} data-kind="card" data-owner=${o.owner}
+    style=${gear.length ? { '--gn': peek.length } : null} onClick=${onTap} onPointerDown=${onDown}>
+    <div class="ol-turn">
+      ${peek.map((x, i) => html`<div class=${cx('ol-gcard', kcls?.(x.uid))} data-k=${x.uid} data-t=${x.uid} data-kind="card" data-owner=${x.owner} style=${{ '--gi': peek.length - i }}
+        onClick=${e => { e.stopPropagation(); tapK?.(x.uid); }}><${Pic} id=${x.id} /><span class="ol-gname">⚙ ${(() => { const b = g.basePower(x) + (x.pwMod || 0); return b ? `${b > 0 ? '+' : ''}${b} ` : ''; })()}${g.card(x).n}</span></div>`)}
+      <div class=${cx('ol-face', show ? 'up' : 'down')} key=${show ? 'u' : 'd'}>
+        ${show ? html`<${Pic} id=${o.id} />` : html`<span class="ol-back"><i>CP</i></span>`}
+        ${show && isField && html`<span class=${cx('ol-pw', pw > base && 'buff', pw < base && 'nerf')}>${pw}</span>`}
+        ${show && !isField && html`<span class="ol-lname">${c.n}${!o.up ? ' 👁' : ''}</span>`}
+        ${isField && html`<span class="ol-uname">${c.n}</span>`}
+        <span class="ol-flags">${o.lag ? '⏳' : ''}${o.solo ? '★' : ''}${gear.length > 3 ? `⚙${gear.length}` : ''}</span>
+      </div>
     </div>
     ${cls?.includes('can-attack') && html`<span class="ol-atk">⚔️</span>`}
   </div>`;
@@ -575,7 +585,7 @@ function Strip({ g, p, me, rival, cls, tap, attackT, hover }) {
       <span data-pile=${`trash-${p}`} title="trash">🗑 ${P.trash.length}</span>
     </div>
     <div class="ol-row">
-      <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} onTap=${() => tap(u, p !== me)} />`)}</div>
+      <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
       <div class=${cx('ol-gigs', attackT && 'targeted', hover && 'hover', cls(`gigs-${p}`))} data-t=${`gigs-${p}`} onClick=${() => tap(`gigs-${p}`)}>
         ${P.gigs.map(d => html`<span class=${cx('ol-die', d.owner !== p && 'stolen', d.v === d.d && 'max', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} style=${{ '--dc': d.owner === me ? 'var(--me)' : 'var(--rv)' }}
           onClick=${e => { e.stopPropagation(); tap(d.uid); }}><i>d${d.d}</i><b key=${d.v}>${d.v}</b></span>`)}

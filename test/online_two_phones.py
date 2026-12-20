@@ -8,7 +8,7 @@ C = {c['id']: c for c in data['cards']}
 def build(legends, seed):
     r = random.Random(seed); lim = {}
     for l in legends: c = C[l]; lim[c['c']] = lim.get(c['c'], 0) + (c['ram'] or 0)
-    pool = [c for c in data['cards'] if c['t'] != 'Legend' and c.get('cost') is not None and (c['ram'] or 0) <= lim.get(c['c'], 0) and not c.get('leg')]
+    pool = [c for c in data['cards'] if c['t'] != 'Legend' and c.get('cost') is not None and (c['ram'] or 0) <= lim.get(c['c'], 0) and not c.get('leg') and (c['c'] in lim or c['c'] not in ('Red', 'Blue', 'Green', 'Yellow'))]
     r.shuffle(pool); main = {}; n = 0
     for c in pool:
         k = min(3, 40 - n)
