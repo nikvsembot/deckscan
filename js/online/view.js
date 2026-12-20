@@ -7,7 +7,7 @@ import { sync, onlineDb } from '../sync.js';
 import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
-import { sfx, buzz, soundOn, setSound } from './sfx.js';
+import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, flash, shake } from './sfx.js';
 
 const KEY = 'deckscan.online';
 const cx = (...a) => a.filter(Boolean).join(' ');
@@ -18,6 +18,13 @@ export const parsePlay = hash => { const m = String(hash || '').match(/#play=([A
 const COL = { Red: '#ff4d5a', Blue: '#3d8bff', Green: '#35d07f', Yellow: '#f6e51c' };
 const recordResult = r => { const s = ls.get(); s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); };
 const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
+const THEMES = [['neon', 'Neon City'], ['arasaka', 'Arasaka'], ['rain', 'Night Rain'], ['badlands', 'Badlands'], ['matrix', 'Netrunner']];
+const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
+const GLYPH = { cp: 'CP', arasaka: '荒坂', militech: 'MILITECH', netwatch: 'NETWATCH', kangtao: 'KANG TAO', nightcity: 'NIGHT CITY' };
+const myTheme = () => ls.get().theme || 'neon';
+const myBack = () => ls.get().back || 'cp';
+let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
+const Back = ({ p, b }) => { const k = b || curBacks[p] || 'cp'; return html`<span class="ol-back" data-b=${k}><i>${GLYPH[k] || 'CP'}</i></span>`; };
 const remember = (id, patch) => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); s.games.unshift({ id, at: Date.now(), ...patch }); s.games = s.games.slice(0, 20); s.cur = id; ls.set(s); };
 
 function cardPid(cardId) {
@@ -76,6 +83,7 @@ export function OnlineView() {
   const [api, setApi] = useState(null);
   useEffect(() => { (globalThis.__onlineFake ? Promise.resolve(globalThis.__onlineFake) : onlineDb()).then(setApi); }, [sy]);   // __onlineFake: local two-page tests
   const [gid, setGid] = useState(() => parsePlay(location.hash) || null);
+  const [solo, setSolo] = useState(null);
   useEffect(() => { const h = () => { const id = parsePlay(location.hash); if (id) setGid(id); }; addEventListener('hashchange', h); addEventListener('deckscan:play', h); return () => { removeEventListener('hashchange', h); removeEventListener('deckscan:play', h); }; }, []);
   useEffect(() => { const id = sessionStorage.getItem('deckscan.playLink'); if (id) { sessionStorage.removeItem('deckscan.playLink'); setGid(id); } }, []);
   const uid = api?.uid();
@@ -84,7 +92,30 @@ export function OnlineView() {
   if (sync.status === 'off' && !globalThis.__onlineFake) return html`<main class="tab-online"><p class="muted">Online play needs the app's sync (Firebase), which isn't set up here.</p></main>`;
   if (!uid) return html`<main class="tab-online"><h2>Play online</h2><p>Sign in with Google first (Settings → Sign in), so your friend's phone can find the game. They need to be signed in too.</p></main>`;
   if (gid) return html`<${GameRoom} key=${gid} api=${api} uid=${uid} gid=${gid} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} onLeave=${() => { setGid(null); history.replaceState(null, '', '#online'); }} />`;
-  return html`<${Lobby} api=${api} uid=${uid} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
+  if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} onAgain=${() => setSolo(x => ({ ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
+  return html`<${Lobby} api=${api} uid=${uid} onSolo=${d => setSolo({ deck: d, n: 1 })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
+}
+
+/** Table look: your table (only on your phone) and your card back (she sees it on your face-down cards). */
+function Look({ onChange }) {
+  const [open, setOpen] = useState(false);
+  const set = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); onChange?.(); };
+  return html`<div class="ol-record"><div class="row"><h4 class="grow">🎨 Look</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Done' : 'Change'}</button></div>
+    <div class="small muted">Table: ${THEMES.find(t => t[0] === myTheme())?.[1]} · Card back: ${BACKS.find(b => b[0] === myBack())?.[1]}</div>
+    ${open && html`<div class="small" style="margin-top:8px">Table (on your phone)</div>
+      <div class="ol-themes">${THEMES.map(([k, l]) => html`<button class=${cx('ol-theme', myTheme() === k && 'on')} data-theme=${k} onClick=${() => set('theme', k)}><span>${l}</span></button>`)}</div>
+      <div class="small" style="margin-top:8px">Card back (she sees it on your face-down cards)</div>
+      <div class="ol-backs">${BACKS.map(([k, l]) => html`<button class=${cx('ol-backpick', myBack() === k && 'on')} onClick=${() => set('back', k)}><span class="ol-backprev"><${Back} b=${k} /></span><span class="small">${l}</span></button>`)}</div>`}
+  </div>`;
+}
+
+/** Solo deck test: your deck against a practice dummy (same deck) that always passes. Runs on this phone only. */
+function SoloRoom({ deck, onAgain, onLeave }) {
+  const [acts, setActs] = useState([]);
+  const doc = useMemo(() => ({ v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Practice dummy'], decks: [deckData(deck), deckData(deck)], timer: 0, backs: [myBack(), 'cp'], solo: true }), []);
+  const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], update: async () => {}, deleteGame: async () => {}, invite: async () => {},
+    push: async (id, n, data) => setActs(a => (a.length === n ? [...a, { id: String(n).padStart(6, '0'), ...data }] : a)) }), []);
+  return html`<${Table} api=${api} uid="solo-me" gid="solo" doc=${doc} acts=${acts} me=${0} link="ok" onAgain=${onAgain} onOpen=${() => {}} onLeave=${onLeave} />`;
 }
 
 function deckData(d) { return { name: d.name, legends: [...(d.legends || [])], main: { ...d.main } }; }
@@ -101,8 +132,9 @@ function DeckPick({ title, onPick, onClose }) {
   </div></div>`;
 }
 
-function Lobby({ api, uid, onOpen }) {
+function Lobby({ api, uid, onOpen, onSolo }) {
   const [pick, setPick] = useState(false);
+  const [soloPick, setSoloPick] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState(invites.list);
   useEffect(() => invites.on(setInv), []);
@@ -121,7 +153,7 @@ function Lobby({ api, uid, onOpen }) {
     setBusy(true); setPick(false);
     const id = rid(20);
     try {
-      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deckData(d)], timer: ls.get().timer || 0 });
+      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deckData(d)], timer: ls.get().timer || 0, backs: [myBack()] });
       const v = ls.get(); v.lastDeck = d.name; ls.set(v);
       remember(id, { deck: d.name, host: true }); onOpen(id);
     } catch (e) { alert('Could not create the game: ' + e.message); }
@@ -136,6 +168,10 @@ function Lobby({ api, uid, onOpen }) {
     <div class="row gap ol-timer-pick"><span class="small">⏱ Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
     <${Record} />
+    <${Look} onChange=${() => redraw(n => n + 1)} />
+    <button class="btn" onClick=${() => setSoloPick(true)}>🧪 Solo deck test</button>
+    <p class="small muted">Play your deck alone against a practice dummy that just passes — for testing openings and combos. Nothing is saved.</p>
+    ${soloPick && html`<${DeckPick} title="Test which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d); }} onClose=${() => setSoloPick(false)} />`}
     <h4>Got a link?</h4>
     <div class="row gap ol-code"><input class="grow" placeholder="Paste the game link or code" value=${code} onInput=${e => setCode(e.target.value)} onKeyDown=${e => e.key === 'Enter' && openCode(code)} />
       ${code ? html`<button class="btn primary" onClick=${() => openCode(code)}>Open</button>` : html`<button class="btn" onClick=${paste}>📋 Paste</button>`}</div>
@@ -205,7 +241,7 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
       goSideways();
       setJoinPick(false);
       { const v = ls.get(); v.lastDeck = d.name; ls.set(v); }
-      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now() }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
+      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
     };
     return html`<main class="tab-online"><h2>${doc.names[0]} invites you to play</h2>
@@ -257,6 +293,7 @@ function useGame(doc, acts, me) {
         else if (a.h && a.h !== st.g.stateHash()) { st.err = `Your phones got out of step at move ${st.n + 1}.`; break; }
         else { const e = st.g.act(a.who, a.ans); if (e) { st.err = `Move ${st.n + 1} was refused: ${e}`; break; } }
         st.n++;
+        (st.marks = st.marks || []).push({ n: st.g.seq, at: a.at || Date.now() });
         if (st.g.turnN !== st.turnN) { st.turnN = st.g.turnN; st.turnAt = a.at || Date.now(); }
         if (a.who !== me) budget--;
       }
@@ -347,6 +384,7 @@ function useFlip(rootRef, g, sig) {
           ? [{ transform: 'none', filter: 'none' }, { transform: 'scale(1.18) rotate(-5deg)', filter: 'brightness(2.2) saturate(2) hue-rotate(-30deg)', offset: .22 }, { transform: 'scale(1.05) rotate(4deg)', filter: 'brightness(1.4) grayscale(.6)', opacity: .9, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.2) rotate(40deg)`, opacity: 0 }]
           : [{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: 0 }];
         ghost.animate(frames, { duration: defeated ? 950 : 520, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
+        if (defeated) { burst(p.r.left + p.r.width / 2, p.r.top + p.r.height / 2, { n: 24, colors: ['#ff3355', '#ff8a1f', '#fff'], spread: 100 }); shake(root, 7); }
         setTimeout(() => ghost.remove(), 1400);   // also if the app was in the background and the animation never finished
       }
     }
@@ -356,8 +394,11 @@ function useFlip(rootRef, g, sig) {
   });
 }
 
-function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
+function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain }) {
   const st = useGame(doc, acts, me);
+  curBacks = doc.backs || [];
+  const solo = !!doc.solo;
+  const [theme, setTheme] = useState(myTheme());
   const g = st?.g;
   const rootRef = useRef(null);
   const box = useBoardBox();
@@ -371,19 +412,22 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
   const [arrow, setArrow] = useState(null);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
+  const gigsSeen = useRef([null, null]), otSeen = useRef(false);
   const [, tick] = useState(0);
   useFlip(rootRef, g, st && box ? `${st.n}|${g.fxs.length}|${g.seq}|${sent}` : null);
   const rv = 1 - me;
   const over = g?.winner != null;
   const sawEnd = useRef(null);
   useEffect(() => {
-    remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over });
+    if (!solo) remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over });
     if (sawEnd.current === null && g) sawEnd.current = over;   // already over when opened: no fanfare
     if (!over || !g) return;
     const res = g.winner === me ? 'W' : g.winner === 'tie' ? 'T' : 'L';
-    recordResult({ id: gid, at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN });
-    if (!sawEnd.current) { sawEnd.current = true; setTimeout(() => { sfx(res === 'W' ? 'win' : 'lose'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); }, 400); }
+    if (!solo) recordResult({ id: gid, at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN });
+    if (!sawEnd.current) { sawEnd.current = true; stopMusic(); setTimeout(() => { sfx(res === 'W' ? 'win' : 'lose'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); say(res === 'W' ? 'Victory!' : res === 'T' ? 'Draw.' : 'Defeat.', { urgent: true }); if (res === 'W') confetti(); }, 400); }
   }, [over]);
+  useEffect(() => { startMusic(theme); }, [theme]);
+  useEffect(() => () => stopMusic(), []);
   // turn timer: one tick a second while it runs
   useEffect(() => { if (!doc.timer) return; const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, [doc.timer]);
   useEffect(() => { loadTexts('cyberpunk').then(() => {}); }, []);
@@ -441,6 +485,26 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
       else if (f.k === 'reveal') items.push({ kind: 'cards', who: f.p, ids: f.uids.map(u => g.o(u).id), sub: `${g.P[f.p].name} ${f.verb}`, names: f.uids.map(u => g.name(g.o(u))) });
       else if (f.k === 'attack' && o) banner(`⚔️ ${g.name(o)} attacks ${f.target ? g.name(g.o(f.target)) : `${g.P[f.gigs].name}'s Gigs`}`);
     }
+    const root = rootRef.current;
+    const at = sel => { const r = root?.querySelector(sel)?.getBoundingClientRect(); return r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; };
+    const later = (ms, fn) => setTimeout(fn, ms);
+    for (const f of fresh) {
+      const side = f.p === me ? '#19e3ff' : '#ff2e88';
+      if (f.k === 'play' && f.t === 'Unit' && g.objs[f.uid]) {
+        const c = g.card(g.o(f.uid)), big = (c.cost || 0) >= 5 || (c.pw || 0) >= 7;
+        later(520, () => { const xy = at(`[data-k="${f.uid}"]`); if (!xy) return; ring(...xy, side); if (big) { burst(...xy, { n: 26, colors: [side, '#ffe14d', '#fff'], spread: 120 }); shake(root, 6); sfx('fight'); } });
+      } else if (f.k === 'call') { later(200, () => flash(f.p === me ? 'rgba(25,227,255,.35)' : 'rgba(255,46,136,.35)')); say(f.p === me ? 'Legend called!' : 'They called a Legend!'); }
+      else if (f.k === 'steal') { later(560, () => { const xy = at(`[data-t="gigs-${f.p}"]`); if (xy) burst(...xy, { n: 20, colors: ['#ffe14d', '#fff27a', '#ff8a1f'], spread: 80 }); }); say(f.p === me ? 'Gig stolen!' : 'They stole your Gig!'); }
+      else if (f.k === 'fight') later(300, () => { const xy = at(`[data-k="${f.d}"]`) || at(`[data-k="${f.a}"]`); if (xy) burst(...xy, { n: 14, colors: ['#ff3355', '#fff', '#ffe14d'], spread: 70 }); });
+      else if (f.k === 'roll' && f.v === f.d && f.turn > 0) later(560, () => { const xy = at(`[data-k="${f.die}"]`); if (xy) burst(...xy, { n: 16, colors: ['#ffe14d', '#fff'], spread: 50, size: 4 }); });
+      else if (f.k === 'turn' && f.p === me) say('Your turn');
+    }
+    for (const p of [0, 1]) {
+      const n = g.P[p].gigs.length, was = gigsSeen.current[p];
+      if (was != null && was < 6 && n >= 6 && !g.winner) say(p === me ? 'Six Gigs. One to go!' : 'Warning! They have six Gigs.');
+      gigsSeen.current[p] = n;
+    }
+    if (g.overtime && !otSeen.current) say('Overtime!'); otSeen.current = !!g.overtime;
     const show = items.filter(x => !x.quiet).map(x => ({ ...x, key: Math.random(), ms: x.kind === 'turn' ? 1100 : x.kind === 'fight' ? 1900 : x.kind === 'cards' ? 2300 + 500 * x.ids.length : Math.min(4200, 1500 + 750 * x.lines.length) }));
     if (show.length && !reduceMotion()) setSpots(s => [...s, ...show].slice(-6));
   }, [st?.n, g]);
@@ -509,12 +573,29 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
     addEventListener('pointerdown', down, true); addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
     return () => { clearTimeout(t); removeEventListener('pointerdown', down, true); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
   }, []);
+  // solo test: the practice dummy always passes (keeps its hand, ends its turn, never reacts, picks the minimum)
+  useEffect(() => {
+    if (!solo || !g || !caughtUp || !ask || ask.who === me || over) return;
+    const t = setTimeout(() => {
+      const a = g.ask; if (!a || a.who === me) return;
+      let ans;
+      if (a.type === 'main') { ans = a.options.findIndex(o => o.k === 'end'); if (ans < 0) ans = Math.max(0, a.options.findIndex(o => o.k === 'attack')); }
+      else if (a.type === 'react') ans = Math.max(0, a.options.findIndex(o => o.k === 'done'));
+      else if (a.type === 'option') { ans = a.options.findIndex(o => /second/i.test(String(o))); if (ans < 0) ans = 0; }
+      else if (a.type === 'yesno') ans = false;
+      else if (a.type === 'number') ans = a.min;
+      else if (a.type === 'pick') ans = a.from.slice(0, a.min).map((_, i) => i);
+      api.push(gid, acts.length, { by: 'solo-bot', who: a.who, ans, h: g.stateHash(), at: Date.now() });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [solo, caughtUp, ask?.n, acts.length]);
   // the turn timer runs out: your phone ends your turn (when you're at your main move)
   const endedFor = useRef(-1);
   const left = doc.timer && st && st.turnAt && g && !over && g.phase !== 'setup' && g.phase !== 'mulligan' ? Math.max(0, Math.ceil(doc.timer - (Date.now() - st.turnAt) / 1000)) : null;
   useEffect(() => {
     if (left == null || g.turn !== me) return;
     if (left > 0 && left <= 10) sfx('tick');
+    if (left === 10) say('Ten seconds!');
     if (left === 0 && mine && ask.type === 'main' && endedFor.current !== g.turnN) {
       const i = ask.options.findIndex(o => o.k === 'end');
       if (i >= 0) { endedFor.current = g.turnN; banner("⏱ Time's up — turn ended"); send(i); }
@@ -562,9 +643,9 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
     return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
   if (globalThis.__onlineFake) globalThis.__olDebug = { ask: mine ? ask : null, boardPick };
 
-  return html`<main class="tab-online"><div onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
+  return html`<main class="tab-online"><div data-theme=${theme} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
-    <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u></div>
     <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
     <div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div>
     <div class="ol-mid" data-drop="board" onClick=${() => setSheet('log')}>
@@ -602,19 +683,22 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave }) {
 
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} send=${send} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${PileSheet} g=${g} me=${me} pile=${sheet.pile} p=${sheet.p} onClose=${() => setSheet(null)} />`}
-    ${sheet === 'log' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet"><div class="sheet-head"><b class="grow">Game log</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
-      <div class="ol-loglist">${[...g.logs].reverse().slice(0, 200).map(l => html`<div>${l.t}</div>`)}</div></div></div>`}
+    ${sheet === 'log' && html`<${Story} g=${g} me=${me} marks=${st.marks || []} onClose=${() => setSheet(null)} />`}
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet ol-menu"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
       <button class="btn" onClick=${() => setSheet('log')}>📜 Game log</button>
-      <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) sfx('turn'); }}>${soundOn() ? '🔊 Sounds: On' : '🔇 Sounds: Off'}</button>
+      <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}>${soundOn() ? '🔊 Sounds: On' : '🔇 Sounds: Off'}</button>
+      <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}>${musicOn() ? '🎵 Music: On' : '🎵 Music: Off'}</button>
+      <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}>${voiceOn() ? '🗣 Announcer: On' : '🗣 Announcer: Off'}</button>
+      <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}>🎨 Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
+      <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}>🂠 Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
       ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}>📱 Play sideways: ${sideOn() ? 'On' : 'Off'}</button>`}
       <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu</button>
-      <button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}>🔗 Copy this game's link</button>
+      ${!solo && html`<button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}>🔗 Copy this game's link</button>`}
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}>🏳️ Concede</button>`}
       <button class="btn" onClick=${onLeave}>← Back to online games</button>
-      <button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}>🗑 Delete this game</button></div></div>`}
+      ${solo ? html`<button class="btn" onClick=${onAgain}>↻ Start the test again</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}>🗑 Delete this game</button>`}</div></div>`}
     ${over && !spots.length && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? '🏆 You win!' : `${R.name} wins`}</h2><p>${g.reason}</p>
-      <${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} /><button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
+      ${solo ? html`<button class="btn primary big" onClick=${onAgain}>↻ Test again</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
   </div></main>`;
 }
 
@@ -633,7 +717,7 @@ function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK }) {
       ${peek.map((x, i) => html`<div class=${cx('ol-gcard', kcls?.(x.uid))} data-k=${x.uid} data-t=${x.uid} data-kind="card" data-owner=${x.owner} style=${{ '--gi': peek.length - i }}
         onClick=${e => { e.stopPropagation(); tapK?.(x.uid); }}><${Pic} id=${x.id} /><span class="ol-gname">⚙ ${(() => { const b = g.basePower(x) + (x.pwMod || 0); return b ? `${b > 0 ? '+' : ''}${b} ` : ''; })()}${g.card(x).n}</span></div>`)}
       <div class=${cx('ol-face', show ? 'up' : 'down')} key=${show ? 'u' : 'd'}>
-        ${show ? html`<${Pic} id=${o.id} />` : html`<span class="ol-back"><i>CP</i></span>`}
+        ${show ? html`<${Pic} id=${o.id} />` : html`<${Back} p=${o.owner} />`}
         ${show && isField && html`<span class=${cx('ol-pw', pw > base && 'buff', pw < base && 'nerf')}>${pw}</span>`}
         ${show && !isField && html`<span class="ol-lname">${c.n}${!o.up ? ' 👁' : ''}</span>`}
         ${isField && html`<span class="ol-uname">${c.n}</span>`}
@@ -650,7 +734,7 @@ function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile }) {
   return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null}>
     <div class="ol-who">
       <b>${P.name}</b>
-      ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}
+      ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-b=${curBacks[p] || 'cp'} data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}
       <span class="ol-cred" title="Street Cred">☆ ${g.cred(p) ?? 0}</span>
       <span class=${cx('ol-gcount', P.gigs.length >= 6 && 'near')} title="Gig dice (7 wins)">🎲 ${P.gigs.length}/7</span>
       <span title="cards in hand">✋ ${P.hand.length}</span>
@@ -696,6 +780,60 @@ function Spotlight({ g, me, item, onDone }) {
   </div></div>`;
 }
 
+/** The game log as a story (20 Dec 2026; the user: "In log show clearly when and what happened and cards with
+ *  images so ik what was used and why"): grouped by turn, newest turn first; each line with the time of the move,
+ *  pictures of the cards involved, and effects grouped under the card that caused them. Hold a picture to see it big. */
+function Story({ g, me, marks, onClose }) {
+  const BIGK = new Set(['play', 'call', 'sell', 'ability', 'trigger', 'attack', 'block', 'fight', 'reveal', 'turn']);
+  // what each log line was about (cards) and what caused it (a card's ability, a Program, a used ability)
+  const cards = new Map(), cause = new Map();
+  const add = (n, x) => { if (!x) return; const l = cards.get(n) || []; if (!l.some(y => y.uid === x.uid)) l.push(x); cards.set(n, l); };
+  g.fxs.forEach((f, i) => {
+    const pic = (u, extra) => g.objs[u] && { uid: u, id: g.objs[u].id, ...extra };
+    if (['play', 'call', 'sell', 'ability', 'defeat', 'discard', 'block'].includes(f.k)) add(f.log, pic(f.uid));
+    if (f.k === 'play' && f.to) add(f.log, pic(f.to, { on: true }));
+    if (f.k === 'attack') { add(f.log, pic(f.uid)); add(f.log, f.target ? pic(f.target, { target: true }) : null); }
+    if (f.k === 'fight') { add(f.log, pic(f.a, { pw: f.pa, win: f.aWins })); add(f.log, pic(f.d, { pw: f.pd, win: f.dWins })); }
+    if (f.k === 'reveal') f.uids.forEach(u => add(f.log, pic(u)));
+    // lines that happened because of a card
+    let src = null, end = null;
+    if (f.k === 'trigger') { src = f.uid; end = f.end; }
+    else if ((f.k === 'play' && f.t === 'Program') || f.k === 'ability') { src = f.uid; const nx = g.fxs.slice(i + 1).find(x => BIGK.has(x.k) && x.k !== 'trigger' && x.k !== 'reveal'); end = nx ? nx.log : g.seq; }
+    if (src && end != null) for (let n = f.log + 1; n <= end; n++) if (!cause.has(n) || f.k === 'trigger') cause.set(n, { uid: src, p: f.p, kind: f.k });
+  });
+  const timeOf = n => { const m = marks.find(x => x.n >= n); return m ? new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }) : ''; };
+  // group into turns
+  const turns = []; let cur = { title: 'Setup', lines: [] };
+  for (const l of g.logs) {
+    const m = l.t.match(/^— Turn (\d+): (.+) —$/);
+    if (m) { turns.push(cur); cur = { title: `Round ${Math.ceil(+m[1] / 2)} · Turn ${m[1]} — ${m[2]}`, mine: m[2] === g.P[me].name, lines: [] }; continue; }
+    cur.lines.push(l);
+  }
+  turns.push(cur);
+  const Thumb = ({ x }) => html`<span class=${cx('ol-sthumb', x.target && 'target', x.on && 'on', x.win === true && 'win', x.win === false && 'lose')} data-pv=${x.id}><${Pic} id=${x.id} />${x.pw != null && html`<b>${x.pw}</b>`}</span>`;
+  return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet ol-storysheet">
+    <div class="sheet-head"><b class="grow">📜 What happened</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
+    <p class="small muted">Newest turn first. Hold a card picture to see it big.</p>
+    ${turns.filter(t => t.lines.length).reverse().map(t => {
+      let lastTime = '', lastCause = null;
+      return html`<div class=${cx('ol-sturn', t.mine ? 'mine' : t.title !== 'Setup' && 'theirs')}>
+        <div class="ol-stitle">${t.title}</div>
+        ${t.lines.map(l => {
+          const tm = timeOf(l.n), showT = tm && tm !== lastTime; lastTime = tm || lastTime;
+          const c = cause.get(l.n), head = c && c.uid !== lastCause; lastCause = c ? c.uid : null;
+          const cs = cards.get(l.n) || [];
+          return html`${head && html`<div class="ol-scause"><${Thumb} x=${{ uid: c.uid, id: g.objs[c.uid]?.id }} /><span>${c.kind === 'trigger' ? '⚡ Ability of' : c.kind === 'ability' ? '⚡ Used' : '▶ Program'} <b>${g.name(g.o(c.uid))}</b>:</span></div>`}
+            <div class=${cx('ol-sline', c && 'caused')}>
+              ${showT ? html`<span class="ol-stime">${tm}</span>` : html`<span class="ol-stime"></span>`}
+              <span class="ol-stext">${l.t}</span>
+              ${cs.length > 0 && html`<span class="ol-sthumbs">${cs.map((x, i) => html`${i > 0 && cs[i - 1] && (x.target || x.pw != null) ? html`<i class="ol-sarrow">${x.pw != null ? 'vs' : '→'}</i>` : ''}<${Thumb} x=${x} />`)}</span>`}
+            </div>`;
+        })}
+      </div>`;
+    })}
+  </div></div>`;
+}
+
 /** Trash (newest first) and, for your own deck, the cards left in it (grouped, not in order). */
 function PileSheet({ g, me, pile, p, onClose }) {
   const P = g.P[p], mine = p === me;
@@ -735,7 +873,7 @@ function Rematch({ api, uid, gid, doc, me, onOpen }) {
     goSideways(); setBusy(true);
     const id = rid(20), deck = doc.decks[me];
     try {
-      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deck], timer: doc.timer || 0, rematchOf: gid });
+      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deck], timer: doc.timer || 0, rematchOf: gid, backs: [myBack()] });
       remember(id, { deck: deck.name, host: true });
       await api.invite(doc.uids[rv], id, { from: uid, name: api.name(), gid: id, deck: deck.name, at: Date.now(), rematchOf: gid }).catch(() => {});
       onOpen(id);
@@ -799,7 +937,7 @@ function AskDock({ g, me, ask, send, sel, setSel, boardPick, open, setOpen }) {
       ${labelled.length > 0 && html`<div class="ol-dock-btns chips">${labelled.map(y => html`<button class=${cx('btn', (one || sel.includes(y.i)) && 'primary')} onClick=${() => (one ? send([y.i]) : toggle(y.i))}>${y.l}</button>`)}</div>`}
       ${cards && cards.length > 0 && html`<div class="ol-dock-cards">${cards.map(({ x, i }) => {
         const o = g.o(x), hid = ask.hidden || (!o.up && o.zone === 'legends' && !(o.ctrl === me && o.known));
-        return html`<button class=${cx('ol-dcard', sel.includes(i) && 'on')} data-pv=${hid ? null : o.id} onClick=${() => toggle(i)}>${hid ? html`<span class="ol-back"><i>CP</i></span>` : html`<${Pic} id=${o.id} />`}<span class="small">${hid ? `Legend ${i + 1}` : `${g.card(o).n}${o.zone === 'field' ? ` · ${g.power(o)}` : ''}`}</span></button>`;
+        return html`<button class=${cx('ol-dcard', sel.includes(i) && 'on')} data-pv=${hid ? null : o.id} onClick=${() => toggle(i)}>${hid ? html`<${Back} p=${o.owner} />` : html`<${Pic} id=${o.id} />`}<span class="small">${hid ? `Legend ${i + 1}` : `${g.card(o).n}${o.zone === 'field' ? ` · ${g.power(o)}` : ''}`}</span></button>`;
       })}</div>`}
       ${!(one && (boardPick || labelled.length === ask.from.length)) && html`<div class="ol-dock-btns"><button class="btn primary" disabled=${!okCount} onClick=${() => send(sel)}>${ask.min === 0 && !sel.length ? 'None' : 'Confirm'}</button></div>`}`;
   }

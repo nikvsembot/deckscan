@@ -57,3 +57,115 @@ export function sfx(name) {
   try { SFX[name](); } catch {}
 }
 export function buzz(pattern) { if (soundOn() && navigator.vibrate) try { navigator.vibrate(pattern); } catch {} }
+
+// ───────── announcer (the phone's own text-to-speech voice) ─────────
+const flag = (k, def = true) => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}')[k]; return v == null ? def : v; } catch { return def; } };
+const setFlag = (k, v) => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s[k] = v; localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+export const voiceOn = () => flag('voice'); export const setVoice = v => setFlag('voice', !!v);
+export const musicOn = () => flag('music'); export const setMusic = v => setFlag('music', !!v);
+let lastSay = 0;
+export function say(text, { urgent } = {}) {
+  const ss = globalThis.speechSynthesis; if (!ss || !soundOn() || !voiceOn()) return;
+  const now = Date.now(); if (!urgent && now - lastSay < 1200) return; lastSay = now;
+  try {
+    if (urgent) ss.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = ss.getVoices().filter(v => /^en/i.test(v.lang));
+    u.voice = v.find(v => /male|daniel|google uk english male|en-gb/i.test(v.name + v.lang)) || v[0] || null;
+    u.rate = 1.05; u.pitch = 0.75; u.volume = 1; ss.speak(u);
+  } catch {}
+}
+
+// ───────── background music: a generated synthwave loop, a different feel per table ─────────
+const SONGS = {
+  neon: { bpm: 100, root: 57, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] },          // Am F C G
+  arasaka: { bpm: 84, root: 50, prog: [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-5, -1, 2]] },        // Dm Bb Gm A
+  rain: { bpm: 76, root: 52, prog: [[0, 3, 7, 10], [-4, 0, 3, 7], [-7, -3, 0, 3], [-2, 2, 5, 9]] },
+  badlands: { bpm: 92, root: 52, prog: [[0, 4, 7], [-2, 2, 5], [-4, 0, 3], [-2, 2, 5]] },
+  matrix: { bpm: 112, root: 55, prog: [[0, 3, 7], [0, 3, 7], [-4, 0, 3], [-2, 1, 5]] },
+};
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+let mus = null;
+export function startMusic(theme = 'neon') {
+  if (!soundOn() || !musicOn()) return stopMusic();
+  const a = ac(); if (!a) return;
+  if (mus && mus.theme === theme) return;
+  stopMusic();
+  const song = SONGS[theme] || SONGS.neon, out = a.createGain(), lp = a.createBiquadFilter();
+  out.gain.value = 0.0001; out.gain.exponentialRampToValueAtTime(0.22, a.currentTime + 2);
+  lp.type = 'lowpass'; lp.frequency.value = 5200; out.connect(lp).connect(master);
+  const step = 60 / song.bpm / 4;
+  const note = (f, t, len, type, v, cut) => {
+    const o = a.createOscillator(), g = a.createGain(), fl = a.createBiquadFilter();
+    o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(fl).connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
+  };
+  const hat = (t, v) => { if (!noiseBuf) return; const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 7000; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + 0.06); };
+  const kick = t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.18); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25); };
+  noise({ t: 0.01, v: 0.0001 });   // makes the noise buffer
+  let n = 0, next = a.currentTime + 0.1;
+  const tickFn = () => {
+    if (document.hidden) { next = a.currentTime + 0.1; return; }
+    while (next < a.currentTime + 0.25) {
+      const bar = Math.floor(n / 16) % song.prog.length, s16 = n % 16, ch = song.prog[bar], r = song.root;
+      if (s16 % 2 === 0) note(hz(r - 12 + ch[0]), next, step * 1.8, 'sawtooth', 0.11, 420);                         // bass, 8ths
+      note(hz(r + 12 + ch[s16 % ch.length] + (s16 >= 8 ? 12 : 0)), next, step * 0.9, 'square', 0.025, 2600);        // arpeggio
+      if (s16 === 0) for (const iv of ch) { note(hz(r + iv), next, step * 15, 'sawtooth', 0.018, 1400); note(hz(r + iv) * 1.004, next, step * 15, 'triangle', 0.02, 1800); }   // pad
+      if (s16 % 4 === 0 && theme !== 'rain') kick(next);
+      if (s16 % 4 === 2) hat(next, theme === 'rain' ? 0.02 : 0.05);
+      next += step; n++;
+    }
+  };
+  const timer = setInterval(tickFn, 60); tickFn();
+  mus = { theme, out, timer };
+}
+export function stopMusic() {
+  if (!mus) return;
+  const m = mus; mus = null; clearInterval(m.timer);
+  try { m.out.gain.cancelScheduledValues(ctx.currentTime); m.out.gain.setValueAtTime(m.out.gain.value, ctx.currentTime); m.out.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6); setTimeout(() => m.out.disconnect(), 800); } catch {}
+}
+
+// ───────── big-play effects: sparks, rings, confetti, screen shake ─────────
+let layer = null;
+const fxLayer = () => { if (!layer || !layer.isConnected) { layer = document.createElement('div'); layer.className = 'ol-particles'; document.body.appendChild(layer); } return layer; };
+export function burst(x, y, { n = 18, colors = ['#ffe14d', '#ff8a1f', '#fff'], spread = 90, size = 6, life = 700, gravity = 60 } = {}) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const L = fxLayer();
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'), ang = Math.random() * Math.PI * 2, d = spread * (0.4 + Math.random() * 0.8), s = size * (0.5 + Math.random());
+    p.style.cssText = `left:${x}px;top:${y}px;width:${s}px;height:${s}px;background:${colors[i % colors.length]};box-shadow:0 0 ${s * 2}px ${colors[i % colors.length]}`;
+    L.appendChild(p);
+    p.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(ang) * d}px), calc(-50% + ${Math.sin(ang) * d + gravity}px)) scale(.2)`, opacity: 0 }],
+      { duration: life * (0.7 + Math.random() * 0.6), easing: 'cubic-bezier(.1,.8,.3,1)' }).onfinish = () => p.remove();
+    setTimeout(() => p.remove(), life * 1.5);
+  }
+}
+export function ring(x, y, color = '#19e3ff') {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = document.createElement('b'); r.className = 'ol-ring'; r.style.cssText = `left:${x}px;top:${y}px;border-color:${color};box-shadow:0 0 18px ${color}`;
+  fxLayer().appendChild(r); r.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => r.remove();
+  setTimeout(() => r.remove(), 1000);
+}
+export function confetti(colors = ['#19e3ff', '#ff2e88', '#ffe14d', '#39ff88', '#b07cff']) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const L = fxLayer(), W = innerWidth;
+  for (let i = 0; i < 90; i++) {
+    const p = document.createElement('i'), x = Math.random() * W, c = colors[i % colors.length], w = 5 + Math.random() * 6;
+    p.style.cssText = `left:${x}px;top:-12px;width:${w}px;height:${w * 1.6}px;background:${c};border-radius:1px`;
+    L.appendChild(p);
+    p.animate([{ transform: `translate(0,0) rotate(0)` }, { transform: `translate(${(Math.random() - 0.5) * 160}px, ${innerHeight + 40}px) rotate(${Math.random() * 900}deg)` }],
+      { duration: 1800 + Math.random() * 1800, delay: Math.random() * 600, easing: 'cubic-bezier(.3,.1,.6,1)' }).onfinish = () => p.remove();
+    setTimeout(() => p.remove(), 4500);
+  }
+}
+export function flash(color = 'rgba(255,255,255,.55)') {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const f = document.createElement('div'); f.className = 'ol-flash'; f.style.background = color; fxLayer().appendChild(f);
+  f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out' }).onfinish = () => f.remove();
+  setTimeout(() => f.remove(), 800);
+}
+export function shake(el, px = 6) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.animate([0, 1, 2, 3, 4, 5].map(i => ({ transform: i === 5 ? 'none' : `translate(${(Math.random() - 0.5) * 2 * px}px, ${(Math.random() - 0.5) * 2 * px}px)` })), { duration: 380, easing: 'linear' });
+}
