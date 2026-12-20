@@ -121,19 +121,20 @@ function useGame(doc, acts) {
   const lib = useMemo(() => ({ cards: db.cardById, scripts: SCRIPTS }), []);
   useEffect(() => {
     let st = ref.current;
-    if (!st || acts.length < st.n) {
+    if (!st || acts.length < st.n || st.err) {   // rebuild from the whole log (also retries after a problem)
       const setup = { seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) };
       st = ref.current = { g: new Game(setup, lib), n: 0, err: null };
     }
     for (const a of acts.slice(st.n)) {
       if (st.err) break;
+      if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
       if (doc.uids[a.who ?? a.concede] !== a.by) { st.err = 'A move came from the wrong player.'; break; }
       if (a.concede != null) st.g.concede(a.concede);
       else { const e = st.g.act(a.who, a.ans); if (e) st.err = `Move ${st.n + 1} was refused: ${e}`; }
       st.n++;
     }
     bump(x => x + 1);
-  }, [acts.length, doc.seed]);
+  }, [acts.length, acts[acts.length - 1]?.id, doc.seed]);
   return ref.current;
 }
 

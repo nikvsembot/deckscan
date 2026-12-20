@@ -313,7 +313,9 @@ export async function onlineDb() {
     create: (id, data) => fb.setDoc(d('games', id), data),
     update: (id, patch) => fb.setDoc(d('games', id), patch, { merge: true }),
     watchGame: (id, cb, err) => fb.onSnapshot(d('games', id), s => cb(s.exists() ? s.data() : null), err || (() => cb(null))),
-    watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), s => { const list = []; s.forEach(x => list.push({ id: x.id, ...x.data() })); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),
+    // Only moves the server has confirmed: a write it refuses (e.g. two taps racing for the same move number)
+    // briefly shows up locally before it's rolled back, and must never reach the game.
+    watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), { includeMetadataChanges: true }, s => { const list = []; s.forEach(x => { if (!x.metadata.hasPendingWrites) list.push({ id: x.id, ...x.data() }); }); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),
     push: (id, n, data) => fb.setDoc(d('games', id, 'actions', String(n).padStart(6, '0')), data),
   };
 }
