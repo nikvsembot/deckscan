@@ -100,7 +100,7 @@ def act1(pg):
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True)
-        ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+        ctx = b.new_context(viewport={'width': int(__import__('os').environ.get('VW', '390')), 'height': int(__import__('os').environ.get('VH', '844'))}, device_scale_factor=1, is_mobile=True, has_touch=True)
         ctx.add_init_script(f"if (!localStorage.getItem('deckscan.v1')) localStorage.setItem('deckscan.v1', {json.dumps(json.dumps(state))});")
         ctx.add_init_script(FAKE)
         A = ctx.new_page(); Bp = ctx.new_page()

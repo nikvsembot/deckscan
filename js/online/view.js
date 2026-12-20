@@ -28,6 +28,18 @@ function Pic({ id, cls }) {
   return html`<div class=${cx('ol-pic', cls)} style=${{ '--c': COL[c?.c] || '#666' }}>${src ? html`<img src=${src} alt="" loading="lazy" />` : html`<span>${(c?.n || '?').slice(0, 10)}</span>`}</div>`;
 }
 const peek = id => dispatchEvent(new CustomEvent('deckscan:peek', { detail: { card: id } }));
+/** Sideways (landscape) like Hearthstone: full screen + orientation lock, started from a tap (browsers need one).
+ *  Phones only; on by default, switch in the game menu. */
+const coarse = () => matchMedia('(pointer: coarse)').matches;
+const sideOn = () => ls.get().side !== false;
+const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+function goSideways(force) {
+  if (!coarse() || (!force && !sideOn())) return;
+  const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
+}
+function leaveSideways() { try { screen.orientation?.unlock?.(); } catch {} if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
 const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 /** Invites to online games that are waiting for me (listened to app-wide for the ☰ badge and a toast). */
@@ -54,6 +66,8 @@ export function OnlineView() {
   useEffect(() => { const h = () => { const id = parsePlay(location.hash); if (id) setGid(id); }; addEventListener('hashchange', h); addEventListener('deckscan:play', h); return () => { removeEventListener('hashchange', h); removeEventListener('deckscan:play', h); }; }, []);
   useEffect(() => { const id = sessionStorage.getItem('deckscan.playLink'); if (id) { sessionStorage.removeItem('deckscan.playLink'); setGid(id); } }, []);
   const uid = api?.uid();
+  useEffect(() => { if (!gid) leaveSideways(); }, [gid]);
+  useEffect(() => () => leaveSideways(), []);
   if (sync.status === 'off' && !globalThis.__onlineFake) return html`<main class="tab-online"><p class="muted">Online play needs the app's sync (Firebase), which isn't set up here.</p></main>`;
   if (!uid) return html`<main class="tab-online"><h2>Play online</h2><p>Sign in with Google first (Settings → Sign in), so your friend's phone can find the game. They need to be signed in too.</p></main>`;
   if (gid) return html`<${GameRoom} key=${gid} api=${api} uid=${uid} gid=${gid} onLeave=${() => { setGid(null); history.replaceState(null, '', '#online'); }} />`;
@@ -83,6 +97,7 @@ function Lobby({ api, uid, onOpen }) {
   const openCode = t => { const id = parseCode(t); if (id) onOpen(id); else alert("That isn't a Deckscan game link or code."); };
   const paste = async () => { try { const t = await navigator.clipboard.readText(); setCode(t); if (parseCode(t)) openCode(t); } catch { alert('Long-press the box and choose Paste.'); } };
   const create = async d => {
+    goSideways();
     setBusy(true); setPick(false);
     const id = rid(20);
     try {
@@ -94,14 +109,14 @@ function Lobby({ api, uid, onOpen }) {
   return html`<main class="tab-online">
     <h2>Play online</h2>
     ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>📨 ${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
-      <button class="btn primary" onClick=${() => onOpen(x.gid || x.id)}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
+      <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
     <p class="muted">Cyberpunk TCG against a friend on their own phone, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
     <h4>Got a link?</h4>
     <div class="row gap ol-code"><input class="grow" placeholder="Paste the game link or code" value=${code} onInput=${e => setCode(e.target.value)} onKeyDown=${e => e.key === 'Enter' && openCode(code)} />
       ${code ? html`<button class="btn primary" onClick=${() => openCode(code)}>Open</button>` : html`<button class="btn" onClick=${paste}>📋 Paste</button>`}</div>
-    ${saved.length > 0 && html`<h4>Your online games</h4>${saved.map(s => html`<button class="lib-row" onClick=${() => onOpen(s.id)}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>`)}`}
+    ${saved.length > 0 && html`<h4>Your online games</h4>${saved.map(s => html`<button class="lib-row" onClick=${() => { if (!s.over) goSideways(); onOpen(s.id); }}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>`)}`}
     ${pick && html`<${DeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
   </main>`;
 }
@@ -128,6 +143,7 @@ function GameRoom({ api, uid, gid, onLeave }) {
       <button class="btn" onClick=${() => navigator.clipboard.writeText(playLink(gid))}>Copy link</button></div>
       <p class="small muted">Your deck: ${doc.decks[0]?.name}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
     const join = async d => {
+      goSideways();
       setJoinPick(false);
       try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now() }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
@@ -203,6 +219,8 @@ function useBoardBox() {
   const [box, setBox] = useState(null);
   useEffect(() => {
     const f = () => {
+      document.documentElement.classList.toggle('ol-land', landscape());
+      if (landscape()) return setBox({ top: 0, left: 0, width: innerWidth, land: true });
       const tb = document.querySelector('.topbar'), m = document.querySelector('main');
       const top = tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
       const r = m ? m.getBoundingClientRect() : { left: 0, width: innerWidth };
@@ -210,7 +228,7 @@ function useBoardBox() {
     };
     f(); addEventListener('resize', f);
     document.documentElement.classList.add('ol-on');
-    return () => { removeEventListener('resize', f); document.documentElement.classList.remove('ol-on'); };
+    return () => { removeEventListener('resize', f); document.documentElement.classList.remove('ol-on', 'ol-land'); };
   }, []);
   return box;
 }
@@ -441,7 +459,7 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
   if (globalThis.__onlineFake) globalThis.__olDebug = { ask: mine ? ask : null, boardPick };
 
   return html`<main class="tab-online"><div class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
-    style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }}>
+    style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
     <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i></div>
     <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
     <div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div>
@@ -461,6 +479,7 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
     <div class="ol-bar">
       <button class="btn" aria-label="Game menu" onClick=${() => setSheet('menu')}>≡</button>
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}>📣 Call</button>`}
+      ${!box.land && coarse() && sideOn() && html`<button class="btn ol-side-btn" aria-label="Play sideways" onClick=${() => goSideways(true)}>📱↻</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${!ask || over ? '' : mine ? hint || 'Your choice ↓' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
         ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>END TURN</button>`
@@ -480,6 +499,8 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
       <div class="ol-loglist">${[...g.logs].reverse().slice(0, 200).map(l => html`<div>${l.t}</div>`)}</div></div></div>`}
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
       <button class="btn" onClick=${() => setSheet('log')}>📜 Game log</button>
+      ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}>📱 Play sideways: ${sideOn() ? 'On' : 'Off'}</button>`}
+      <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu</button>
       <button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}>🔗 Copy this game's link</button>
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}>🏳️ Concede</button>`}
       <button class="btn" onClick=${onLeave}>← Back to online games</button></div></div>`}
