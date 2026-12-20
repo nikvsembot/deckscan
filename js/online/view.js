@@ -224,16 +224,30 @@ function useFlip(rootRef, g, sig) {
   useEffect(() => {
     const root = rootRef.current; if (!root || !g || sig === last.current) return;
     last.current = sig;
+    // Layout positions, not on-screen ones: getBoundingClientRect would include animations still running,
+    // and the next change would then slide cards that never moved (seen live on 20 Dec).
+    const base = root.getBoundingClientRect();
+    const at = el => {
+      let x = 0, y = 0;
+      for (let e = el; e && e !== root; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; if (!root.contains(e.offsetParent)) break; }
+      for (let e = el.parentElement; e && e !== root; e = e.parentElement) { x -= e.scrollLeft; y -= e.scrollTop; }
+      return { left: base.left + x, top: base.top + y, width: el.offsetWidth, height: el.offsetHeight };
+    };
     const now = new Map();
-    root.querySelectorAll('[data-k]').forEach(el => now.set(el.dataset.k, { el, r: el.getBoundingClientRect() }));
-    const pileRect = (zone, owner) => root.querySelector(`[data-pile="${zone}-${owner}"]`)?.getBoundingClientRect();
+    root.querySelectorAll('[data-k]').forEach(el => now.set(el.dataset.k, { el, r: at(el) }));
+    const pileRect = (zone, owner) => { const el = root.querySelector(`[data-pile="${zone}-${owner}"]`); return el && at(el); };
+    let moved = 0;
     if (prev.current.size && !reduceMotion()) {
       for (const [k, { el, r }] of now) {
         const p = prev.current.get(k);
         if (p) {
           const dx = p.r.left - r.left, dy = p.r.top - r.top;
-          if (Math.abs(dx) + Math.abs(dy) > 3 && r.width) el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${p.r.width / r.width}, ${p.r.height / r.height})`, zIndex: 30 }, { transform: 'none', zIndex: 30 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.25,1)' });
+          if (Math.abs(dx) + Math.abs(dy) > 3 && r.width) {
+            moved++; el.getAnimations().forEach(a => a.cancel());
+            el.animate([{ transform: `translate(${dx}px,${dy}px) scale(${p.r.width / r.width}, ${p.r.height / r.height})`, zIndex: 30 }, { transform: 'none', zIndex: 30 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.25,1)' });
+          }
         } else {
+          moved++;
           const from = el.dataset.kind === 'card' && el.closest('.ol-hand, .ol-rhand') ? pileRect('deck', el.dataset.owner) : null;
           if (from && r.width) el.animate([{ transform: `translate(${from.left - r.left}px,${from.top - r.top}px) scale(.3)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.9,.25,1)' });
           else el.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
@@ -241,6 +255,7 @@ function useFlip(rootRef, g, sig) {
       }
       for (const [k, p] of prev.current) {
         if (now.has(k) || !p.clone) continue;
+        moved++;
         const o = g.objs[k];
         const zone = o ? (o.zone === 'removed' ? 'trash' : o.zone) : 'trash';
         const to = pileRect(zone, o ? o.owner : p.el.dataset.owner);
@@ -255,6 +270,7 @@ function useFlip(rootRef, g, sig) {
         ghost.animate(frames, { duration: defeated ? 950 : 520, easing: 'ease-in' }).onfinish = () => ghost.remove();
       }
     }
+    if (globalThis.__onlineFake) (globalThis.__olFlip = globalThis.__olFlip || []).push(moved);
     for (const v of now.values()) v.clone = v.el.cloneNode(true);
     prev.current = now;
   });

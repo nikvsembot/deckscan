@@ -114,7 +114,7 @@ try:
         A.screenshot(path='/tmp/ol-A-start.png'); Bp.screenshot(path='/tmp/ol-B-start.png')
         counts = {}; shot = 0
         def loop():
-          for step in range(700):
+          for step in range(int(__import__('os').environ.get('STEPS', '700'))):
             moved = False
             for pg in (A, Bp):
                 r = act(pg); counts[r] = counts.get(r, 0) + 1
@@ -132,6 +132,7 @@ try:
         print('over A:', A.locator('.ol-over').inner_text() if A.locator('.ol-over').count() else '-')
         print('warn:', A.locator('.ol-warn').count(), Bp.locator('.ol-warn').count())
         print('counts', counts)
+        print('flip moves per change A:', A.evaluate('JSON.stringify(globalThis.__olFlip || [])')[:600])
         print('turns A', A.evaluate("document.querySelector('.ol-status')?.innerText"))
 finally:
     srv.kill()
