@@ -187,8 +187,10 @@ export class Game {
     return ans.map(i => from[i]);
   }
   *pick1(who, prompt, from, opts = {}) { const r = yield* this.pick(who, prompt, from, { min: 1, max: 1, ...opts }); return r[0]; }
-  *option(who, prompt, options) { return yield { who, type: 'option', prompt, options }; }
-  *yesno(who, prompt) { return yield { who, type: 'yesno', prompt }; }
+  *option(who, prompt, options, extra = {}) { return yield { who, type: 'option', prompt, options, ...extra }; }
+  *yesno(who, prompt, extra = {}) { return yield { who, type: 'yesno', prompt, ...extra }; }
+  /** Show revealed cards on both screens (20 Dec 2026; the user: "I played fool on the hill, it didn't show cards to me or to her"). */
+  showCards(p, cards, verb = 'reveals') { const l = cards.filter(Boolean); if (l.length) this.fx({ k: 'reveal', p, uids: l.map(c => c.uid), verb }); }
   *number(who, prompt, min, max) { if (max <= min) return min; return yield { who, type: 'number', prompt, min, max }; }
 
   // ───────────────────────── setup (7.4–7.9) ─────────────────────────
@@ -320,7 +322,7 @@ export class Game {
   *trashTop(p, n) {
     const out = [];
     for (let k = 0; k < n; k++) { const u = this.P[p].deck[0]; if (!u) break; const o = this.objs[u]; this.move(o, 'trash'); out.push(o); }
-    if (out.length) this.log(`${this.P[p].name} trashes ${out.map(o => this.name(o)).join(', ')}.`);
+    if (out.length) { this.log(`${this.P[p].name} trashes ${out.map(o => this.name(o)).join(', ')}.`); this.showCards(p, out, 'trashes from the top of their deck'); }
     return out;
   }
   top(p, n) { return this.P[p].deck.slice(0, n).map(u => this.objs[u]); }

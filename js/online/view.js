@@ -396,9 +396,10 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
       else if (f.k === 'gig') banner(`🎲 d${f.d}: ${f.from} → ${f.v}`);
       else if (f.k === 'block' && o) banner(`🛡 ${g.name(o)} blocks!`);
       else if (f.k === 'turn') items.push({ kind: 'turn', who: f.p, mine: f.p === me });
+      else if (f.k === 'reveal') items.push({ kind: 'cards', who: f.p, ids: f.uids.map(u => g.o(u).id), sub: `${g.P[f.p].name} ${f.verb}`, names: f.uids.map(u => g.name(g.o(u))) });
       else if (f.k === 'attack' && o) banner(`⚔️ ${g.name(o)} attacks ${f.target ? g.name(g.o(f.target)) : `${g.P[f.gigs].name}'s Gigs`}`);
     }
-    const show = items.filter(x => !x.quiet).map(x => ({ ...x, key: Math.random(), ms: x.kind === 'turn' ? 1100 : x.kind === 'fight' ? 1900 : Math.min(4200, 1500 + 750 * x.lines.length) }));
+    const show = items.filter(x => !x.quiet).map(x => ({ ...x, key: Math.random(), ms: x.kind === 'turn' ? 1100 : x.kind === 'fight' ? 1900 : x.kind === 'cards' ? 2300 + 500 * x.ids.length : Math.min(4200, 1500 + 750 * x.lines.length) }));
     if (show.length && !reduceMotion()) setSpots(s => [...s, ...show].slice(-6));
   }, [st?.n, g]);
 
@@ -602,6 +603,11 @@ function Spotlight({ g, me, item, onDone }) {
   useEffect(() => { const t = setTimeout(onDone, item.ms); return () => clearTimeout(t); }, []);
   const from = item.who === me ? 'from-me' : 'from-rival';
   if (item.kind === 'turn') return html`<div class=${cx('ol-spot turn', from)} onClick=${onDone}><div class="ol-turnflash">${item.mine ? 'YOUR TURN' : `${g.P[item.who].name.split(' ')[0]}'s turn`}</div></div>`;
+  if (item.kind === 'cards') return html`<div class=${cx('ol-spot', from)} onClick=${onDone}><div class="ol-spot-in fight">
+    <div class="ol-spot-sub">${item.sub}</div>
+    <div class="ol-fight">${item.ids.map((id, i) => html`<div class="ol-fcard reveal" style=${{ animationDelay: i * 180 + 'ms' }}><${Pic} id=${id} /></div>`)}</div>
+    <div class="ol-spot-line">${item.names.join(' · ')}</div>
+  </div></div>`;
   if (item.kind === 'fight') {
     const side = (id, pw, win, lose) => html`<div class=${cx('ol-fcard', win && 'win', lose && 'lose')}><${Pic} id=${id} /><b>${pw}</b></div>`;
     return html`<div class=${cx('ol-spot', from)} onClick=${onDone}><div class="ol-spot-in fight">
@@ -650,16 +656,18 @@ function AskDock({ g, me, ask, send, sel, setSel, boardPick, open, setOpen }) {
   if (!open) return html`<button class="ol-dock-min" onClick=${() => setOpen(true)}>▴ ${title}</button>`;
   const head = html`<div class="ol-dock-head"><b class="grow">${title}</b><button class="icon-btn" aria-label="Hide to see the board" onClick=${() => setOpen(false)}>▾</button></div>`;
   const toggle = i => setSel(s => (s.includes(i) ? s.filter(x => x !== i) : ask.max === 1 ? [i] : s.length < ask.max ? [...s, i] : s));
+  const shown = (ask.show || []).filter(u => g.objs[u]);
+  const showRow = shown.length > 0 && html`<div class="ol-dock-cards">${shown.map(u => html`<div class="ol-dcard"><${Pic} id=${g.o(u).id} /><span class="small">${g.name(g.o(u))}</span></div>`)}</div>`;
   let body;
   if (ask.type === 'react') {
     const A = g.attack;
     body = html`<p class="small">${A ? `${g.name(g.o(A.attacker))} (power ${g.power(g.o(A.attacker))}) attacks ${A.target ? g.name(g.o(A.target)) : 'your Gig area'}.` : ''}${ask.options.some(o => o.k === 'block') ? ' Tap a glowing Unit to block with it.' : ''}</p>
       <div class="ol-dock-btns">${ask.options.map((o, i) => html`<button class=${cx('btn', o.k !== 'done' && 'primary')} onClick=${() => send(i)}>${ACT_LABEL(g, me, { o, i }) + (o.k === 'play' ? ` ${g.name(g.o(o.uid))}` : o.k === 'act' ? ` · ${g.name(g.o(o.uid))}` : '')}</button>`)}</div>`;
-  } else if (ask.type === 'option') body = html`<div class="ol-dock-btns">${ask.options.map((t, i) => html`<button class="btn primary" onClick=${() => send(i)}>${t}</button>`)}</div>`;
+  } else if (ask.type === 'option') body = html`${showRow}<div class="ol-dock-btns">${ask.options.map((t, i) => html`<button class="btn primary" onClick=${() => send(i)}>${t}</button>`)}</div>`;
   else if (ask.type === 'yesno' && g.phase === 'mulligan') body = html`
     <div class="ol-dock-cards">${g.P[me].hand.map(u => html`<div class="ol-dcard"><${Pic} id=${g.o(u).id} /><span class="small">${g.card(g.o(u)).n}</span></div>`)}</div>
     <div class="ol-dock-btns"><button class="btn primary" onClick=${() => send(false)}>✓ Keep these</button><button class="btn" onClick=${() => send(true)}>🔀 Mulligan (draw 6 new)</button></div>`;
-  else if (ask.type === 'yesno') body = html`<div class="ol-dock-btns"><button class="btn primary" onClick=${() => send(true)}>Yes</button><button class="btn" onClick=${() => send(false)}>No</button></div>`;
+  else if (ask.type === 'yesno') body = html`${showRow}<div class="ol-dock-btns"><button class="btn primary" onClick=${() => send(true)}>Yes</button><button class="btn" onClick=${() => send(false)}>No</button></div>`;
   else if (ask.type === 'number') body = html`<div class="ol-nums">${Array.from({ length: ask.max - ask.min + 1 }, (_, k) => ask.min + k).map(n => html`<button class="btn primary" onClick=${() => send(n)}>${n}</button>`)}</div>`;
   else if (ask.type === 'pick') {
     const one = ask.min === 1 && ask.max === 1;

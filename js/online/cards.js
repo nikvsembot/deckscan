@@ -32,6 +32,7 @@ function* searchTop(g, p, n, { filter, min = 0, max = 1, prompt, rest = 'bottom'
   const took = ok.length ? yield* g.pick(p, prompt || `Search: take up to ${max}`, ok, { min: Math.min(min, ok.length), max }) : [];
   if (!ok.length) yield* g.pick(p, `${prompt || 'Search'} — nothing you can take`, top, { min: 0, max: 0 });
   for (const o of took) { g.move(o, 'hand'); if (reveal) g.log(`${g.P[p].name} reveals and takes ${g.name(o)}.`); }
+  if (reveal) g.showCards(p, took, 'reveals and takes');
   const left = top.filter(o => !took.includes(o));
   if (rest === 'bottom') g.bottomDeck(left);
   return took;
@@ -121,7 +122,7 @@ export const SCRIPTS = {
   'royce-psycho-on-the-edge': { goSolo: true, power: (g, o) => (g.turn === o.ctrl ? 2 * o.gear.length : 0) },
   'saburo-arasaka-stubborn-patriarch': { aura: (g, src, u) => (u.ctrl === src.ctrl && g.attack?.attacker === u.uid && g.hasTag(u, 'Arasaka') && g.isType(u, 'Unit') ? 1 : 0) },
   'sasha-yakovleva-won-t-let-you-down': { goSolo: true,
-    *attack(g, o) { const p = o.ctrl; const [c] = g.top(p, 1); if (!c) return; g.move(c, 'hand'); g.log(`${g.P[p].name} reveals ${g.name(c)} and adds it to their hand.`); const n = cost(g, c); if (n) g.addMod({ kind: 'power', target: o.uid, n, by: p }); },
+    *attack(g, o) { const p = o.ctrl; const [c] = g.top(p, 1); if (!c) return; g.move(c, 'hand'); g.log(`${g.P[p].name} reveals ${g.name(c)} and adds it to their hand.`); g.showCards(p, [c], 'reveals and takes'); const n = cost(g, c); if (n) g.addMod({ kind: 'power', target: o.uid, n, by: p }); },
     *defeated(g, o) { yield* rivalDiscards(g, o.owner, 1); } },
   'v-streetkid': { goSolo: true, *call(g, o) { const p = o.ctrl; yield* g.trashTop(p, 3); const c = yield* choose(g, p, trashOf(g, p, x => isT(g, x, 'Program') && g.hasTag(x, 'Braindance')), 'Add a BRAINDANCE Program from your trash to your hand'); if (c) g.move(c, 'hand'); } },
   'v-corporate-exile': { goSolo: true },
@@ -169,7 +170,7 @@ export const SCRIPTS = {
     *defeated(g, o) { const n = g.P[o.owner].gigs.filter(d => d.v % 2 === 1).length; if (n) yield* g.draw(o.owner, n); } },
   'japantown-jonin': { *play(g, o) { yield* buff(g, o.ctrl, F(g, o.ctrl), 2, 'Give a friendly Unit +2 power'); } },
   'johnny-silverhand-never-stop-fighting': { winsVs: (g, o, opp) => g.hasTag(opp, 'Corpo'), *winFight(g, o) { if (g.once(`johnnyNSF${o.uid}`) && o.zone === 'field') { g.ready(o); g.log(`${g.name(o)} readies.`); } } },
-  'judy-a-lvarez-nothing-to-doubt': { acts: [{ label: 'Reveal the top card', cost: 1, spend: true, *run(g, o) { const p = o.ctrl; const [c] = g.top(p, 1); if (!c) return; g.log(`${g.P[p].name} reveals ${g.name(c)}.`); if (['Unit', 'Gear', 'Program'].includes(g.card(c).t) && g.canPlayFromHand(p, c, { free: true }) && (yield* g.yesno(p, `Play ${g.name(c)} for free? (Otherwise it goes to your hand.)`))) yield* g.playCard(p, c, { free: true, from: 'deck' }); else g.move(c, 'hand'); } }] },
+  'judy-a-lvarez-nothing-to-doubt': { acts: [{ label: 'Reveal the top card', cost: 1, spend: true, *run(g, o) { const p = o.ctrl; const [c] = g.top(p, 1); if (!c) return; g.log(`${g.P[p].name} reveals ${g.name(c)}.`); g.showCards(p, [c]); if (['Unit', 'Gear', 'Program'].includes(g.card(c).t) && g.canPlayFromHand(p, c, { free: true }) && (yield* g.yesno(p, `Play ${g.name(c)} for free? (Otherwise it goes to your hand.)`, { show: [c.uid] }))) yield* g.playCard(p, c, { free: true, from: 'deck' }); else g.move(c, 'hand'); } }] },
   'kerry-eurodyne-the-last-rockerboy': { acts: [{ label: 'Draw 2 with an 8+ Gig', spend: true, *run(g, o) { if (highGigs(g, o.ctrl)) yield* g.draw(o.ctrl, 2); } }] },
   'la-llorona-ghost-of-the-past': { blocker: true, *block(g, o) { yield* g.changeGig(o.ctrl, { max: 3, dir: 1 }); } },
   'lizzy-wizzy-delicate-weapon': { blocker: true, *play(g, o) { const p = o.ctrl; yield* playFree(g, p, [...handOf(g, p), ...trashOf(g, p)].filter(c => isT(g, c, 'Program') && cost(g, c) <= 3), 'You may play a Program with cost 3 or less from your hand or trash for free', { bottom: true }); } },
@@ -187,7 +188,7 @@ export const SCRIPTS = {
     on: { rivalTouchedGig: (g, src, ev) => (ev.owner === src.ctrl && ev.p !== src.ctrl ? function* () { const c = yield* choose(g, src.ctrl, trashOf(g, src.ctrl), 'Meredith: you may add a card from your trash to your hand', true); if (c) g.move(c, 'hand'); } : null) } },
   'minotaur': { *play(g, o) { if (g.credMore(o.ctrl)) yield* defeatOne(g, o.ctrl, Rv(g, o.ctrl, u => g.power(u) <= 5), 'Defeat a rival Unit with power 5 or less'); } },
   'misty-olszewski-mender-of-broken-spirits': { canAttack: () => false,
-    *endTurn(g, o) { const p = o.ctrl; const types = ['Unit', 'Gear', 'Program']; const t = types[yield* option(g, p, 'Misty: choose a card type', types)]; const [c] = g.top(p, 1); if (!c) return; g.log(`${g.P[p].name} names ${t} and reveals ${g.name(c)}.`); if (g.card(c).t === t) { g.move(c, 'hand'); g.readyEddies(p, 1); } else { g.move(c, 'trash'); } } },
+    *endTurn(g, o) { const p = o.ctrl; const types = ['Unit', 'Gear', 'Program']; const t = types[yield* option(g, p, 'Misty: choose a card type', types)]; const [c] = g.top(p, 1); if (!c) return; g.log(`${g.P[p].name} names ${t} and reveals ${g.name(c)}.`); g.showCards(p, [c], `names ${t} and reveals`); if (g.card(c).t === t) { g.move(c, 'hand'); g.readyEddies(p, 1); } else { g.move(c, 'trash'); } } },
   'modded-kusanagi': { adrenaline: true, *endTurn(g, o) { if (o.zone === 'field') { g.move(o, 'hand'); g.log(`${g.name(o)} returns to its owner's hand.`); } } },
   'modded-muramasa': { *endTurn(g, o) { if (g.credLess(o.ctrl) && g.ready(o)) g.log(`${g.name(o)} readies.`); } },
   'mox-inciters': { blocker: true, *play(g, o) { const u = yield* choose(g, o.ctrl, Rv(g, o.ctrl), 'A rival Unit must attack next turn if it can'); if (u) g.addMod({ kind: 'mustAttack', target: u.uid, on: g.turnN + 1, until: 'game' }); } },
@@ -268,7 +269,7 @@ export const SCRIPTS = {
     g.addMod({ kind: 'listener', by: p, unit: u.uid, hit: false, on: { steal: (g, m, ev) => { if (ev.uid === m.unit) m.hit = true; return null; }, fightResult: (g, m, ev) => { if (ev.a === m.unit || ev.d === m.unit) m.hit = true; return null; } }, atEnd: function* (g, m) { const x = g.o(m.unit); if (m.hit && x.zone === 'field') yield* g.defeat(x); } }); } },
   'detonate': { quick: true, *play(g, o, p) { const gear = [...Rv(g, p), ...g.legendsOf(g.rival(p))].flatMap(u => g.gearOf(u)).filter(x => g.basePower(x) <= 2); yield* defeatOne(g, p, gear, 'Defeat a rival Gear with power 2 or less'); } },
   'floor-it': { quick: true, *play(g, o, p) { yield* buff(g, p, Rv(g, p), -1, 'Give a rival Unit -1 power'); yield* g.draw(p, 1); } },
-  'fool-on-the-hill': { *play(g, o, p) { const top = g.top(p, 2); if (!top.length) return; g.log(`${g.P[p].name} reveals ${top.map(c => g.name(c)).join(' and ')}.`); const r = g.rival(p); const i = yield* g.option(r, `${g.P[p].name} revealed ${top.map(c => g.name(c)).join(' and ')}. Choose:`, ['They add them to their hand', 'They trash them (then draw 2)']); if (i === 0) for (const c of top) g.move(c, 'hand'); else { for (const c of top) g.move(c, 'trash'); yield* g.draw(p, 2); } } },
+  'fool-on-the-hill': { *play(g, o, p) { const top = g.top(p, 2); if (!top.length) return; g.log(`${g.P[p].name} reveals ${top.map(c => g.name(c)).join(' and ')}.`); g.showCards(p, top); const r = g.rival(p); const i = yield* g.option(r, `${g.P[p].name} revealed ${top.map(c => g.name(c)).join(' and ')}. Choose:`, ['They add them to their hand', 'They trash them (then draw 2)'], { show: top.map(c => c.uid) }); if (i === 0) for (const c of top) g.move(c, 'hand'); else { for (const c of top) g.move(c, 'trash'); yield* g.draw(p, 2); } } },
   'gunpoint-diplomacy': { *play(g, o, p) { const u = yield* choose(g, p, F(g, p), 'Give a friendly Unit these effects'); if (!u) return; const both = !g.credLess(p); let pick = [true, true];
     if (!both) { const i = yield* g.option(g.rival(p), `Choose one effect for ${g.P[p].name}'s ${g.name(u)}`, ['Its next attack this turn may target ready Units', '+3 power this turn']); pick = [i === 0, i === 1]; }
     if (pick[0]) g.addMod({ kind: 'attackReady', target: u.uid, once: true, by: p }); if (pick[1]) g.addMod({ kind: 'power', target: u.uid, n: 3, by: p }); } },
