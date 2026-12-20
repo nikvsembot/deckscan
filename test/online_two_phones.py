@@ -31,7 +31,8 @@ FAKE = """
   window.__onlineFake = { uid: () => uid, name: () => 'Player ' + uid,
     create: async (id, data) => { const d = read(); d[id] = { doc: data, acts: {} }; write(d); },
     update: async (id, p) => { const d = read(); Object.assign(d[id].doc, p); write(d); },
-    watchGame: (id, cb) => { const f = () => cb(read()[id]?.doc ?? null); subs.add(f); f(); return () => subs.delete(f); },
+    // Page B gets every deck's cards in reverse key order, like Firestore did on a real phone (20 Dec 2026 bug).
+    watchGame: (id, cb) => { const f = () => { const d = read()[id]?.doc ?? null; if (d && uid === 'B') d.decks = d.decks.map(k => ({ ...k, main: Object.fromEntries(Object.entries(k.main).reverse()) })); cb(d); }; subs.add(f); f(); return () => subs.delete(f); },
     watchActions: (id, cb) => { const f = () => { const a = read()[id]?.acts || {}; cb(Object.keys(a).sort().map(k => ({ id: k, ...a[k] }))); }; subs.add(f); f(); return () => subs.delete(f); },
     push: async (id, n, data) => { const d = read(); const k = String(n).padStart(6, '0'); if (d[id].acts[k]) throw new Error('exists'); d[id].acts[k] = data; write(d); } };
 })();

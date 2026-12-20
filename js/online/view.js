@@ -173,6 +173,7 @@ function useGame(doc, acts) {
       if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
       if (doc.uids[a.who ?? a.concede] !== a.by) { st.err = 'A move came from the wrong player.'; break; }
       if (a.concede != null) st.g.concede(a.concede);
+      else if (a.h && a.h !== st.g.stateHash()) { st.err = `Your phones got out of step at move ${st.n + 1}.`; break; }
       else { const e = st.g.act(a.who, a.ans); if (e) st.err = `Move ${st.n + 1} was refused: ${e}`; }
       st.n++;
     }
@@ -191,7 +192,7 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
   if (!st) return html`<main class="tab-online"><p class="muted">Setting up…</p></main>`;
   const g = st.g, ask = g.ask;
   const mine = ask && ask.who === me && sent !== acts.length;
-  const send = ans => { setSent(acts.length); setSheet(null); api.push(gid, acts.length, { by: uid, who: me, ans, at: Date.now() }).catch(() => setSent(-1)); };
+  const send = ans => { const h = g.stateHash(); setSent(acts.length); setSheet(null); api.push(gid, acts.length, { by: uid, who: me, ans, h, at: Date.now() }).catch(() => setSent(-1)); };
   const concede = () => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); };
   const opts = mine && ask.type === 'main' ? ask.options : [];
   const optsFor = u => opts.map((o, i) => ({ o, i })).filter(x => x.o.uid === u);
@@ -206,7 +207,7 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
     <div class="ol-mid">
       <div class="ol-status"><b>${status}</b>${g.attack && g.winner == null && html` · ⚔️ ${g.name(g.o(g.attack.attacker))} → ${g.attack.target ? g.name(g.o(g.attack.target)) : 'Gig area'}`}</div>
       <div class="ol-log" onClick=${() => setSheet('log')}>${lastLog.map(t => html`<div>${t}</div>`)}</div>
-      ${st.err && html`<div class="ol-warn">⚠️ ${st.err} — the two phones disagree. Reopen the app on both phones.</div>`}
+      ${st.err && html`<div class="ol-warn">⚠️ ${st.err} The two phones don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game (≡ → Back).</div>`}
     </div>
     <div class="ol-field mine">${g.units(me).map(o => html`<${Unit} g=${g} o=${o} me=${me} glow=${glow(o.uid)} onTap=${() => tap(o)} target=${g.attack?.target === o.uid} />`)}${!P.field.length && html`<span class="muted small">no Units</span>`}</div>
     <${Side} g=${g} p=${me} me=${me} glow=${glow} onTap=${tap} />

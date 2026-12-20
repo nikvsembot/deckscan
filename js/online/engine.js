@@ -4,7 +4,7 @@
 // yields "asks" (a decision for one player) and is resumed with that player's answer (an index,
 // a list of indexes, a boolean or a number). Rule numbers refer to the official Comprehensive Rules.
 
-export const ENGINE_V = 1;
+export const ENGINE_V = 2;   // 2: decks are built in sorted card order (20 Dec 2026)
 
 const END = Symbol('game over');
 const DICE = [4, 6, 8, 10, 12, 20];
@@ -64,6 +64,18 @@ export class Game {
       if (e !== END) throw e;
       this.phase = 'over';
     }
+  }
+
+  /** A short fingerprint of everything both phones must agree on (zones, dice, the open decision). Every move
+   *  carries the sender's fingerprint, so a difference is caught at the first move instead of showing wrong cards. */
+  stateHash() {
+    const id = u => { const o = this.objs[u]; return o ? o.id + (o.spent ? '*' : '') + (o.up ? '^' : '') + (o.lag ? '~' : '') : String(u); };
+    const z = this.P.map(P => [P.deck, P.hand, P.field, P.legends, P.eddies, P.trash, P.removed].map(a => a.map(id).join(',')).join('|')
+      + '|' + P.gigs.map(d => d.d + ':' + d.v).join(',') + '|' + P.fixer.map(d => d.d).join(','));
+    const a = this.ask;
+    const sig = !a ? '' : `${a.who}:${a.type}:` + (a.options || []).map(o => (typeof o === 'string' ? o : `${o.k}:${o.uid ? id(o.uid) : ''}:${o.ai ?? ''}`)).join(',')
+      + ':' + (a.from || []).map(x => (typeof x === 'string' ? id(x) : JSON.stringify(x))).join(',') + `:${a.min ?? ''}-${a.max ?? ''}`;
+    return hash(z.join('#') + '#' + sig + '#' + this.turnN).toString(36);
   }
 
   // ───────────────────────── helpers: cards, zones ─────────────────────────
@@ -181,7 +193,10 @@ export class Game {
   *doSetup() {
     for (const [i, p] of this.setup.players.entries()) {
       const P = this.P[i];
-      for (const [id, n] of Object.entries(p.main || {})) for (let k = 0; k < n; k++) { const u = this.make(id, i); P.deck.push(u); }
+      // Sorted, never in the order the deck object happens to have: Firestore can return a map's keys in a
+      // different order on each phone, and then the same shuffle dealt different cards (20 Dec 2026 bug).
+      const main = p.main || {};
+      for (const id of Object.keys(main).sort()) for (let k = 0; k < main[id]; k++) { const u = this.make(id, i); P.deck.push(u); }
       this.shuffle(P.deck);
       for (const id of p.legends || []) { const u = this.make(id, i); const o = this.objs[u]; o.zone = 'legends'; P.legends.push(u); }
       this.shuffle(P.legends);
