@@ -1035,3 +1035,5 @@ html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
 .ol-field.rival { align-items: flex-start; padding-bottom: 30px; }
 .ol-board[data-land] .ol-field.mine { padding: 22px 6px 2px; }
 .ol-board[data-land] .ol-field.rival { padding: 2px 6px 22px; }
+.ol-gcount { font-weight: 800; color: #cfe8ff; }
+.ol-gcount.near { color: var(--hit); text-shadow: 0 0 6px var(--hit); animation: olpulse 1.2s ease-in-out infinite; }

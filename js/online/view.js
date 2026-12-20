@@ -480,7 +480,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
   live.current = { mine, ask, opts, acts, g, send };
   const startDrag = (e, k, kind) => { if (mine && ask.type === 'main' && e.isPrimary) dragRef.current = { k, kind, x0: e.clientX, y0: e.clientY, on: false }; };
 
-  const status = over ? (g.winner === 'tie' ? 'Tie' : `${g.P[g.winner].name} wins`) : g.phase === 'setup' || g.phase === 'mulligan' ? 'Setting up' : `Turn ${g.turnN} · ${g.turn === me ? 'Your turn' : `${R.name}'s turn`}${g.overtime ? ' · ⏱ Overtime' : ''}`;
+  const status = over ? (g.winner === 'tie' ? 'Tie' : `${g.P[g.winner].name} wins`) : g.phase === 'setup' || g.phase === 'mulligan' ? 'Setting up' : `Round ${Math.ceil(g.turnN / 2)} · Turn ${g.turnN} · ${g.turn === me ? 'Your turn' : `${R.name.split(' ')[0]}'s turn`}${g.overtime ? ' · ⏱ Overtime' : ''}`;
   const lastLog = g.logs.slice(-2).map(l => l.t);
   const canEnd = opts.some(o => o.k === 'end');
   const nothingLeft = canEnd && !opts.some(o => o.k !== 'end' && o.k !== 'sell');
@@ -579,6 +579,7 @@ function Strip({ g, p, me, rival, cls, tap, attackT, hover }) {
       <b>${P.name}</b>
       ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}
       <span class="ol-cred" title="Street Cred">☆ ${g.cred(p) ?? 0}</span>
+      <span class=${cx('ol-gcount', P.gigs.length >= 6 && 'near')} title="Gig dice (7 wins)">🎲 ${P.gigs.length}/7</span>
       <span title="cards in hand">✋ ${P.hand.length}</span>
       <span data-pile=${`deck-${p}`} title="deck">🂠 ${P.deck.length}</span>
       <span data-pile=${`eddies-${p}`} data-drop=${p === me ? 'eddies' : null} class="ol-eds" title="Eddies ready / all">€ ${ready}/${P.eddies.length}</span>
