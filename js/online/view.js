@@ -21,6 +21,22 @@ const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
 const THEMES = [['neon', 'Neon City'], ['arasaka', 'Arasaka'], ['rain', 'Night Rain'], ['badlands', 'Badlands'], ['matrix', 'Netrunner']];
 const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
 const GLYPH = { cp: 'CP', arasaka: '荒坂', militech: 'MILITECH', netwatch: 'NETWATCH', kangtao: 'KANG TAO', nightcity: 'NIGHT CITY' };
+const SPOTIFY = [
+  ['Cyberpunk 2077 — Original Score', 'Cyberpunk 2077 Original Score'],
+  ['Phantom Liberty — Original Score', 'Cyberpunk 2077 Phantom Liberty Original Score'],
+  ['Night City radio songs', 'Cyberpunk 2077 More Music from Night City Radio'],
+  ['Cyberpunk: Edgerunners soundtrack', 'Cyberpunk Edgerunners Original Series Soundtrack'],
+];
+/** The real Cyberpunk music plays in Spotify, behind the game (it can't be inside the app: copyright, public code). */
+function SpotifySheet({ onClose }) {
+  const open = q => { setMusic(false); stopMusic(); window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener'); onClose(); };
+  return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet">
+    <div class="sheet-head"><b class="grow">🎧 Cyberpunk music on Spotify</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
+    <p class="small">Opens Spotify. Press play there, then come back — it keeps playing behind the game. The app's own music switches off (sound effects and the announcer stay).</p>
+    ${SPOTIFY.map(([l, q]) => html`<button class="btn primary" onClick=${() => open(q)}>▶ ${l}</button>`)}
+    <p class="small muted">Back in the game, tap 📱↻ to go sideways again if needed.</p>
+  </div></div>`;
+}
 const myTheme = () => ls.get().theme || 'neon';
 const myBack = () => ls.get().back || 'cp';
 let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
@@ -135,6 +151,7 @@ function DeckPick({ title, onPick, onClose }) {
 function Lobby({ api, uid, onOpen, onSolo }) {
   const [pick, setPick] = useState(false);
   const [soloPick, setSoloPick] = useState(false);
+  const [spot, setSpot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState(invites.list);
   useEffect(() => invites.on(setInv), []);
@@ -169,6 +186,8 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
     <${Record} />
     <${Look} onChange=${() => redraw(n => n + 1)} />
+    <button class="btn" onClick=${() => setSpot(true)}>🎧 Cyberpunk music on Spotify</button>
+    ${spot && html`<${SpotifySheet} onClose=${() => setSpot(false)} />`}
     <button class="btn" onClick=${() => setSoloPick(true)}>🧪 Solo deck test</button>
     <p class="small muted">Play your deck alone against a practice dummy that just passes — for testing openings and combos. Nothing is saved.</p>
     ${soloPick && html`<${DeckPick} title="Test which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d); }} onClose=${() => setSoloPick(false)} />`}
@@ -682,12 +701,14 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${spots[0] && html`<${Spotlight} key=${spots[0].key} g=${g} me=${me} item=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
 
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} send=${send} onClose=${() => setSheet(null)} />`}
+    ${sheet === 'spotify' && html`<${SpotifySheet} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${PileSheet} g=${g} me=${me} pile=${sheet.pile} p=${sheet.p} onClose=${() => setSheet(null)} />`}
     ${sheet === 'log' && html`<${Story} g=${g} me=${me} marks=${st.marks || []} onClose=${() => setSheet(null)} />`}
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet ol-menu"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
       <button class="btn" onClick=${() => setSheet('log')}>📜 Game log</button>
       <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}>${soundOn() ? '🔊 Sounds: On' : '🔇 Sounds: Off'}</button>
       <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}>${musicOn() ? '🎵 Music: On' : '🎵 Music: Off'}</button>
+      <button class="btn" onClick=${() => setSheet('spotify')}>🎧 Cyberpunk music (Spotify)</button>
       <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}>${voiceOn() ? '🗣 Announcer: On' : '🗣 Announcer: Off'}</button>
       <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}>🎨 Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
       <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}>🂠 Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
