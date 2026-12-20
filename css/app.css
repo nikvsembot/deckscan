@@ -1002,3 +1002,12 @@ html.ol-on.ol-land .topbar { display: none; }
 .ol-board[data-land] .ol-banners { top: 46%; }
 .ol-game { display: flex; align-items: center; gap: 4px; }
 .ol-game .lib-row { min-width: 0; }
+/* Play online sheets scroll (20 Dec 2026; the user: "Can't scroll" — sideways, the game menu, deck list and card
+   details were taller than the screen and their bottom buttons were out of reach) */
+.ol-sheet { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 14px 14px; }
+.ol-sheet > .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--panel); margin: 0 -14px; padding-left: 16px; }
+.ol-sheet > .btn, .ol-sheet > .ol-deck, .ol-sheet > p { flex: none; }
+html.ol-land .ol-sheet { max-height: 94dvh; }
+html.ol-land .ol-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; align-content: start; }
+html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
+@media (orientation: landscape) and (max-height: 560px) { .ol-sheet .ol-cardinfo .ol-pic.big { width: 96px; height: 134px; } }
