@@ -63,16 +63,24 @@ const flag = (k, def = true) => { try { const v = JSON.parse(localStorage.getIte
 const setFlag = (k, v) => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s[k] = v; localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 export const voiceOn = () => flag('voice'); export const setVoice = v => setFlag('voice', !!v);
 export const musicOn = () => flag('music'); export const setMusic = v => setFlag('music', !!v);
-let lastSay = 0;
+let lastSay = 0, voices = [];
+// Phones load their voices a moment after start (Chrome on Android fires voiceschanged); keep the list fresh.
+const loadVoices = () => { try { voices = globalThis.speechSynthesis?.getVoices() || []; } catch {} };
+if (globalThis.speechSynthesis) { loadVoices(); globalThis.speechSynthesis.addEventListener?.('voiceschanged', loadVoices); }
+/** Always English, whatever language the phone is set to (21 Dec 2026: Karolina's Polish phone read the lines in a
+ *  Polish voice — with no voice chosen, Android uses the phone's own language). */
 export function say(text, { urgent } = {}) {
   const ss = globalThis.speechSynthesis; if (!ss || !soundOn() || !voiceOn()) return;
   const now = Date.now(); if (!urgent && now - lastSay < 1200) return; lastSay = now;
   try {
     if (urgent) ss.cancel();
+    if (!voices.length) loadVoices();
     const u = new SpeechSynthesisUtterance(text);
-    const v = ss.getVoices().filter(v => /^en/i.test(v.lang));
-    u.voice = v.find(v => /male|daniel|google uk english male|en-gb/i.test(v.name + v.lang)) || v[0] || null;
-    u.rate = 1.05; u.pitch = 0.75; u.volume = 1; ss.speak(u);
+    u.lang = 'en-US';   // even if no English voice object is found, ask the engine for English
+    const en = voices.filter(v => /^en[-_]/i.test(v.lang));
+    u.voice = en.find(v => /^en[-_]US/i.test(v.lang) && /google|male/i.test(v.name)) || en.find(v => /^en[-_](US|GB)/i.test(v.lang)) || en[0] || null;
+    if (u.voice) u.lang = u.voice.lang;
+    u.rate = 1.05; u.pitch = 0.8; u.volume = 1; ss.speak(u);
   } catch {}
 }
 

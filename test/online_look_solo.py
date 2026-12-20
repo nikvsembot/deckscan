@@ -123,7 +123,7 @@ try:
         Bp.evaluate("(() => { const v = JSON.parse(localStorage.getItem('deckscan.online') || '{}'); v.theme = 'arasaka'; v.back = 'netwatch'; localStorage.setItem('deckscan.online', JSON.stringify(v)); })()")
         Bp.locator('.ol-invite .btn.primary').click(); Bp.wait_for_selector('text=Pick a deck and join'); Bp.get_by_text('Pick a deck and join').click(); Bp.get_by_text('Red Green test').click()
         A.wait_for_selector('.ol-board'); Bp.wait_for_selector('.ol-board')
-        print('themes:', A.locator('.ol-board').get_attribute('data-theme'), Bp.locator('.ol-board').get_attribute('data-theme'))
+        print('themes:', A.locator('.ol-board').get_attribute('data-table'), Bp.locator('.ol-board').get_attribute('data-table'))
         print('backs: A sees B legends as', A.locator('.ol-strip.rival .ol-back').first.get_attribute('data-b'), '| B sees A legends as', Bp.locator('.ol-strip.rival .ol-back').first.get_attribute('data-b'))
         for k in range(45):
             for pg in (A, Bp): act(pg); pg.wait_for_timeout(40)
