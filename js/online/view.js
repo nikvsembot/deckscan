@@ -37,6 +37,20 @@ function SpotifySheet({ onClose }) {
     <p class="small muted">Back in the game, tap 📱↻ to go sideways again if needed.</p>
   </div></div>`;
 }
+/** The 2-player playmat picture → two upright halves: a = the bottom half (yours), b = the top half turned round (theirs). */
+async function splitMat(file) {
+  const bmp = await createImageBitmap(file);
+  const half = Math.floor(bmp.height / 2), W = Math.min(1100, bmp.width), H = Math.round(half * W / bmp.width);
+  const cut = (y, turn) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    if (turn) { x.translate(W, H); x.rotate(Math.PI); }
+    x.drawImage(bmp, 0, y, bmp.width, half, 0, 0, W, H);
+    return c.toDataURL('image/jpeg', 0.74);
+  };
+  return { a: cut(bmp.height - half, false), b: cut(0, true) };
+}
+const matCache = new Map();
+const loadMat = (api, uid) => { if (!uid || !api?.getMat) return Promise.resolve(null); if (!matCache.has(uid)) matCache.set(uid, api.getMat(uid).catch(() => null)); return matCache.get(uid); };
 const myTheme = () => ls.get().theme || 'neon';
 const myBack = () => ls.get().back || 'cp';
 let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
@@ -108,28 +122,46 @@ export function OnlineView() {
   if (sync.status === 'off' && !globalThis.__onlineFake) return html`<main class="tab-online"><p class="muted">Online play needs the app's sync (Firebase), which isn't set up here.</p></main>`;
   if (!uid) return html`<main class="tab-online"><h2>Play online</h2><p>Sign in with Google first (Settings → Sign in), so your friend's phone can find the game. They need to be signed in too.</p></main>`;
   if (gid) return html`<${GameRoom} key=${gid} api=${api} uid=${uid} gid=${gid} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} onLeave=${() => { setGid(null); history.replaceState(null, '', '#online'); }} />`;
-  if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} onAgain=${() => setSolo(x => ({ ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
+  if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} realApi=${api} onAgain=${() => setSolo(x => ({ ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
   return html`<${Lobby} api=${api} uid=${uid} onSolo=${d => setSolo({ deck: d, n: 1 })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
 }
 
 /** Table look: your table (only on your phone) and your card back (she sees it on your face-down cards). */
-function Look({ onChange }) {
+function Look({ api, onChange }) {
   const [open, setOpen] = useState(false);
+  const [mat, setMat] = useState(undefined);
+  const [busy, setBusy] = useState('');
+  const uid = api?.uid?.();
+  useEffect(() => { if (open && mat === undefined) loadMat(api, uid).then(m => setMat(m || null)); }, [open]);
+  const pickMat = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    setBusy('Preparing…');
+    try {
+      const m = await splitMat(f);
+      if (m.a.length > 900000 || m.b.length > 900000) throw new Error('the picture is too big after shrinking');
+      setBusy('Saving…'); await api.setMat(m); matCache.set(uid, Promise.resolve(m)); setMat(m); setBusy('');
+    } catch (err) { setBusy(''); alert('Could not use that picture: ' + err.message); }
+  };
   const set = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); onChange?.(); };
   return html`<div class="ol-record"><div class="row"><h4 class="grow">🎨 Look</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Done' : 'Change'}</button></div>
     <div class="small muted">Table: ${THEMES.find(t => t[0] === myTheme())?.[1]} · Card back: ${BACKS.find(b => b[0] === myBack())?.[1]}</div>
     ${open && html`<div class="small" style="margin-top:8px">Table (on your phone)</div>
       <div class="ol-themes">${THEMES.map(([k, l]) => html`<button class=${cx('ol-theme', myTheme() === k && 'on')} data-theme=${k} onClick=${() => set('theme', k)}><span>${l}</span></button>`)}</div>
       <div class="small" style="margin-top:8px">Card back (she sees it on your face-down cards)</div>
-      <div class="ol-backs">${BACKS.map(([k, l]) => html`<button class=${cx('ol-backpick', myBack() === k && 'on')} onClick=${() => set('back', k)}><span class="ol-backprev"><${Back} b=${k} /></span><span class="small">${l}</span></button>`)}</div>`}
+      <div class="ol-backs">${BACKS.map(([k, l]) => html`<button class=${cx('ol-backpick', myBack() === k && 'on')} onClick=${() => set('back', k)}><span class="ol-backprev"><${Back} b=${k} /></span><span class="small">${l}</span></button>`)}</div>
+      ${api?.setMat && html`<div class="small" style="margin-top:10px">🧩 Playmat (online games, both phones)</div>
+        ${mat && html`<div class="ol-matprev"><div><img src=${mat.b} style="transform:rotate(180deg)" alt="" /><span class="small muted">their side</span></div><div><img src=${mat.a} alt="" /><span class="small muted">your side</span></div></div>`}
+        <p class="small muted">Pick the 2-player playmat picture (both sides in one, the top half upside down). Your side is the bottom half; it shows under you, and the top half under the other player — on both phones. Kept private: only people linked to your library can see it.</p>
+        <label class="btn">${busy || (mat ? '🧩 Change playmat picture' : '🧩 Load our 2-player playmat')}<input type="file" accept="image/*" hidden disabled=${!!busy} onChange=${pickMat} /></label>
+        ${mat && html`<button class="btn" onClick=${async () => { if (!confirm('Remove the playmat from online games?')) return; await api.removeMat().catch(() => {}); matCache.delete(uid); setMat(null); }}>Remove playmat</button>`}`}`}
   </div>`;
 }
 
 /** Solo deck test: your deck against a practice dummy (same deck) that always passes. Runs on this phone only. */
-function SoloRoom({ deck, onAgain, onLeave }) {
+function SoloRoom({ deck, realApi, onAgain, onLeave }) {
   const [acts, setActs] = useState([]);
   const doc = useMemo(() => ({ v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Practice dummy'], decks: [deckData(deck), deckData(deck)], timer: 0, backs: [myBack(), 'cp'], solo: true }), []);
-  const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], update: async () => {}, deleteGame: async () => {}, invite: async () => {},
+  const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], getMat: u => (u === 'solo-me' && realApi?.getMat ? loadMat(realApi, realApi.uid()) : Promise.resolve(null)), update: async () => {}, deleteGame: async () => {}, invite: async () => {},
     push: async (id, n, data) => setActs(a => (a.length === n ? [...a, { id: String(n).padStart(6, '0'), ...data }] : a)) }), []);
   return html`<${Table} api=${api} uid="solo-me" gid="solo" doc=${doc} acts=${acts} me=${0} link="ok" onAgain=${onAgain} onOpen=${() => {}} onLeave=${onLeave} />`;
 }
@@ -185,7 +217,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     <div class="row gap ol-timer-pick"><span class="small">⏱ Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
     <${Record} />
-    <${Look} onChange=${() => redraw(n => n + 1)} />
+    <${Look} api=${api} onChange=${() => redraw(n => n + 1)} />
     <button class="btn" onClick=${() => setSpot(true)}>🎧 Cyberpunk music on Spotify</button>
     ${spot && html`<${SpotifySheet} onClose=${() => setSpot(false)} />`}
     <button class="btn" onClick=${() => setSoloPick(true)}>🧪 Solo deck test</button>
@@ -418,6 +450,18 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   curBacks = doc.backs || [];
   const solo = !!doc.solo;
   const [theme, setTheme] = useState(myTheme());
+  const [mats, setMats] = useState(null);
+  useEffect(() => {
+    let on = true;
+    Promise.all([loadMat(api, doc.uids[me]), loadMat(api, doc.uids[1 - me])]).then(([mine, theirs]) => {
+      if (!on) return;
+      if (mine?.a && mine?.b) setMats({ me: mine.a, rv: mine.b });          // your 2-player mat: you get your side
+      else if (theirs?.a && theirs?.b) setMats({ me: theirs.b, rv: theirs.a });   // theirs: you get the other side
+    });
+    return () => { on = false; };
+  }, []);
+  // the playmat's seam sits on the middle line
+  useEffect(() => { const r = rootRef.current, m = r?.querySelector('.ol-mid'); if (r && m) r.style.setProperty('--seam', m.offsetTop + m.offsetHeight / 2 + 'px'); });
   const g = st?.g;
   const rootRef = useRef(null);
   const box = useBoardBox();
@@ -662,9 +706,10 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
   if (globalThis.__onlineFake) globalThis.__olDebug = { ask: mine ? ask : null, boardPick };
 
-  return html`<main class="tab-online"><div data-theme=${theme} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
+  return html`<main class="tab-online"><div data-theme=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
-    <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u></div>
+    <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u>
+      ${mats && html`<div class="ol-mat rv" style=${{ backgroundImage: `url(${mats.rv})` }}></div><div class="ol-mat me" style=${{ backgroundImage: `url(${mats.me})` }}></div>`}</div>
     <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
     <div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div>
     <div class="ol-mid" data-drop="board" onClick=${() => setSheet('log')}>

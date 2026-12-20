@@ -342,6 +342,13 @@ export async function onlineDb() {
         } catch (e) { reject(e); }
       }, e => { off(); reject(e); });
     }),
+    // Playmat pictures for the online board (private: you + people linked through your library can read them).
+    // playmats/{uid} = { has: ['a','b'], at }; playmats/{uid}/sides/{a|b} = { img: data URL } (a = your side, b = the other player's).
+    setMat: async sides => { const me = auth.currentUser.uid; for (const k of Object.keys(sides)) await fb.setDoc(d('playmats', me, 'sides', k), { img: sides[k] }); await fb.setDoc(d('playmats', me), { has: Object.keys(sides), at: Date.now() }); },
+    removeMat: async () => { const me = auth.currentUser.uid; for (const k of ['a', 'b']) await fb.deleteDoc(d('playmats', me, 'sides', k)).catch(() => {}); await fb.deleteDoc(d('playmats', me)).catch(() => {}); },
+    getMat: uid => new Promise(resolve => {
+      const off = fb.onSnapshot(fb.collection(fsdb, 'playmats', uid, 'sides'), s => { off(); const m = {}; s.forEach(x => { m[x.id] = x.data().img; }); resolve(m.a ? m : null); }, () => { off(); resolve(null); });
+    }),
     invite: (to, gid, data) => fb.setDoc(d('playInvites', to, 'items', gid), data),
     unInvite: (to, gid) => fb.deleteDoc(d('playInvites', to, 'items', gid)),
     dropInvite: gid => fb.deleteDoc(d('playInvites', auth.currentUser.uid, 'items', gid)),
