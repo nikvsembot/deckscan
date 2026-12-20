@@ -301,3 +301,19 @@ export async function leaveLibrary(removed = false) {
   await fb.deleteDoc(fb.doc(fsdb, 'users', me, 'meta', 'joined')).catch(() => {});
   sync.set({ notice: removed ? `${j.name || 'The host'} stopped sharing their library with you — you’re back to your own cards and decks.` : 'You left the shared library — back to your own cards and decks.' });
 }
+
+/** Online play (js/online): games/{id} = setup, games/{id}/actions/{000000…} = one answer each (create-only). */
+export async function onlineDb() {
+  await fsReady;
+  if (!fb || !fsdb) return null;
+  const d = (...p) => fb.doc(fsdb, ...p);
+  return {
+    uid: () => auth?.currentUser?.uid || null,
+    name: () => auth?.currentUser?.displayName || auth?.currentUser?.email?.split('@')[0] || 'Player',
+    create: (id, data) => fb.setDoc(d('games', id), data),
+    update: (id, patch) => fb.setDoc(d('games', id), patch, { merge: true }),
+    watchGame: (id, cb, err) => fb.onSnapshot(d('games', id), s => cb(s.exists() ? s.data() : null), err || (() => cb(null))),
+    watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), s => { const list = []; s.forEach(x => list.push({ id: x.id, ...x.data() })); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),
+    push: (id, n, data) => fb.setDoc(d('games', id, 'actions', String(n).padStart(6, '0')), data),
+  };
+}

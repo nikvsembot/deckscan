@@ -1,3 +1,4 @@
+import { OnlineView, parsePlay } from './online/view.js';
 import { html, render, useState, useEffect, useMemo, useRef, useCallback } from '../vendor/ui.mjs';
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
@@ -80,6 +81,7 @@ const Icon = ({ name, size = 22 }) => {
     chats: 'M3 4h13v9H7.5L3 16.5zM8 16.5h8.5L21 20V8.5h-5M6.5 7.5h6M6.5 10h4',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     game: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01',
+    online: 'M2 7h8v12H2zM14 5h8v12h-8zM10 12h4M6 3v2M18 19v2',
     rules: 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6M9 11h4',
     chev: 'M9 6l6 6-6 6',
     menu: 'M4 7h16M4 12h16M4 17h16',
@@ -2963,10 +2965,10 @@ function SettingsView({ installEvt }) {
 }
 
 // ---------------------------------------------------------------- shell
-const TABS = [['scan', 'Scan'], ['game', 'Game'], ['library', 'Library'], ['prices', 'Prices'], ['packs', 'Opened & bought'], ['news', 'News'], ['rules', 'Rules'], ['chats', 'Saved chats'], ['decks', 'Decks'], ['settings', 'Settings']];
+const TABS = [['scan', 'Scan'], ['game', 'Game'], ['online', 'Play online'], ['library', 'Library'], ['prices', 'Prices'], ['packs', 'Opened & bought'], ['news', 'News'], ['rules', 'Rules'], ['chats', 'Saved chats'], ['decks', 'Decks'], ['settings', 'Settings']];
 const TAB_NAME = Object.fromEntries(TABS);
 // The side menu (☰, like the chat list in the Claude app): sections in groups.
-const MENU = [['Collection', ['scan', 'packs', 'library', 'prices']], ['Play', ['decks', 'game', 'rules', 'chats']], ['More', ['news', 'settings']]];
+const MENU = [['Collection', ['scan', 'packs', 'library', 'prices']], ['Play', ['decks', 'game', 'online', 'rules', 'chats']], ['More', ['news', 'settings']]];
 const WIDE = '(min-width: 1024px)';   // wide screens keep the menu open at the side
 function useWide() {
   const [w, setW] = useState(() => matchMedia(WIDE).matches);
@@ -3000,6 +3002,8 @@ function SideMenu({ open, tab, wide, unread, gameOn, nChats, onPick, onClose }) 
 }
 /** Tab for the address bar's #hash; the old #ask opens Rules → Ask. */
 function hashTab() {
+  const play = parsePlay(location.hash);
+  if (play) { try { sessionStorage.setItem('deckscan.playLink', play); } catch {} dispatchEvent(new Event('deckscan:play')); return 'online'; }
   const inv = parseInvite(location.hash);
   if (inv) {
     pendingJoinSet(inv);
@@ -3131,6 +3135,7 @@ function App() {
       ${sy.joined && tab !== 'game' && html`<button class="joined-bar" onClick=${() => setJoinedInfo(true)}><${Icon} name="share" size="14" /><span class="grow">Shared library: <b>${sy.joined.name ? sy.joined.name + '’s' : 'host’s'}</b> cards & decks</span><span class="small">Info</span></button>`}
       ${tab === 'scan' && html`<${ScanView} />`}
       ${tab === 'game' && (game === 'mtg' ? html`<${LifeView} />` : html`<${GameView} />`)}
+      ${tab === 'online' && html`<${OnlineView} />`}
       ${tab === 'library' && html`<${LibraryView} />`}
       ${tab === 'prices' && html`<${PricesView} />`}
       ${tab === 'news' && html`<${NewsView} news=${news} onSeen=${d => store.set({ newsSeen: d })} />`}

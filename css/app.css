@@ -780,3 +780,65 @@ p.pack-diff { font-size: 16px; margin: 2px 0 8px; }
 
 /* Library: owned in another version (19 Dec) */
 .own-other { color: var(--ok, #3ddc84); font-weight: 600; text-align: right; max-width: 92px; line-height: 1.2; }
+
+/* ───────── Play online (20 Dec 2026) ───────── */
+main.tab-online { padding-bottom: 96px; }
+.ol-link { font-family: monospace; font-size: 13px; word-break: break-all; padding: 10px; border: 1px dashed var(--line); border-radius: var(--r); margin: 8px 0; }
+.ol-deck { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 12px; margin: 6px 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--text); font: inherit; }
+.ol-deck.bad { opacity: .55; }
+.ol-table { display: flex; flex-direction: column; gap: 6px; }
+.ol-side { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.ol-side.rival { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.ol-who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; }
+.ol-who b { font-size: 15px; margin-right: auto; }
+.ol-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ol-legends { display: flex; gap: 4px; }
+.ol-leg { position: relative; width: 52px; height: 72px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #1b1d24; color: var(--muted); font: inherit; overflow: hidden; }
+.ol-leg.up { border-color: var(--acc); }
+.ol-leg.spent { opacity: .6; }
+.ol-back { display: grid; place-items: center; height: 100%; font-size: 9px; letter-spacing: .08em; font-weight: 700; color: var(--muted); background: repeating-linear-gradient(45deg, #23262f 0 6px, #1a1c23 6px 12px); }
+.ol-lname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; line-height: 1.1; background: rgba(0,0,0,.75); color: #fff; padding: 1px 2px; }
+.ol-spent { position: absolute; top: 2px; right: 2px; font-size: 9px; background: rgba(0,0,0,.8); color: var(--muted); padding: 0 3px; border-radius: 3px; }
+.ol-gigs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.ol-die { display: inline-flex; flex-direction: column; align-items: center; min-width: 34px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; font-size: 10px; color: var(--muted); }
+.ol-die b { font-size: 16px; color: var(--text); line-height: 1.1; }
+.ol-die.max { border-color: var(--ok); } .ol-die.min { border-color: var(--acc2); }
+.ol-fixer { font-size: 11px; color: var(--muted); }
+.ol-field { display: flex; gap: 6px; overflow-x: auto; min-height: 92px; padding: 4px 2px; align-items: center; }
+.ol-unit { position: relative; flex: none; width: 68px; height: 92px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #15171d; color: var(--text); font: inherit; overflow: hidden; transition: transform .15s; }
+.ol-unit.spent { transform: rotate(8deg) scale(.94); opacity: .62; }
+.ol-unit.target { outline: 2px solid var(--bad); }
+.ol-unit.glow, .ol-hcard.glow, .ol-leg.glow { box-shadow: 0 0 0 2px var(--acc), 0 0 12px color-mix(in srgb, var(--acc) 55%, transparent); }
+.ol-pw { position: absolute; top: 2px; left: 2px; min-width: 20px; font-weight: 800; font-size: 14px; background: rgba(0,0,0,.8); color: var(--acc); border-radius: 4px; padding: 0 3px; }
+.ol-uname { position: absolute; left: 0; right: 0; bottom: 12px; font-size: 9px; line-height: 1.1; background: rgba(0,0,0,.75); color: #fff; padding: 1px 2px; text-align: left; }
+.ol-flags { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9px; background: rgba(0,0,0,.85); color: var(--muted); text-align: left; padding: 0 2px; }
+.ol-pic { width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 45%, #111), #111); color: #fff; font-size: 10px; text-align: center; overflow: hidden; }
+.ol-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.ol-pic.big { width: 120px; height: 168px; flex: none; border-radius: 8px; }
+.ol-mid { padding: 4px 2px; }
+.ol-status { font-size: 14px; }
+.ol-log { font-size: 12px; color: var(--muted); max-height: 34px; overflow: hidden; cursor: pointer; }
+.ol-warn { color: var(--bad); font-size: 13px; margin-top: 4px; }
+.ol-hand { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; min-height: 112px; }
+.ol-hcard { position: relative; flex: none; width: 76px; height: 106px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #15171d; color: var(--text); font: inherit; overflow: hidden; }
+.ol-cost { position: absolute; top: 2px; left: 2px; min-width: 18px; font-weight: 800; background: rgba(0,0,0,.85); color: #fff; border-radius: 50%; font-size: 12px; }
+.ol-eddie { position: absolute; top: 2px; right: 2px; font-size: 11px; background: var(--acc); color: #000; border-radius: 4px; padding: 0 3px; font-weight: 800; }
+.ol-hname { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; line-height: 1.1; background: rgba(0,0,0,.8); color: #fff; padding: 2px; text-align: left; }
+.ol-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 6px; align-items: center; padding: 8px 4px; background: var(--bg, #0d0e12); border-top: 1px solid var(--line); }
+.ol-must { color: var(--bad); }
+.ol-sheet .btn { width: 100%; margin: 4px 0; }
+.ol-cardinfo { display: flex; gap: 10px; margin-bottom: 8px; }
+.ol-cardinfo p { white-space: pre-line; margin: 6px 0 0; }
+.ol-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ol-picks .btn { width: auto; flex: 1 1 40%; }
+.ol-pickcard { width: 84px; padding: 0 0 4px; border: 2px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+.ol-pickcard .ol-pic { height: 100px; }
+.ol-pickcard.on { border-color: var(--acc); box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 50%, transparent); }
+.ol-pickcard .ol-back { height: 100px; }
+.ol-nums { display: flex; flex-wrap: wrap; gap: 6px; } .ol-nums .btn { width: 52px; flex: none; }
+.ol-loglist { max-height: 60vh; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.ol-over { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: grid; place-items: center; padding: 20px; }
+.ol-over-box { background: var(--panel); border: 1px solid var(--acc); border-radius: var(--r); padding: 20px; text-align: center; max-width: 360px; width: 100%; }
+.ol-over-box .btn { width: 100%; margin-top: 8px; }
+.ol-ask .sheet { max-height: 75vh; overflow: auto; }
+.ol-yours { color: var(--acc); font-weight: 700; }
