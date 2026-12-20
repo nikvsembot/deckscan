@@ -1,4 +1,4 @@
-import { OnlineView, parsePlay } from './online/view.js';
+import { OnlineView, parsePlay, invites, watchInvites } from './online/view.js';
 import { html, render, useState, useEffect, useMemo, useRef, useCallback } from '../vendor/ui.mjs';
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
@@ -2978,7 +2978,7 @@ function useWide() {
 /** Anything open on top of the screen (card page, picture, game picker…) — then an edge swipe doesn't open the menu. */
 const overlayOpen = () => !!document.querySelector('.sheet-bg, .lightbox, .g-menu, .g-pick, .g-win');
 
-function SideMenu({ open, tab, wide, unread, gameOn, nChats, onPick, onClose }) {
+function SideMenu({ open, tab, wide, unread, gameOn, nChats, nInv, onPick, onClose }) {
   const ref = useRef(null);
   useEffect(() => { if (open && !wide) ref.current?.querySelector('.drawer-item.on, .drawer-item')?.focus({ preventScroll: true }); }, [open]);
   return html`<div class=${cx('drawer-scrim', open && 'on')} onClick=${onClose} aria-hidden="true"></div>
@@ -2996,6 +2996,7 @@ function SideMenu({ open, tab, wide, unread, gameOn, nChats, onPick, onClose }) 
           ${k === 'news' && unread && html`<span class="drawer-badge">New</span>`}
           ${k === 'game' && gameOn && html`<span class="drawer-badge ok">In progress</span>`}
           ${k === 'chats' && nChats > 0 && html`<span class="drawer-badge dim">${nChats}</span>`}
+          ${k === 'online' && nInv > 0 && html`<span class="drawer-badge">Invite</span>`}
         </button>`)}
       </div>`)}</div>
     </nav>`;
@@ -3070,6 +3071,18 @@ function App() {
   const gameOn = tab !== 'game' && (game === 'mtg' ? lifeInProgress() : gameInProgress());
   const [nChats, setNChats] = useState(() => listChats().length);
   useEffect(() => onChats(() => setNChats(listChats().length)), []);
+  // Online-game invites: a badge on Play online and a toast when a new one arrives
+  const [nInv, setNInv] = useState(0);
+  useEffect(() => {
+    watchInvites(); const offSync = sync.on(watchInvites);
+    let seen = null;
+    const offInv = invites.on(l => {
+      setNInv(l.length);
+      if (seen) { const fresh = l.find(x => !seen.has(x.id)); if (fresh) toast(`📨 ${fresh.name || 'A friend'} invites you to play online — open Play online`, { ms: 6000 }); }
+      seen = new Set(l.map(x => x.id));
+    });
+    return () => { offSync(); offInv(); };
+  }, []);
 
   // ☰ side menu. On a phone, opening it adds a history step, so the phone's Back button closes it.
   const wide = useWide();
@@ -3127,10 +3140,10 @@ function App() {
   return html`<div class=${cx('app', wide && 'wide')}>
     <header class="topbar">
       <button class="menu-btn" aria-label="Open menu" aria-expanded=${drawer && !wide} onClick=${() => nav.current.open()}>
-        <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn) && html`<i class=${cx('tab-dot', !unread && 'game')} aria-label=${unread ? 'new news' : 'game in progress'}></i>`}</span></button>
+        <span class="tab-ic"><${Icon} name="menu" />${(unread || gameOn || (nInv > 0 && tab !== 'online')) && html`<i class=${cx('tab-dot', !unread && !nInv && 'game')} aria-label=${unread ? 'new news' : nInv ? 'game invite' : 'game in progress'}></i>`}</span></button>
       <div class="topbar-title"><${Icon} name=${tab} size="18" /><span>${TAB_NAME[tab]}</span></div>
     </header>
-    <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} nChats=${nChats} onPick=${pick} onClose=${() => nav.current.close()} />
+    <${SideMenu} open=${drawer && !wide} tab=${tab} wide=${wide} unread=${unread} gameOn=${gameOn} nChats=${nChats} nInv=${nInv} onPick=${pick} onClose=${() => nav.current.close()} />
     <main class=${'tab-' + tab}>
       ${sy.joined && tab !== 'game' && html`<button class="joined-bar" onClick=${() => setJoinedInfo(true)}><${Icon} name="share" size="14" /><span class="grow">Shared library: <b>${sy.joined.name ? sy.joined.name + '’s' : 'host’s'}</b> cards & decks</span><span class="small">Info</span></button>`}
       ${tab === 'scan' && html`<${ScanView} />`}

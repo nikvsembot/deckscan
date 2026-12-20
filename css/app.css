@@ -842,3 +842,7 @@ main.tab-online { padding-bottom: 96px; }
 .ol-over-box .btn { width: 100%; margin-top: 8px; }
 .ol-ask .sheet { max-height: 75vh; overflow: auto; }
 .ol-yours { color: var(--acc); font-weight: 700; }
+.ol-invite { display: flex; gap: 8px; align-items: center; padding: 10px; margin: 8px 0; border: 1px solid var(--acc); border-radius: var(--r); background: color-mix(in srgb, var(--acc) 10%, var(--panel)); }
+.ol-invites { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.ol-invites .btn { width: 100%; }
+.ol-code input { min-width: 0; padding: 10px; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; }

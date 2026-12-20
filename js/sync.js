@@ -317,5 +317,17 @@ export async function onlineDb() {
     // briefly shows up locally before it's rolled back, and must never reach the game.
     watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), { includeMetadataChanges: true }, s => { const list = []; s.forEach(x => { if (!x.metadata.hasPendingWrites) list.push({ id: x.id, ...x.data() }); }); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),
     push: (id, n, data) => fb.setDoc(d('games', id, 'actions', String(n).padStart(6, '0')), data),
+    // In-app invites (no link needed): playInvites/{toUid}/items/{gameId}. Only people linked through the shared
+    // library can invite each other (Firestore rules check users/{a}/members/{b} either way).
+    people: () => {
+      const me = auth?.currentUser?.uid, out = [];
+      if (sync.joined?.host) out.push({ uid: sync.joined.host, name: sync.joined.name || 'Library owner' });
+      for (const m of sync.members || []) out.push({ uid: m.uid, name: m.name || (m.email || '').split('@')[0] || 'Friend' });
+      return out.filter((p, i) => p.uid !== me && out.findIndex(q => q.uid === p.uid) === i);
+    },
+    invite: (to, gid, data) => fb.setDoc(d('playInvites', to, 'items', gid), data),
+    unInvite: (to, gid) => fb.deleteDoc(d('playInvites', to, 'items', gid)),
+    dropInvite: gid => fb.deleteDoc(d('playInvites', auth.currentUser.uid, 'items', gid)),
+    watchInvites: cb => fb.onSnapshot(fb.collection(fsdb, 'playInvites', auth.currentUser.uid, 'items'), s => { const l = []; s.forEach(x => l.push({ id: x.id, ...x.data() })); cb(l.sort((a, b) => (b.at || 0) - (a.at || 0))); }, () => cb([])),
   };
 }

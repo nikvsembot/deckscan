@@ -28,6 +28,21 @@ function Pic({ id, cls }) {
   return html`<div class=${cx('ol-pic', cls)} style=${{ '--c': COL[c?.c] || '#666' }}>${src ? html`<img src=${src} alt="" loading="lazy" />` : html`<span>${(c?.n || '?').slice(0, 10)}</span>`}</div>`;
 }
 const peek = id => dispatchEvent(new CustomEvent('deckscan:peek', { detail: { card: id } }));
+const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+/** Invites to online games that are waiting for me (listened to app-wide for the ☰ badge and a toast). */
+export const invites = { list: [], subs: new Set(), on(f) { this.subs.add(f); return () => this.subs.delete(f); }, set(l) { this.list = l; this.subs.forEach(f => f(l)); } };
+let invOff = null, invUid = null;
+export function watchInvites() {
+  (globalThis.__onlineFake ? Promise.resolve(globalThis.__onlineFake) : onlineDb()).then(api => {
+    const uid = api?.uid() || null;
+    if (uid === invUid) return;
+    invOff?.(); invOff = null; invUid = uid; invites.set([]);
+    if (uid && api.watchInvites) invOff = api.watchInvites(l => invites.set(l));
+  }).catch(() => {});
+}
+/** A game id from a pasted link or code. */
+const parseCode = t => parsePlay(t) || (String(t || '').trim().match(/^[A-Za-z0-9]{20}$/) || [])[0] || null;
 
 // ───────────────────────── the section ─────────────────────────
 export function OnlineView() {
@@ -61,7 +76,12 @@ function DeckPick({ title, onPick, onClose }) {
 function Lobby({ api, uid, onOpen }) {
   const [pick, setPick] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [inv, setInv] = useState(invites.list);
+  useEffect(() => invites.on(setInv), []);
+  const [code, setCode] = useState('');
   const saved = ls.get().games || [];
+  const openCode = t => { const id = parseCode(t); if (id) onOpen(id); else alert("That isn't a Deckscan game link or code."); };
+  const paste = async () => { try { const t = await navigator.clipboard.readText(); setCode(t); if (parseCode(t)) openCode(t); } catch { alert('Long-press the box and choose Paste.'); } };
   const create = async d => {
     setBusy(true); setPick(false);
     const id = rid(20);
@@ -73,9 +93,14 @@ function Lobby({ api, uid, onOpen }) {
   };
   return html`<main class="tab-online">
     <h2>Play online</h2>
+    ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>📨 ${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
+      <button class="btn primary" onClick=${() => onOpen(x.gid || x.id)}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
     <p class="muted">Cyberpunk TCG against a friend on their own phone, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
-    <p class="small muted">Then send the invite link to your friend. They open it, pick a deck, and the game starts.</p>
+    <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
+    <h4>Got a link?</h4>
+    <div class="row gap ol-code"><input class="grow" placeholder="Paste the game link or code" value=${code} onInput=${e => setCode(e.target.value)} onKeyDown=${e => e.key === 'Enter' && openCode(code)} />
+      ${code ? html`<button class="btn primary" onClick=${() => openCode(code)}>Open</button>` : html`<button class="btn" onClick=${paste}>📋 Paste</button>`}</div>
     ${saved.length > 0 && html`<h4>Your online games</h4>${saved.map(s => html`<button class="lib-row" onClick=${() => onOpen(s.id)}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>`)}`}
     ${pick && html`<${DeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
   </main>`;
@@ -88,30 +113,48 @@ function GameRoom({ api, uid, gid, onLeave }) {
   useEffect(() => api.watchGame(gid, setDoc), [gid]);
   useEffect(() => api.watchActions(gid, setActs, () => {}), [gid, doc?.uids?.length]);
   const [joinPick, setJoinPick] = useState(false);
+  // an invite to this game is used up once I've joined it, or once someone else has
+  const full = doc?.uids?.length === 2, host = doc?.uids?.[0] === uid;
+  useEffect(() => { if (full && !host) api.dropInvite?.(gid).catch(() => {}); }, [full, host]);
   if (doc === undefined) return html`<main class="tab-online"><p class="muted">Loading the game…</p></main>`;
   if (doc === null) return html`<main class="tab-online"><p>This game doesn't exist (or you can't open it).</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
   const me = doc.uids.indexOf(uid);
   if (doc.uids.length < 2) {
     if (me === 0) return html`<main class="tab-online"><h2>Waiting for your rival</h2>
-      <p>Send this link to your friend. When they open it and pick a deck, the game starts here by itself.</p>
+      <${InviteButtons} api=${api} uid=${uid} gid=${gid} doc=${doc} />
+      <p>${api.people?.().length ? 'Or send' : 'Send'} this link. When they open it and pick a deck, the game starts here by itself.</p>
       <div class="ol-link">${playLink(gid)}</div>
       <div class="row gap"><button class="btn primary" onClick=${() => navigator.share ? navigator.share({ text: `Play Cyberpunk TCG with me in Deckscan:\n${playLink(gid)}` }).catch(() => {}) : navigator.clipboard.writeText(playLink(gid))}>Send link</button>
       <button class="btn" onClick=${() => navigator.clipboard.writeText(playLink(gid))}>Copy link</button></div>
       <p class="small muted">Your deck: ${doc.decks[0]?.name}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
     const join = async d => {
       setJoinPick(false);
-      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now() }); remember(gid, { deck: d.name, vs: doc.names[0] }); }
+      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now() }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
     };
     return html`<main class="tab-online"><h2>${doc.names[0]} invites you to play</h2>
       <p>Cyberpunk TCG, full rules, each on your own phone.</p>
+      ${!inApp() && html`<p class="small muted">Opened in the browser? You can play right here. In the Deckscan app it works too: Play online → paste the link.</p>`}
       <button class="btn primary big" onClick=${() => setJoinPick(true)}>Pick a deck and join</button>
       <button class="btn" onClick=${onLeave}>Not now</button>
       ${joinPick && html`<${DeckPick} title="Join with which deck?" onPick=${join} onClose=${() => setJoinPick(false)} />`}</main>`;
   }
-  if (me < 0) return html`<main class="tab-online"><p>This game is between ${doc.names.join(' and ')}.</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
+  if (me < 0) { return html`<main class="tab-online"><p>This game already started between ${doc.names.join(' and ')}.</p><button class="btn" onClick=${onLeave}>Back</button></main>`; }
   if (doc.v !== ENGINE_V) return html`<main class="tab-online"><p>This game was made with a ${doc.v > ENGINE_V ? 'newer' : 'older'} version of the app. ${doc.v > ENGINE_V ? 'Close and reopen the app to update, then open it again.' : "It can't be continued."}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
   return html`<${Table} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} onLeave=${onLeave} />`;
+}
+
+/** "Invite <name>" for everyone linked through the shared library: the invite pops up in their app. */
+function InviteButtons({ api, uid, gid, doc }) {
+  const people = api.people?.() || [];
+  const [sent, setSent] = useState({});
+  if (!people.length) return null;
+  const send = async p => {
+    setSent(x => ({ ...x, [p.uid]: 'sending' }));
+    try { await api.invite(p.uid, gid, { from: uid, name: doc.names[0], gid, deck: doc.decks[0]?.name || '', at: Date.now() }); setSent(x => ({ ...x, [p.uid]: 'ok' })); }
+    catch (e) { setSent(x => ({ ...x, [p.uid]: null })); alert('Could not send the invite: ' + e.message); }
+  };
+  return html`<div class="ol-invites">${people.map(p => html`<button class=${cx('btn big', sent[p.uid] === 'ok' ? '' : 'primary')} disabled=${!!sent[p.uid]} onClick=${() => send(p)}>${sent[p.uid] === 'ok' ? `✓ Invited ${p.name} — it pops up in their app` : sent[p.uid] ? 'Sending…' : `📨 Invite ${p.name}`}</button>`)}</div>`;
 }
 
 /** Keeps a Game in step with the action log (incrementally; rebuilds if the log ever shrinks). */
