@@ -53,6 +53,16 @@ export function watchInvites() {
     if (uid && api.watchInvites) invOff = api.watchInvites(l => invites.set(l));
   }).catch(() => {});
 }
+const forget = id => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); if (s.cur === id) delete s.cur; ls.set(s); };
+/** Deletes a game for both players (moves and all). If the database won't (e.g. it's someone else's game), it's
+ *  still taken off this phone's list. */
+async function deleteGame(api, id, running, after) {
+  if (!confirm(running ? 'Delete this game? It ends the game for both of you and can\'t be undone.' : 'Delete this game? It can\'t be undone.')) return false;
+  try { await api.deleteGame(id); } catch {}
+  for (const p of api.people?.() || []) api.unInvite?.(p.uid, id).catch(() => {});
+  forget(id); after?.();
+  return true;
+}
 /** A game id from a pasted link or code. */
 const parseCode = t => parsePlay(t) || (String(t || '').trim().match(/^[A-Za-z0-9]{20}$/) || [])[0] || null;
 
@@ -93,7 +103,13 @@ function Lobby({ api, uid, onOpen }) {
   const [inv, setInv] = useState(invites.list);
   useEffect(() => invites.on(setInv), []);
   const [code, setCode] = useState('');
+  const [, redraw] = useState(0);
   const saved = ls.get().games || [];
+  const delAllOver = async () => {
+    const over = saved.filter(x => x.over); if (!over.length || !confirm(`Delete ${over.length} finished game${over.length > 1 ? 's' : ''}? It can't be undone.`)) return;
+    for (const x of over) { try { await api.deleteGame(x.id); } catch {} forget(x.id); }
+    redraw(n => n + 1);
+  };
   const openCode = t => { const id = parseCode(t); if (id) onOpen(id); else alert("That isn't a Deckscan game link or code."); };
   const paste = async () => { try { const t = await navigator.clipboard.readText(); setCode(t); if (parseCode(t)) openCode(t); } catch { alert('Long-press the box and choose Paste.'); } };
   const create = async d => {
@@ -116,7 +132,9 @@ function Lobby({ api, uid, onOpen }) {
     <h4>Got a link?</h4>
     <div class="row gap ol-code"><input class="grow" placeholder="Paste the game link or code" value=${code} onInput=${e => setCode(e.target.value)} onKeyDown=${e => e.key === 'Enter' && openCode(code)} />
       ${code ? html`<button class="btn primary" onClick=${() => openCode(code)}>Open</button>` : html`<button class="btn" onClick=${paste}>📋 Paste</button>`}</div>
-    ${saved.length > 0 && html`<h4>Your online games</h4>${saved.map(s => html`<button class="lib-row" onClick=${() => { if (!s.over) goSideways(); onOpen(s.id); }}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>`)}`}
+    ${saved.length > 0 && html`<div class="row"><h4 class="grow">Your online games</h4>${saved.some(x => x.over) && html`<button class="btn small" onClick=${delAllOver}>🗑 Delete finished</button>`}</div>
+      ${saved.map(s => html`<div class="ol-game"><button class="lib-row grow" onClick=${() => { if (!s.over) goSideways(); onOpen(s.id); }}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>
+        <button class="icon-btn" aria-label="Delete this game" onClick=${() => deleteGame(api, s.id, !s.over && !!s.vs).then(ok => ok && redraw(n => n + 1))}>🗑</button></div>`)}`}
     ${pick && html`<${DeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
   </main>`;
 }
@@ -126,13 +144,29 @@ function GameRoom({ api, uid, gid, onLeave }) {
   const [doc, setDoc] = useState(undefined);
   const [acts, setActs] = useState([]);
   useEffect(() => api.watchGame(gid, setDoc), [gid]);
-  useEffect(() => api.watchActions(gid, setActs, () => {}), [gid, doc?.uids?.length]);
+  const isPlayer = !!doc?.uids?.includes(uid);
+  const [link, setLink] = useState('ok');
+  useEffect(() => {
+    if (!isPlayer) return;
+    let off = null, dead = false, t = null, tries = 0;
+    const sub = () => {
+      off = api.watchActions(gid, l => { tries = 0; setLink('ok'); setActs(l); }, () => {
+        try { off?.(); } catch {} off = null;
+        if (dead) return;
+        setLink('retry'); t = setTimeout(sub, Math.min(8000, 600 * 2 ** tries++));
+      });
+    };
+    sub();
+    return () => { dead = true; clearTimeout(t); try { off?.(); } catch {} };
+  }, [gid, isPlayer]);
+  // a game that was deleted: off this phone's list too, and any invite to it
+  useEffect(() => { if (doc === null) { forget(gid); api.dropInvite?.(gid).catch(() => {}); } }, [doc === null]);
   const [joinPick, setJoinPick] = useState(false);
   // an invite to this game is used up once I've joined it, or once someone else has
   const full = doc?.uids?.length === 2, host = doc?.uids?.[0] === uid;
   useEffect(() => { if (full && !host) api.dropInvite?.(gid).catch(() => {}); }, [full, host]);
   if (doc === undefined) return html`<main class="tab-online"><p class="muted">Loading the game…</p></main>`;
-  if (doc === null) return html`<main class="tab-online"><p>This game doesn't exist (or you can't open it).</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
+  if (doc === null) return html`<main class="tab-online"><p>This game was deleted, or it doesn't exist.</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
   const me = doc.uids.indexOf(uid);
   if (doc.uids.length < 2) {
     if (me === 0) return html`<main class="tab-online"><h2>Waiting for your rival</h2>
@@ -141,7 +175,8 @@ function GameRoom({ api, uid, gid, onLeave }) {
       <div class="ol-link">${playLink(gid)}</div>
       <div class="row gap"><button class="btn primary" onClick=${() => navigator.share ? navigator.share({ text: `Play Cyberpunk TCG with me in Deckscan:\n${playLink(gid)}` }).catch(() => {}) : navigator.clipboard.writeText(playLink(gid))}>Send link</button>
       <button class="btn" onClick=${() => navigator.clipboard.writeText(playLink(gid))}>Copy link</button></div>
-      <p class="small muted">Your deck: ${doc.decks[0]?.name}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
+      <p class="small muted">Your deck: ${doc.decks[0]?.name}</p><button class="btn" onClick=${onLeave}>Back</button>
+      <button class="btn bad" onClick=${() => deleteGame(api, gid, false, onLeave)}>🗑 Cancel this game</button></main>`;
     const join = async d => {
       goSideways();
       setJoinPick(false);
@@ -157,7 +192,7 @@ function GameRoom({ api, uid, gid, onLeave }) {
   }
   if (me < 0) { return html`<main class="tab-online"><p>This game already started between ${doc.names.join(' and ')}.</p><button class="btn" onClick=${onLeave}>Back</button></main>`; }
   if (doc.v !== ENGINE_V) return html`<main class="tab-online"><p>This game was made with a ${doc.v > ENGINE_V ? 'newer' : 'older'} version of the app. ${doc.v > ENGINE_V ? 'Close and reopen the app to update, then open it again.' : "It can't be continued."}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
-  return html`<${Table} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} onLeave=${onLeave} />`;
+  return html`<${Table} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} link=${link} onLeave=${onLeave} />`;
 }
 
 /** "Invite <name>" for everyone linked through the shared library: the invite pops up in their app. */
@@ -295,7 +330,7 @@ function useFlip(rootRef, g, sig) {
   });
 }
 
-function Table({ api, uid, gid, doc, acts, me, onLeave }) {
+function Table({ api, uid, gid, doc, acts, me, link, onLeave }) {
   const st = useGame(doc, acts, me);
   const g = st?.g;
   const rootRef = useRef(null);
@@ -480,7 +515,7 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
       <button class="btn" aria-label="Game menu" onClick=${() => setSheet('menu')}>≡</button>
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}>📣 Call</button>`}
       ${!box.land && coarse() && sideOn() && html`<button class="btn ol-side-btn" aria-label="Play sideways" onClick=${() => goSideways(true)}>📱↻</button>`}
-      <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${!ask || over ? '' : mine ? hint || 'Your choice ↓' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
+      <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? '⏳ Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice ↓' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
         ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>END TURN</button>`
           : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled>MUST ATTACK</button>` : html`<button class="ol-end wait" disabled>YOUR TURN</button>`)
@@ -503,7 +538,8 @@ function Table({ api, uid, gid, doc, acts, me, onLeave }) {
       <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu</button>
       <button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}>🔗 Copy this game's link</button>
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}>🏳️ Concede</button>`}
-      <button class="btn" onClick=${onLeave}>← Back to online games</button></div></div>`}
+      <button class="btn" onClick=${onLeave}>← Back to online games</button>
+      <button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}>🗑 Delete this game</button></div></div>`}
     ${over && !spots.length && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? '🏆 You win!' : `${R.name} wins`}</h2><p>${g.reason}</p><button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
   </div></main>`;
 }

@@ -30,10 +30,13 @@ FAKE = """
   addEventListener('storage', e => { if (e.key === 'fakefs') notify(); });
   window.__onlineFake = { uid: () => uid, name: () => 'Player ' + uid,
     create: async (id, data) => { const d = read(); d[id] = { doc: data, acts: {} }; write(d); },
-    update: async (id, p) => { const d = read(); Object.assign(d[id].doc, p); write(d); },
+    update: async (id, p) => { const d = read(); const old = d[id].doc.uids; Object.assign(d[id].doc, p); if (p.uids) d[id].srv = { uids: old, until: Date.now() + 700 }; write(d); },
+    deleteGame: async id => { const d = read(); delete d[id]; write(d); },
     // Page B gets every deck's cards in reverse key order, like Firestore did on a real phone (20 Dec 2026 bug).
     watchGame: (id, cb) => { const f = () => { const d = read()[id]?.doc ?? null; if (d && uid === 'B') d.decks = d.decks.map(k => ({ ...k, main: Object.fromEntries(Object.entries(k.main).reverse()) })); cb(d); }; subs.add(f); f(); return () => subs.delete(f); },
-    watchActions: (id, cb) => { const f = () => { const a = read()[id]?.acts || {}; cb(Object.keys(a).sort().map(k => ({ id: k, ...a[k] }))); }; subs.add(f); f(); return () => subs.delete(f); },
+    watchActions: (id, cb, err) => {
+      const g = read()[id], srv = g?.srv && Date.now() < g.srv.until ? g.srv.uids : g?.doc?.uids;
+      if (!srv || !srv.includes(uid)) { window.__denied = (window.__denied || 0) + 1; setTimeout(() => err && err(new Error('permission-denied')), 30); return () => {}; } const f = () => { const a = read()[id]?.acts || {}; cb(Object.keys(a).sort().map(k => ({ id: k, ...a[k] }))); }; subs.add(f); f(); return () => subs.delete(f); },
     people: () => [{ uid: uid === 'A' ? 'B' : 'A', name: 'Player ' + (uid === 'A' ? 'B' : 'A') }],
     invite: async (to, gid, data) => { const d = read(); d.inv = d.inv || {}; d.inv[to] = { ...(d.inv[to] || {}), [gid]: data }; write(d); },
     unInvite: async (to, gid) => { const d = read(); delete d.inv?.[to]?.[gid]; write(d); },

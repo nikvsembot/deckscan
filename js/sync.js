@@ -325,6 +325,23 @@ export async function onlineDb() {
       for (const m of sync.members || []) out.push({ uid: m.uid, name: m.name || (m.email || '').split('@')[0] || 'Friend' });
       return out.filter((p, i) => p.uid !== me && out.findIndex(q => q.uid === p.uid) === i);
     },
+    // Delete a game for both players: every move, then the game itself, in one batch (rules allow players only).
+    deleteGame: id => new Promise((resolve, reject) => {
+      const off = fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), async snap => {
+        off();
+        try {
+          const ids = []; snap.forEach(x => ids.push(x.id));
+          for (let i = 0; i < ids.length; i += 450) {          // a batch holds at most 500 writes
+            const b = fb.writeBatch(fsdb);
+            for (const a of ids.slice(i, i + 450)) b.delete(d('games', id, 'actions', a));
+            if (i + 450 >= ids.length) b.delete(d('games', id));
+            await b.commit();
+          }
+          if (!ids.length) await fb.deleteDoc(d('games', id));
+          resolve();
+        } catch (e) { reject(e); }
+      }, e => { off(); reject(e); });
+    }),
     invite: (to, gid, data) => fb.setDoc(d('playInvites', to, 'items', gid), data),
     unInvite: (to, gid) => fb.deleteDoc(d('playInvites', to, 'items', gid)),
     dropInvite: gid => fb.deleteDoc(d('playInvites', auth.currentUser.uid, 'items', gid)),

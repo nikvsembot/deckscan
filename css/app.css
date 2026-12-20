@@ -1000,3 +1000,5 @@ html.ol-on.ol-land .topbar { display: none; }
 .ol-board[data-land] .ol-spot-in.fight { display: flex; flex-direction: column; text-align: center; }
 .ol-board[data-land] .ol-fcard { width: auto; height: 58vh; }
 .ol-board[data-land] .ol-banners { top: 46%; }
+.ol-game { display: flex; align-items: center; gap: 4px; }
+.ol-game .lib-row { min-width: 0; }
