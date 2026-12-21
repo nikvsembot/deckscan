@@ -68,6 +68,35 @@ function Pic({ id, cls }) {
   return html`<div class=${cx('ol-pic', cls)} style=${{ '--c': COL[c?.c] || '#666' }}>${src ? html`<img src=${src} alt="" loading="lazy" />` : html`<span>${(c?.n || '?').slice(0, 10)}</span>`}</div>`;
 }
 const peek = id => dispatchEvent(new CustomEvent('deckscan:peek', { detail: { card: id } }));
+/** Line icons in the app's own style (24×24, stroke 2), so buttons and numbers read at a glance (21 Dec 2026; the user:
+ *  "u removed … icons from the menu for easier understanding", "I cant see the sell … icon"). */
+const OIP = {
+  cred: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  gigs: 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01',
+  hand: 'M9 3h7a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 6.5L4.7 7.4a1 1 0 0 0-.7 1.2l2.9 10.6a1 1 0 0 0 1.2.7L13 18.6',
+  deck: 'M7 3h10a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3 7v12a2 2 0 0 0 2 2h10',
+  eddies: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 8.8a4 4 0 1 0 0 6.4M7.5 11h5.5M7.5 13.5h5.5',
+  trash: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
+  undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  rotate: 'M10 3H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1zM15 5a6 6 0 0 1 5 6M18 9.5l2 1.5 1.5-2.2M14 21h6a1 1 0 0 0 1-1v-4',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  log: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  sound: 'M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+  mute: 'M11 5L6 9H3v6h3l5 4zM16 9l6 6M22 9l-6 6',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  spotify: 'M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z',
+  voice: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3M8 21h8',
+  table: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  back: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9.5 8l5 8M14.5 8l-5 8',
+  app: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  leave: 'M19 12H5M11 6l-6 6 6 6',
+  again: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+  call: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
+  sell: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v10M8 11l4-4 4 4',
+};
+const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${OIP[n]} /></svg>`;
 /** Sideways (landscape) like Hearthstone: full screen + orientation lock, started from a tap (browsers need one).
  *  Phones only; on by default, switch in the game menu. */
 const coarse = () => matchMedia('(pointer: coarse)').matches;
@@ -76,6 +105,13 @@ const landscape = () => matchMedia('(orientation: landscape) and (max-height: 56
 function goSideways(force) {
   if (!coarse() || (!force && !sideOn())) return;
   const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
+}
+/** The turn button: sideways ⇄ upright. Locking needs full screen on Android, as for goSideways. */
+function turnScreen() {
+  const want = landscape() ? 'portrait' : 'landscape';
+  const lock = () => screen.orientation?.lock?.(want).catch(() => {});
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
@@ -324,30 +360,52 @@ function InviteButtons({ api, uid, gid, doc }) {
 
 /** Keeps a Game in step with the action log. Catches up at once when a game opens; after that the rival's
  *  moves are shown one at a time (so each one can be seen and animated), your own at once. */
+/** Undo (21 Dec 2026; the user: "add back button, back action if made a mistake… who cares its a friends game").
+ *  An undo is an ordinary move { who, ans: { undo: k } }: it takes back every move from position k (in the list of
+ *  moves still standing) on. Both phones rebuild the game from the log without them. The dice and shuffles come from
+ *  the game's seed, so doing the same thing again gives the same result. */
+const isUndo = a => a && a.ans && typeof a.ans === 'object' && !Array.isArray(a.ans) && a.ans.undo != null;
+function standing(list) { const out = []; for (const a of list) { if (isUndo(a)) out.length = Math.min(out.length, a.ans.undo); else out.push(a); } return out; }
 function useGame(doc, acts, me) {
   const ref = useRef(null);
   const timer = useRef(null);
   const [, bump] = useState(0);
   const lib = useMemo(() => ({ cards: db.cardById, scripts: SCRIPTS }), []);
   useEffect(() => {
+    const fresh = () => ({ g: new Game({ seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) }, lib), n: 0, err: null, warm: false, kinds: [], marks: [] });
+    // one standing move: check it, play it, remember what kind of move it was (for Undo) and when (for the log)
+    const apply = (st, a, i) => {
+      if (doc.uids[a.who ?? a.concede] !== a.by) return 'A move came from the wrong player.';
+      if (a.concede != null) { st.g.concede(a.concede); st.kinds.push({ concede: true }); }
+      else if (a.h && a.h !== st.g.stateHash()) return `Your phones got out of step at move ${i + 1}.`;
+      else {
+        const ak = st.g.ask, kind = { who: a.who, type: ak?.type, turnN: st.g.turnN, o: ak?.type === 'main' ? ak.options[a.ans] : null };
+        const e = st.g.act(a.who, a.ans); if (e) return `Move ${i + 1} was refused: ${e}`;
+        st.kinds.push(kind);
+      }
+      st.marks.push({ n: st.g.seq, at: a.at || Date.now() });
+      if (st.g.turnN !== st.turnN) { st.turnN = st.g.turnN; st.turnAt = a.at || Date.now(); }
+      return null;
+    };
     const step = () => {
       timer.current = null;
       let st = ref.current;
-      if (!st || acts.length < st.n || st.err) {   // rebuild from the whole log (also retries after a problem)
-        const setup = { seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) };
-        st = ref.current = { g: new Game(setup, lib), n: 0, err: null, warm: false };
-      }
+      if (!st || acts.length < st.n || st.err) st = ref.current = fresh();   // rebuild from the whole log (also retries after a problem)
       let budget = st.warm ? 1 : Infinity;
       while (st.n < acts.length && budget > 0 && !st.err) {
         const a = acts[st.n];
         if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
-        if (doc.uids[a.who ?? a.concede] !== a.by) { st.err = 'A move came from the wrong player.'; break; }
-        if (a.concede != null) st.g.concede(a.concede);
-        else if (a.h && a.h !== st.g.stateHash()) { st.err = `Your phones got out of step at move ${st.n + 1}.`; break; }
-        else { const e = st.g.act(a.who, a.ans); if (e) { st.err = `Move ${st.n + 1} was refused: ${e}`; break; } }
+        if (isUndo(a)) {
+          if (doc.uids[a.who] !== a.by) { st.err = 'A move came from the wrong player.'; break; }
+          const was = st, rest = standing(acts.slice(0, st.n + 1));
+          st = ref.current = fresh(); st.warm = was.warm;
+          for (const [i, b] of rest.entries()) { const e = apply(st, b, i); if (e) { st.err = e; break; } }
+          st.n = was.n + 1; st.undo = { who: a.who, at: a.at || Date.now(), what: was.kinds[a.ans.undo], seq: (was.undo?.seq || 0) + 1 };
+          if (a.who !== me) budget--;
+          continue;
+        }
+        const e = apply(st, a, st.n); if (e) { st.err = e; break; }
         st.n++;
-        (st.marks = st.marks || []).push({ n: st.g.seq, at: a.at || Date.now() });
-        if (st.g.turnN !== st.turnN) { st.turnN = st.g.turnN; st.turnAt = a.at || Date.now(); }
         if (a.who !== me) budget--;
       }
       st.warm = true;
@@ -475,7 +533,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const [spots, setSpots] = useState([]);
   const [banners, setBanners] = useState([]);
   const [arrow, setArrow] = useState(null);
-  const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), noClick = useRef(0), live = useRef({});
+  const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
   const gigsSeen = useRef([null, null]), otSeen = useRef(false);
   const [, tick] = useState(0);
@@ -500,6 +558,27 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const caughtUp = !!st && st.n === acts.length;
   const mine = !!(g && caughtUp && ask && ask.who === me && sent !== acts.length && !over && !st.err);
   const send = ans => { const h = g.stateHash(); setSent(acts.length); setSheet(null); api.push(gid, acts.length, { by: uid, who: me, ans, h, at: Date.now() }).catch(() => setSent(-1)); };
+  // Undo: your last main move (and whatever followed it in the same turn, the rival's reactions included). Not once
+  // the rival has started their own turn's moves, and not after the game is over.
+  const undoTo = (() => {
+    if (!st || !g || over || !caughtUp || st.err || sent === acts.length || g.phase === 'setup' || g.phase === 'mulligan') return -1;
+    const K = st.kinds; let k = -1;
+    for (let i = K.length - 1; i >= 0; i--) { if (K[i].concede) return -1; if (K[i].who === me && K[i].type === 'main') { k = i; break; } }
+    if (k < 0) return -1;
+    for (let i = k + 1; i < K.length; i++) if (K[i].turnN !== K[k].turnN) return -1;
+    return k;
+  })();
+  const undoLabel = x => { const o = x?.o; if (!o) return 'the last move'; const n = o.uid && g.objs[o.uid] ? g.name(g.o(o.uid)) : '';
+    return { play: `playing ${n}`, legend: `playing ${n}`, solo: `${n} going solo`, sell: `selling ${n}`, attack: `${n}'s attack`, call: 'calling a Legend', act: `${n}'s ability`, end: 'ending the turn' }[o.k] || 'the last move'; };
+  const undo = () => { if (undoTo < 0) return; setSent(acts.length); setSheet(null); sfx('draw'); api.push(gid, acts.length, { by: uid, who: me, ans: { undo: undoTo }, at: Date.now() }).catch(() => setSent(-1)); };
+  useEffect(() => {
+    const u = st?.undo; if (!u || undoSeen.current === u.seq) return;
+    const first = undoSeen.current == null; undoSeen.current = u.seq;
+    if (first && Date.now() - u.at > 15000) return;   // an old undo seen while opening the game
+    const what = u.what?.o ? undoLabel(u.what) : 'a move';
+    if (u.who === me) banner(`Taken back: ${what}`);
+    else { banner(`${g.P[u.who].name.split(' ')[0]} took back ${what}`); sfx('reveal'); buzz(60); }
+  }, [st?.undo?.seq]);
   const banner = t => { const id = Math.random(); setBanners(b => [...b.slice(-2), { id, t }]); setTimeout(() => setBanners(b => b.filter(x => x.id !== id)), 2200); };
   useEffect(() => { setSel([]); setDock(true); }, [ask?.n, mine]);
 
@@ -518,7 +597,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   // what just happened → big card pop-ups (plays, abilities with what they did, fights) and small banners
   useEffect(() => {
     if (!g) return;
-    if (fxSeen.current == null || fxSeen.current > g.fxs.length) { fxSeen.current = g.fxs.length; return; }
+    if (fxSeen.current == null || fxSeen.current > g.fxs.length || fxG.current !== g) { fxG.current = g; fxSeen.current = g.fxs.length; return; }
     const fresh = g.fxs.slice(fxSeen.current); fxSeen.current = g.fxs.length;
     const items = [];
     const linesOf = f => {
@@ -698,15 +777,28 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const lastLog = g.logs.slice(-2).map(l => clean(l.t));
   const canEnd = opts.some(o => o.k === 'end');
   const nothingLeft = canEnd && !opts.some(o => o.k !== 'end' && o.k !== 'sell');
-  const hint = !mine ? '' : ask.type === 'main' ? (!box?.land && box?.width > 560 ? 'Drag a card up to play it. Drag a green-edged Unit onto a target to attack.' : 'Drag up to play, drag green to attack') : '';
+  const hint = !mine ? '' : ask.type === 'main' ? (!box?.land && box?.width > 560 ? 'Drag a card up to play it, or onto Sell here to sell it. Drag a green-edged Unit onto a target to attack.' : 'Drag up to play, drag green to attack') : '';
   const ccls = k => {
     const o = g.objs[k], myOpts = o && o.ctrl === me && o.zone !== 'hand' ? optsFor(k) : [];
     return cx(cls(k), myOpts.some(x => x.o.k === 'attack') && 'can-attack', myOpts.some(x => x.o.k !== 'attack') && 'can-act',
       g.attack?.attacker === k && 'attacking', g.attack?.target === k && 'targeted', drag?.t === k && 'hover');
   };
+  // why one of my Units can't attack right now (21 Dec 2026: El Sombrerón "could not attack next turn": the rival had no
+  // Gigs left and no spent Units, so there was nothing it was allowed to attack, rule 9.3.2)
+  const noAttack = o => {
+    if (!o || o.ctrl !== me || o.zone !== 'field' || g.turn !== me || !mine || ask.type !== 'main' || o.spent) return null;
+    if (opts.some(x => x.k === 'attack' && x.uid === o.uid)) return null;
+    const rn = R.name.split(' ')[0];
+    if (o.lag && !g.lagPerm(o).units && !g.lagPerm(o).gigs) return { text: 'It came onto the field this turn, so it can attack from your next turn (Lag).' };
+    if (!g.canAttackAtAll(o)) return { flag: "Can't attack", text: 'A card effect stops it from attacking right now.' };
+    if (!g.attackTargets(o).length) return { flag: 'No target', text: R.gigs.length
+      ? `None of ${rn}'s Units are spent, and this Unit can only attack Units.`
+      : `Nothing it may attack: ${rn} has no Gigs left and no spent Units. A Unit can only attack a spent rival Unit, or a Gig area with Gigs in it (rule 9.3.2). Ready Units can't be attacked unless a card says so.` };
+    return null;
+  };
   const card = o => { const k = o.uid, c = ccls(k);
-    return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
-  if (globalThis.__onlineFake) globalThis.__olDebug = { ask: mine ? ask : null, boardPick };
+    return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} note=${noAttack(o)?.flag} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
+  if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); }
 
   return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
@@ -721,7 +813,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${st.err && html`<div class="ol-warn">${st.err} The two phones don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game (≡ → Back).</div>`}
     </div>
     <div class="ol-field mine" data-drop="board">${g.units(me).map(card)}${!P.field.length && html`<span class="ol-empty">${hint ? 'Drop cards here to play them' : 'no Units'}</span>`}</div>
-    <${Strip} g=${g} p=${me} me=${me} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} />
+    <${Strip} g=${g} p=${me} me=${me} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} canSell=${opts.some(o => o.k === 'sell')}
+      sell=${drag?.kind === 'play' && opts.some(o => o.k === 'sell' && o.uid === drag.k) ? (drag.zone === 'eddies' ? 'hover' : 'on') : null} />
     <div class="ol-hand" data-drop="hand">${P.hand.map(u => {
       const o = g.o(u), c = g.card(o), playable = opts.some(x => (x.k === 'play' || x.k === 'legend') && x.uid === u);
       return html`<div class=${cx('ol-hcard', playable && 'playable', drag?.k === u && 'lifted')} data-k=${u} data-kind="card" data-owner=${me}
@@ -729,9 +822,12 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
         <${Pic} id=${o.id} /><span class="ol-cost">${c.cost ?? '–'}</span>${c.eddie && html`<span class="ol-eddie">€</span>`}<span class="ol-hname">${c.n}</span></div>`;
     })}${!P.hand.length && html`<span class="ol-empty">empty hand</span>`}</div>
     <div class="ol-bar">
-      <button class="btn" aria-label="Game menu" onClick=${() => setSheet('menu')}>≡</button>
-      ${mine && opts.some(o => o.k === 'call') && html`<button class="btn" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}>Call a Legend</button>`}
-      ${!box.land && coarse() && sideOn() && !(mine && opts.some(o => o.k === 'call')) && html`<button class="btn ol-side-btn" aria-label="Play sideways" onClick=${() => goSideways(true)}>Sideways</button>`}
+      <div class="ol-tools">
+        <button class="btn ol-ib" aria-label="Game menu" title="Game menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /></button>
+        ${undoTo >= 0 && html`<button class="btn ol-ib ol-undo" aria-label=${`Undo ${undoLabel(st.kinds[undoTo])}`} title=${`Undo ${undoLabel(st.kinds[undoTo])}`} onClick=${undo}><${OI} n="undo" /></button>`}
+        ${coarse() && html`<button class="btn ol-ib" aria-label=${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'} title=${box.land ? 'Turn upright' : 'Turn sideways'} onClick=${turnScreen}><${OI} n="rotate" /></button>`}
+      </div>
+      ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
         ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>End turn</button>`
@@ -747,24 +843,26 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${peekId && html`<${BigCard} id=${peekId} />`}
     ${spots[0] && html`<${Spotlight} key=${spots[0].key} g=${g} me=${me} item=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
 
-    ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} send=${send} onClose=${() => setSheet(null)} />`}
+    ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} note=${noAttack(g.objs[sheet.uid])?.text} send=${send} onClose=${() => setSheet(null)} />`}
     ${sheet === 'spotify' && html`<${SpotifySheet} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${PileSheet} g=${g} me=${me} pile=${sheet.pile} p=${sheet.p} onClose=${() => setSheet(null)} />`}
     ${sheet === 'log' && html`<${Story} g=${g} me=${me} marks=${st.marks || []} onClose=${() => setSheet(null)} />`}
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet ol-menu"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
-      <button class="btn" onClick=${() => setSheet('log')}>What happened</button>
-      <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}>${soundOn() ? 'Sounds: on' : 'Sounds: off'}</button>
-      <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}>${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
-      <button class="btn" onClick=${() => setSheet('spotify')}>Cyberpunk music on Spotify</button>
-      <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}>${voiceOn() ? 'Announcer: on' : 'Announcer: off'}</button>
-      <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}>Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
-      <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}>Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
-      ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}>Play sideways: ${sideOn() ? 'on' : 'off'}</button>`}
-      <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}>App menu</button>
-      ${!solo && html`<button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}>Copy this game's link</button>`}
-      ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}>Concede</button>`}
-      <button class="btn" onClick=${onLeave}>Back to online games</button>
-      ${solo ? html`<button class="btn" onClick=${onAgain}>Start the test again</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}>Delete this game</button>`}</div></div>`}
+      ${undoTo >= 0 && html`<button class="btn" onClick=${undo}><${OI} n="undo" /> Undo ${undoLabel(st.kinds[undoTo])}</button>`}
+      <button class="btn" onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
+      ${coarse() && html`<button class="btn" onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
+      <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> ${soundOn() ? 'Sounds: on' : 'Sounds: off'}</button>
+      <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}><${OI} n="music" /> ${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
+      <button class="btn" onClick=${() => setSheet('spotify')}><${OI} n="spotify" /> Cyberpunk music on Spotify</button>
+      <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}><${OI} n="voice" /> ${voiceOn() ? 'Announcer: on' : 'Announcer: off'}</button>
+      <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
+      <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
+      ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
+      <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>
+      ${!solo && html`<button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}><${OI} n="link" /> Copy this game's link</button>`}
+      ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}><${OI} n="flag" /> Concede</button>`}
+      <button class="btn" onClick=${onLeave}><${OI} n="leave" /> Back to online games</button>
+      ${solo ? html`<button class="btn" onClick=${onAgain}><${OI} n="again" /> Start the test again</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}><${OI} n="trash" /> Delete this game</button>`}</div></div>`}
     ${over && !spots.length && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? 'You win' : `${R.name} wins`}</h2><p>${g.reason}</p>
       ${solo ? html`<button class="btn primary big" onClick=${onAgain}>Test again</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
   </div></main>`;
@@ -774,7 +872,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
 /** A card on the table (Unit or Legend). Spent cards turn sideways (with their Gear). Equipped Gear sits tucked
  *  behind the card, peeking out toward the middle of the table with its name (20 Dec 2026; the user: "When i equip
  *  gear i dont see it on the card"). */
-function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK }) {
+function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note }) {
   const c = g.card(o), show = o.up || (o.ctrl === me && o.known);
   const isField = o.zone === 'field';
   const gear = g.gearOf(o), peek = gear.slice(-3);
@@ -789,26 +887,27 @@ function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK }) {
         ${show && isField && html`<span class=${cx('ol-pw', pw > base && 'buff', pw < base && 'nerf')}>${pw}</span>`}
         ${show && !isField && html`<span class="ol-lname">${c.n}${!o.up ? ' (seen)' : ''}</span>`}
         ${isField && html`<span class="ol-uname">${c.n}</span>`}
-        ${(o.lag || o.solo || gear.length > 3) && html`<span class="ol-flags">${o.lag ? html`<i>New</i>` : ''}${o.solo ? html`<i>Solo</i>` : ''}${gear.length > 3 ? html`<i>${gear.length} gear</i>` : ''}</span>`}
+        ${(o.lag || o.solo || gear.length > 3 || note) && html`<span class="ol-flags">${o.lag ? html`<i>New</i>` : ''}${o.solo ? html`<i>Solo</i>` : ''}${note ? html`<i class="warn">${note}</i>` : ''}${gear.length > 3 ? html`<i>${gear.length} gear</i>` : ''}</span>`}
       </div>
     </div>
   </div>`;
 }
 
 /** A player's strip: name and counters (piles the animations fly to), Legends, Gig dice and fixer dice. */
-function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile }) {
+function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sell }) {
   const P = g.P[p], ready = P.eddies.filter(u => !g.o(u).spent).length;
   return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null}>
     <div class="ol-who"><b class="ol-name">${P.name}</b>
       ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-b=${curBacks[p] || 'cp'} data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}</div>
     <div class="ol-stats">
-      <span class="ol-stat cred"><b>${g.cred(p) ?? 0}</b><i>Cred</i></span>
-      <span class=${cx('ol-stat', P.gigs.length >= 6 && 'near')}><b>${P.gigs.length}/7</b><i>Gigs</i></span>
-      <span class="ol-stat"><b>${P.hand.length}</b><i>Hand</i></span>
-      <span class="ol-stat tap" data-pile=${`deck-${p}`} onClick=${() => onPile?.('deck', p)}><b>${P.deck.length}</b><i>Deck</i></span>
-      <span class="ol-stat" data-pile=${`eddies-${p}`} data-drop=${p === me ? 'eddies' : null}><b>${ready}/${P.eddies.length}</b><i>Eddies</i></span>
-      <span class="ol-stat tap" data-pile=${`trash-${p}`} onClick=${() => onPile?.('trash', p)}><b>${P.trash.length}</b><i>Trash</i></span>
+      <span class="ol-stat cred" title="Street Cred"><b><${OI} n="cred" s=${13} />${g.cred(p) ?? 0}</b><i>Cred</i></span>
+      <span class=${cx('ol-stat gig', P.gigs.length >= 6 && 'near')} title="Gigs (7 wins)"><b><${OI} n="gigs" s=${13} />${P.gigs.length}/7</b><i>Gigs</i></span>
+      <span class="ol-stat" title="Cards in hand"><b><${OI} n="hand" s=${13} />${P.hand.length}</b><i>Hand</i></span>
+      <span class="ol-stat tap" data-pile=${`deck-${p}`} title="Deck" onClick=${() => onPile?.('deck', p)}><b><${OI} n="deck" s=${13} />${P.deck.length}</b><i>Deck</i></span>
+      <span class=${cx('ol-stat eds', canSell && 'can-sell')} data-pile=${`eddies-${p}`} data-drop=${p === me ? 'eddies' : null} title=${canSell ? 'Drag a card here to sell it' : 'Eddies ready / all'}><b><${OI} n="eddies" s=${13} />${ready}/${P.eddies.length}</b><i>${canSell ? 'Sell here' : 'Eddies'}</i></span>
+      <span class="ol-stat tap" data-pile=${`trash-${p}`} title="Trash" onClick=${() => onPile?.('trash', p)}><b><${OI} n="trash" s=${13} />${P.trash.length}</b><i>Trash</i></span>
     </div>
+    ${sell && html`<div class=${cx('ol-sellzone', sell === 'hover' && 'hover')} data-drop="eddies"><${OI} n="sell" s=${26} /><b>${sell === 'hover' ? 'Let go to sell' : 'Sell here'}</b><i>+1 Eddie</i></div>`}
     <div class="ol-row">
       <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
       <div class=${cx('ol-gigs', attackT && 'targeted', hover && 'hover', cls(`gigs-${p}`))} data-t=${`gigs-${p}`} onClick=${() => tap(`gigs-${p}`)}>
@@ -963,12 +1062,13 @@ const ACT_LABEL = (g, me, x) => {
   return x.o.k;
 };
 
-function CardSheet({ g, me, uid, opts, send, onClose }) {
+function CardSheet({ g, me, uid, opts, send, onClose, note }) {
   const o = g.o(uid), c = g.card(o), hidden = !o.up && !(o.ctrl === me && (o.zone === 'hand' || o.known));
   const text = db.texts?.cyberpunk?.[o.id] || '';
   return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet">
     <div class="sheet-head"><b class="grow">${hidden ? 'Face-down Legend' : g.name(o)}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
     ${!hidden && html`<div class="ol-cardinfo"><${Pic} id=${o.id} cls="big" /><div class="small">${c.t} · ${c.c} · cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${o.zone === 'field' ? g.power(o) : c.pw}` : ''}${o.spent ? ' · spent' : ''}${o.gear?.length ? html`<br />Gear: ${g.gearOf(o).map(x => g.name(x)).join(', ')}` : ''}${text ? html`<p>${text}</p>` : ''}</div></div>`}
+    ${note && html`<p class="ol-why"><b>Can't attack now.</b> ${note}</p>`}
     ${opts.map(x => html`<button class="btn primary" onClick=${() => { send(x.i); onClose(); }}>${ACT_LABEL(g, me, x)}</button>`)}
     ${opts.some(x => x.o.k === 'play') && html`<p class="small muted">Tip: you can also drag cards from your hand onto the table.</p>`}
     ${!hidden && html`<button class="btn" onClick=${() => { onClose(); peek(o.id); }}>Card page</button>`}
