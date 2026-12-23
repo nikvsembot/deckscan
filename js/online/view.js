@@ -800,7 +800,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} note=${noAttack(o)?.flag} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
   if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); }
 
-  return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok')} ref=${rootRef}
+  return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok', mine && ask.type !== 'main' && dock && 'has-dock')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
     <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u>
       ${mats && html`<div class="ol-mat rv" style=${{ backgroundImage: `url(${mats.rv})` }}></div><div class="ol-mat me" style=${{ backgroundImage: `url(${mats.me})` }}></div>`}</div>
@@ -1092,7 +1092,7 @@ function AskDock({ g, me, ask, send, sel, setSel, boardPick, open, setOpen }) {
   else if (ask.type === 'yesno' && g.phase === 'mulligan') body = html`
     <div class="ol-dock-cards">${g.P[me].hand.map(u => html`<div class="ol-dcard" data-pv=${g.o(u).id}><${Pic} id=${g.o(u).id} /><span class="small">${g.card(g.o(u)).n}</span></div>`)}</div>
     <div class="ol-dock-btns"><button class="btn primary" onClick=${() => send(false)}>Keep these</button><button class="btn" onClick=${() => send(true)}>Mulligan (draw 6 new)</button></div>`;
-  else if (ask.type === 'yesno') body = html`${showRow}<div class="ol-dock-btns"><button class="btn primary" onClick=${() => send(true)}>Yes</button><button class="btn" onClick=${() => send(false)}>No</button></div>`;
+  else if (ask.type === 'yesno') body = html`${showRow}<div class="ol-dock-btns ol-dock-go"><button class="btn primary" onClick=${() => send(true)}>Yes</button><button class="btn" onClick=${() => send(false)}>No</button></div>`;
   else if (ask.type === 'number') body = html`<div class="ol-nums">${Array.from({ length: ask.max - ask.min + 1 }, (_, k) => ask.min + k).map(n => html`<button class="btn primary" onClick=${() => send(n)}>${n}</button>`)}</div>`;
   else if (ask.type === 'pick') {
     const one = ask.min === 1 && ask.max === 1;
@@ -1106,7 +1106,7 @@ function AskDock({ g, me, ask, send, sel, setSel, boardPick, open, setOpen }) {
         const o = g.o(x), hid = ask.hidden || (!o.up && o.zone === 'legends' && !(o.ctrl === me && o.known));
         return html`<button class=${cx('ol-dcard', sel.includes(i) && 'on')} data-pv=${hid ? null : o.id} onClick=${() => toggle(i)}>${hid ? html`<${Back} p=${o.owner} />` : html`<${Pic} id=${o.id} />`}<span class="small">${hid ? `Legend ${i + 1}` : `${g.card(o).n}${o.zone === 'field' ? ` · ${g.power(o)}` : ''}`}</span></button>`;
       })}</div>`}
-      ${!(one && (boardPick || labelled.length === ask.from.length)) && html`<div class="ol-dock-btns"><button class="btn primary" disabled=${!okCount} onClick=${() => send(sel)}>${ask.min === 0 && !sel.length ? 'None' : 'Confirm'}</button></div>`}`;
+      ${!(one && (boardPick || labelled.length === ask.from.length)) && html`<div class="ol-dock-btns ol-dock-go"><button class="btn primary" disabled=${!okCount} onClick=${() => send(sel)}>${ask.min === 0 && !sel.length ? 'None' : 'Confirm'}</button></div>`}`;
   }
   return html`<div class=${cx('ol-dock', boardPick && 'slim')}>${head}${body}</div>`;
 }

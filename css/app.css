@@ -1294,3 +1294,15 @@ html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
 
 .ol-flags i.warn { background: var(--bad); border-color: var(--bad); color: #fff; }
 .ol-why { margin: 4px 0 8px; padding: 8px 10px; border-left: 3px solid var(--bad); background: var(--panel2); font-size: 13.5px; line-height: 1.4; }
+
+/* Choices panel never hides its own button (23 Dec 2026; the user: after some cards the panel got "soo big that i cant
+   press anything else" and he had to turn the phone round and back. Seen with Dexter DeShawn's "Adjust a Gig": every die
+   as a button filled the screen sideways and pushed None/Confirm below the edge.) */
+.ol-dock-head { position: sticky; top: -8px; z-index: 2; background: var(--panel); margin: -8px -10px 0; padding: 8px 10px 2px; }
+.ol-dock > .ol-dock-go { position: sticky; bottom: calc(-10px - env(safe-area-inset-bottom)); z-index: 2; background: var(--panel); margin: 6px -10px calc(-10px - env(safe-area-inset-bottom)); padding: 6px 10px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.ol-dock.slim .ol-dock-btns.chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.ol-dock.slim .ol-dock-btns.chips::-webkit-scrollbar { display: none; }
+.ol-dock.slim .ol-dock-btns.chips .btn { flex: none; min-height: 36px; padding: 0 10px; font-size: 13px; }
+.ol-board[data-land] .ol-dock.slim { max-height: 50%; }
+.ol-board[data-land] .ol-dock { max-height: calc(100% - 12px); }
+.ol-board.has-dock .ol-banners, .ol-board[data-land].has-dock .ol-banners { top: 18%; }
