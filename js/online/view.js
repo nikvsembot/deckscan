@@ -122,8 +122,15 @@ function turnScreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
-function leaveSideways() { try { screen.orientation?.unlock?.(); } catch {} if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
+function leaveSideways() { homeOrientation(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
 const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/** Outside a game (23 Dec 2026; the user wanted the whole app sideways on tablets): the installed app may now turn
+ *  (manifest "orientation": "any"). Tablets (shorter screen side 600+ px: Galaxy Tab, iPads) turn freely; phones
+ *  stay upright outside Play online, as before. iPads ignore locking, which is fine. */
+const isTablet = () => Math.min(screen.width, screen.height) >= 600;
+export function homeOrientation() {
+  try { if (isTablet()) screen.orientation?.unlock?.(); else if (inApp()) screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
+}
 
 /** Invites to online games that are waiting for me (listened to app-wide for the ☰ badge and a toast). */
 export const invites = { list: [], subs: new Set(), on(f) { this.subs.add(f); return () => this.subs.delete(f); }, set(l) { this.list = l; this.subs.forEach(f => f(l)); } };

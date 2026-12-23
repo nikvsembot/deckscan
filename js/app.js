@@ -1,4 +1,4 @@
-import { OnlineView, parsePlay, invites, watchInvites } from './online/view.js';
+import { OnlineView, parsePlay, invites, watchInvites, homeOrientation } from './online/view.js';
 import { html, render, useState, useEffect, useMemo, useRef, useCallback } from '../vendor/ui.mjs';
 import {
   db, loadData, loadMatcher, cardOf, fullName, setName, setShort, prLabel, price, eur, cmLink, cheapest, pricesDate,
@@ -2970,9 +2970,16 @@ const TAB_NAME = Object.fromEntries(TABS);
 // The side menu (☰, like the chat list in the Claude app): sections in groups.
 const MENU = [['Collection', ['scan', 'packs', 'library', 'prices']], ['Play', ['decks', 'game', 'online', 'rules', 'chats']], ['More', ['news', 'settings']]];
 const WIDE = '(min-width: 1024px)';   // wide screens keep the menu open at the side
+// While the physical Game board is up (html.g-board), even a wide screen acts like a phone: the board gets the whole
+// screen (a tablet lies between two players) and ≡ → App menu slides the menu in (23 Dec 2026, tablets).
+const isWide = () => matchMedia(WIDE).matches && !document.documentElement.classList.contains('g-board');
 function useWide() {
-  const [w, setW] = useState(() => matchMedia(WIDE).matches);
-  useEffect(() => { const m = matchMedia(WIDE), h = () => setW(m.matches); m.addEventListener('change', h); return () => m.removeEventListener('change', h); }, []);
+  const [w, setW] = useState(isWide);
+  useEffect(() => {
+    const m = matchMedia(WIDE), h = () => setW(isWide()); m.addEventListener('change', h);
+    const mo = new MutationObserver(h); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => { m.removeEventListener('change', h); mo.disconnect(); };
+  }, []);
   return w;
 }
 /** Anything open on top of the screen (card page, picture, game picker…) — then an edge swipe doesn't open the menu. */
@@ -3023,6 +3030,8 @@ function hashTab() {
   return TABS.some(x => x[0] === t) ? t : null;
 }
 
+// the app may turn on tablets; phones stay upright outside a game (an online game turns the screen itself)
+if (!/^#(online|play)/.test(location.hash)) homeOrientation();
 function App() {
   const s = useStore();
   const game = useGame(s);
@@ -3112,7 +3121,7 @@ function App() {
     let sx = null, sy = 0, mode = '';
     const ts = e => {
       sx = null;
-      if (e.touches.length !== 1 || matchMedia(WIDE).matches) return;
+      if (e.touches.length !== 1 || isWide()) return;
       const t = e.touches[0];
       if (nav.current.isOpen) mode = 'close';
       else if (t.clientX <= 24 && !overlayOpen()) mode = 'open';

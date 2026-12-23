@@ -1484,3 +1484,29 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-board[data-desk] .ol-slot.small { --ch: clamp(60px, 10.5vh, 116px); }
 .ol-board[data-desk] .ol-gigs { min-height: 40px; }
 .ol-board[data-desk] .ol-stats { row-gap: 6px; }
+
+/* Tablets sideways and PCs (23 Dec 2026; the user: "a tablet version so entire app can be sideways… Samsung tablet 11…
+   also any like ipads"). From 1180 px wide (iPad 11" sideways, Galaxy Tab, PCs) pages use the width: lists of cards,
+   decks, prices and news go in two columns, Settings in two columns. Lists inside sheets stay one column. */
+@media (min-width: 1180px) {
+  .app.wide .page { max-width: 1180px; }
+  .app.wide .page.rules-page, .app.wide .page.chats-page { max-width: 980px; }
+  .app.wide .page .list:not(.sheet .list):has(> .lib-row, > .deck-card, > .pr-row, > .list-row, > .deck-open, > .box-row) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .app.wide .page .news-feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .app.wide .page.settings { column-count: 2; column-gap: 16px; }
+  .app.wide .page.settings > * { break-inside: avoid; }
+}
+@media (min-width: 1180px) { .app.wide .page.g-setup, .app.wide .page.packs-page { max-width: 900px; } }
+/* Play online upright on a tablet (700+ px wide): bigger cards, hand, dice and numbers to use the screen */
+@media (min-width: 700px) and (orientation: portrait) {
+  .ol-board:not([data-land]) { --cw: 104px; --ch: 146px; }
+  .ol-board:not([data-land]) .ol-slot.small { --cw: 54px; --ch: 76px; }
+  .ol-board:not([data-land]) .ol-hand { height: 186px; }
+  .ol-board:not([data-land]) .ol-hcard { width: 116px; height: 162px; }
+  .ol-board:not([data-land]) .ol-die { width: 40px; height: 44px; } .ol-board:not([data-land]) .ol-die b { font-size: 19px; }
+  .ol-board:not([data-land]) .ol-who b.ol-name { font-size: 18px; }
+  .ol-board:not([data-land]) .ol-stat b { font-size: 18px; } .ol-board:not([data-land]) .ol-stat i { font-size: 11.5px; }
+  .ol-board:not([data-land]) .ol-pw, .ol-board:not([data-land]) .ol-cost { min-width: 26px; height: 26px; font-size: 16px; }
+  .ol-board:not([data-land]) .ol-end { min-width: 170px; height: 60px; font-size: 17px; }
+  .ol-board:not([data-land]) .ol-fdie { font-size: 12px; padding: 1px 7px; }
+}
