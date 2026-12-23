@@ -1489,14 +1489,14 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
    also any like ipads"). From 1180 px wide (iPad 11" sideways, Galaxy Tab, PCs) pages use the width: lists of cards,
    decks, prices and news go in two columns, Settings in two columns. Lists inside sheets stay one column. */
 @media (min-width: 1180px) {
-  .app.wide .page { max-width: 1180px; }
-  .app.wide .page.rules-page, .app.wide .page.chats-page { max-width: 980px; }
+  .app.wide .page { max-width: 1152px; }
+  .app.wide .page.rules-page, .app.wide .page.chats-page { max-width: 952px; }
   .app.wide .page .list:not(.sheet .list):has(> .lib-row, > .deck-card, > .pr-row, > .list-row, > .deck-open, > .box-row) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .app.wide .page .news-feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .app.wide .page.settings { column-count: 2; column-gap: 16px; }
   .app.wide .page.settings > * { break-inside: avoid; }
 }
-@media (min-width: 1180px) { .app.wide .page.g-setup, .app.wide .page.packs-page { max-width: 900px; } }
+@media (min-width: 1180px) { .app.wide .page.g-setup, .app.wide .page.packs-page { max-width: 872px; } }
 /* Play online upright on a tablet (700+ px wide): bigger cards, hand, dice and numbers to use the screen */
 @media (min-width: 700px) and (orientation: portrait) {
   .ol-board:not([data-land]) { --cw: 104px; --ch: 146px; }
@@ -1529,3 +1529,4 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-board[data-desk] .ol-hand.choosing .ol-hcard:hover { transform: translateY(-10px); z-index: 3; }
 .ol-board[data-desk] .ol-hand.choosing .ol-hcard:not(.playable):hover .ol-pic { filter: none; }
 .ol-board .ol-hand .ol-hcard.lifted { opacity: .25; }
+.ol-game > .icon-btn { width: auto; min-width: 44px; padding: 0 10px; font-size: 14px; flex: none; }

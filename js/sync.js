@@ -3,6 +3,7 @@
 import { FIREBASE_CONFIG, GOOGLE_CLIENT_ID } from './config.js';
 import { store } from './store.js';
 import { attachBuys } from './packs.js';
+import { attachUser } from './usersync.js';
 
 let fb = null, auth = null, fsdb = null, unsubs = [];
 let fsReadyResolve; const fsReady = new Promise(r => { fsReadyResolve = r; });   // Firestore started (or failed: null)
@@ -191,6 +192,15 @@ async function attach(user) {
     put: rec => fb.setDoc(fb.doc(fsdb, ...own, 'buys', rec.id), rec).catch(() => {}),
     del: id => fb.deleteDoc(fb.doc(fsdb, ...own, 'buys', id)).catch(() => {}),
   }, user.uid));
+  // Saved Claude chats, online games, online record and table settings (js/usersync.js): also always this account's own.
+  const metaOnline = fb.doc(fsdb, ...own, 'meta', 'online');
+  unsubs.push(attachUser({
+    listen: (col, cb) => fb.onSnapshot(fb.collection(fsdb, ...own, col), { includeMetadataChanges: true }, snap => { const l = []; snap.forEach(d => l.push({ ...d.data(), id: d.id })); cb(l, snap.metadata.fromCache); }, () => {}),
+    put: (col, rec) => fb.setDoc(fb.doc(fsdb, ...own, col, rec.id), rec),
+    del: (col, id) => fb.deleteDoc(fb.doc(fsdb, ...own, col, id)),
+    listenPrefs: cb => fb.onSnapshot(metaOnline, { includeMetadataChanges: true }, snap => cb(snap.exists() ? snap.data() : null, snap.metadata.fromCache), () => {}),
+    putPrefs: p => fb.setDoc(metaOnline, p, { merge: true }),
+  }, user.uid));
   // Hosting: the invite settings and who has joined (users/{me}/meta/libShare = { code, name }, users/{me}/members/{uid}).
   unsubs.push(fb.onSnapshot(fb.doc(fsdb, ...own, 'meta', 'libShare'), snap => {
     const x = snap.exists() ? snap.data() : null;
@@ -312,7 +322,16 @@ export async function onlineDb() {
     name: () => auth?.currentUser?.displayName || auth?.currentUser?.email?.split('@')[0] || 'Player',
     create: (id, data) => fb.setDoc(d('games', id), data),
     update: (id, patch) => fb.setDoc(d('games', id), patch, { merge: true }),
-    watchGame: (id, cb, err) => fb.onSnapshot(d('games', id), s => cb(s.exists() ? s.data() : null), err || (() => cb(null))),
+    // null = the game is gone. Only the server can say that: offline, a game from another device just isn't here yet.
+    watchGame: (id, cb, err) => {
+      let last;
+      return fb.onSnapshot(d('games', id), { includeMetadataChanges: true }, s => {
+        if (!s.exists() && s.metadata.fromCache) return;
+        const x = s.exists() ? s.data() : null, key = JSON.stringify(x);
+        if (key === last) return;   // only the "from the offline copy" mark changed
+        last = key; cb(x);
+      }, err || (() => { if (auth?.currentUser) cb(null); }));
+    },
     // Only moves the server has confirmed: a write it refuses (e.g. two taps racing for the same move number)
     // briefly shows up locally before it's rolled back, and must never reach the game.
     watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), { includeMetadataChanges: true }, s => { const list = []; s.forEach(x => { if (!x.metadata.hasPendingWrites) list.push({ id: x.id, ...x.data() }); }); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),

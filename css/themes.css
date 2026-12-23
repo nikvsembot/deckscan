@@ -384,6 +384,13 @@ h3, h4 { position: relative; width: fit-content; font-family: var(--font-label);
   border-radius: var(--plate-r); text-shadow: var(--plate-shadow); }
 h3 { font-size: 14px; margin: 20px 0 10px; }
 h3::after, h4::after { content: var(--plate-tail); position: absolute; left: 100%; bottom: 0; width: 100vw; height: 1px; background: var(--frame); pointer-events: none; }
+/* a heading beside a button: the plate hugs its words and has no line running through the button */
+.row > h4.grow { flex: 0 1 auto; margin-right: auto; } .row > h4::after { display: none; }
+/* wide screens: the page's edge is the edge of its boxes, so heading lines stop there (23 Dec 2026) */
+@media (min-width: 1024px) {
+  .app.wide .page { padding-left: 0; padding-right: 0; width: calc(100% - 28px); }
+  .app.wide main main.page { margin-left: auto; margin-right: auto; }   /* Play online: a main inside a main got the menu's margin twice */
+}
 h4 .muted { color: inherit; opacity: .7; text-transform: none; letter-spacing: 0; }
 .label { font-family: var(--font-label); font-weight: var(--label-weight); letter-spacing: var(--label-track); text-transform: var(--label-case); }
 .total, .big-num, .last .price { font-family: var(--font-head); color: var(--total-color); text-shadow: var(--total-shadow); }

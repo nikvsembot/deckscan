@@ -511,7 +511,7 @@ function CardRules({ c, onTag }) {
           prevModel=${[...thread].reverse().find(x => x.role === 'assistant')?.model} />
         <button class="btn primary ask-btn" disabled=${busy} onClick=${askInApp}>${busy ? 'Thinking…' : 'Ask'}</button>
         <p class="small muted">Claude checks the exact text of every card you mention${game === 'cyberpunk' ? ' and the official rules' : ' and its official rulings'}.${spent ? ` Spent here: ≈ ${money(spent)}.` : ''}</p>
-        ${chatId && html`<p class="small muted">Saved on this phone — <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button>.</p>`}`
+        ${chatId && html`<p class="small muted">Saved — <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button>.</p>`}`
       : html`<a class="btn primary ask-btn" href=${'https://claude.ai/new?q=' + encodeURIComponent(prompt)} target="_blank" rel="noopener" onClick=${() => { navigator.clipboard?.writeText(prompt).catch(() => {}); setAsked(true); }}>Ask Claude <${Icon} name="ext" size="14" /></a>
         <p class="small muted">${asked ? 'The question is also copied — if Claude opens with an empty box, just paste it.' : 'Opens Claude with the card and your question (no extra cost). For answers right here, add an API key in Settings.'}</p>`}`;
 }
@@ -2297,12 +2297,12 @@ let pendingChat = null;  // id of a saved chat to open in Ask (from a card page,
 const chatDate = t => { const d = new Date(t); return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; };
 const money = x => `$${x < 0.01 ? x.toFixed(4) : x < 0.1 ? x.toFixed(3) : x.toFixed(2)}`;   // Haiku answers cost a fraction of a cent
 
-/** ☰ → Saved chats: every in-app answer is saved on this device (js/asks.js). Tap one to read it again (free) or ask a follow-up in Rules → Ask. */
+/** ☰ → Saved chats: every in-app answer is saved (js/asks.js, synced per account by js/usersync.js). Tap one to read it again (free) or ask a follow-up in Rules → Ask. */
 function ChatsView() {
   const open = c => { pendingChat = c.id; openRules({ view: 'ask' }); };
   return html`<div class="page chats-page">
     <h2>Saved chats</h2>
-    <p class="small muted">Every answer Claude gives in the app — in Rules → Ask and on card pages — is kept here, on this phone only. Tap a chat to read it again (free) or ask a follow-up.</p>
+    <p class="small muted">Every answer Claude gives in the app — in Rules → Ask and on card pages — is kept here${sync.user ? ', on all your devices' : ' on this device (sign in to have them on all your devices)'}. Tap a chat to read it again (free) or ask a follow-up.</p>
     <button class="btn primary" onClick=${() => openRules({ view: 'ask' })}><${Icon} name="ask" size="16" /> Ask a new question</button>
     <${ChatList} onOpen=${open} />
   </div>`;
@@ -2326,7 +2326,7 @@ function ChatList({ onOpen }) {
   const time = t => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return html`<div class="chat-wrap">
     ${!list.length ? html`<p class="muted">No saved chats yet.${aiKey() ? '' : ' They’re saved when Claude answers inside the app, which needs an API key (Settings → Claude answers in the app).'}</p>`
-    : html`<p class="small muted">${list.length} ${list.length === 1 ? 'chat' : 'chats'} on this phone · ≈ ${money(total)} spent on them in all.</p>
+    : html`<p class="small muted">${list.length} ${list.length === 1 ? 'chat' : 'chats'} · ≈ ${money(total)} spent on them in all.</p>
       ${list.length > 4 && html`<input class="input chat-find" type="search" placeholder="Find a chat: card or words…" value=${find} onInput=${e => setFind(e.target.value)} />`}
       ${games.length > 1 && html`<div class="chips">${[['all', 'All'], ...games.map(g => [g, gameName(g)])].map(([k, l]) => html`<button class=${cx('chip', gf === k && 'on')} onClick=${() => setGf(k)}>${l}</button>`)}</div>`}
       ${!shown.length && html`<p class="muted small">No chat matches “${find}”.</p>`}
@@ -2346,7 +2346,7 @@ function ChatList({ onOpen }) {
         </div>`;
       })}</div>`)}
       <button class="btn small danger chat-clear" onClick=${() => setClear(true)}>Delete all saved chats…</button>`}
-    ${clear && html`<${Confirm} text=${`Delete all ${list.length} saved chats from this phone? This can't be undone.`} yes="Delete all" onYes=${() => { clearChats(); setClear(false); }} onClose=${() => setClear(false)} />`}
+    ${clear && html`<${Confirm} text=${`Delete all ${list.length} saved chats${sync.user ? ' from all your devices' : ''}? This can't be undone.`} yes="Delete all" onYes=${() => { clearChats(); setClear(false); }} onClose=${() => setClear(false)} />`}
   </div>`;
 }
 
@@ -2833,7 +2833,7 @@ function AskView({ embedded = false, seed = null }) {
       <div class="row"><span class="label grow">Your recent chats</span><button class="lk small" onClick=${() => { location.hash = '#chats'; }}>All ${recent.length} ›</button></div>
       ${recent.slice(0, 3).map(c => html`<button class="recent-row" onClick=${() => openChat(c)}><span class="grow recent-q">${chatTitle(c)}</span><span class="small muted">${chatDate(c.upd || c.at)}</span></button>`)}
     </div>`}
-    ${chatId && html`<p class="small muted saved-bar">${opened ? `Saved chat from ${chatDate(opened)}` : 'Saved on this phone'} · <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button></p>`}
+    ${chatId && html`<p class="small muted saved-bar">${opened ? `Saved chat from ${chatDate(opened)}` : 'Saved'} · <button class="lk" onClick=${() => { location.hash = '#chats'; }}>☰ Saved chats</button></p>`}
     <p class="small muted">Add the cards involved and ask what happens. Claude reads the exact text of every card${game === 'cyberpunk' ? ', the official rules and the official rulings' : ' (any Magic card ever printed) and its official rulings'}, then answers short and simple.</p>
     <div class="ask-cards">
       ${names.map(c => html`<span class="chip on ask-card">${fullName(c)}<button aria-label=${'Remove ' + fullName(c)} onClick=${() => setAttached(a => a.filter(x => x !== c.id))}><${Icon} name="x" size="12" /></button></span>`)}
@@ -2851,7 +2851,7 @@ function AskView({ embedded = false, seed = null }) {
       ${(thread.length > 0 || attached.length > 0) && html`<button class="btn" onClick=${reset}>New question</button>`}
     </div>
     <p class="small muted">${hasKey
-      ? `Answered here with your API key.${spent ? ` This conversation: ≈ ${money(spent)}.` : ''} Answers are saved on this phone.`
+      ? `Answered here with your API key.${spent ? ` This conversation: ≈ ${money(spent)}.` : ''} Answers are saved in ☰ Saved chats.`
       : copied ? 'The question (with the cards and rules) is also copied — if Claude opens with an empty box, paste it.'
       : 'Without an API key this opens the Claude app with your question, the cards and the relevant rules (free). For answers right here, add a key in Settings.'}</p>
   </div>`;

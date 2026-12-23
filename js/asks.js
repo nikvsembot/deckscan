@@ -1,8 +1,10 @@
-// Saved Claude chats (in-app answers with an API key). Kept on this device only, like the key itself.
+// Saved Claude chats (in-app answers with an API key). Kept on this device and, when signed in, in your account
+// (js/usersync.js), so they're on all your devices. The API key itself stays on the device.
 // Each chat: { id, game, cards: [card ids], names: [card names in the chat], thread: [{ role, content, model?, auto? }], cost, at, upd, from: 'ask' | 'card' }.
 // Reading a saved chat again is free; a follow-up is a new paid question that includes the earlier ones.
 import { db } from './data.js';
 import { textWords, cardsInText } from './ai.js';
+import { changed, removed, clearedAll } from './usersync.js';
 
 const KEY = 'deckscan.asks', MAX = 200;
 const EVT = 'deckscan:asks';
@@ -33,9 +35,10 @@ export function saveChat(chat) {
   const old = list.find(c => c.id === chat.id);
   const rest = list.filter(c => c.id !== chat.id);
   write([{ at: old?.at || now, ...chat, names: namesOf(chat), upd: now }, ...rest]);
+  changed('claudeChats', chat.id);
 }
-export const deleteChat = id => write(read().filter(c => c.id !== id));
-export const clearChats = () => write([]);
+export const deleteChat = id => { write(read().filter(c => c.id !== id)); removed('claudeChats', id); };
+export const clearChats = () => { const ids = read().map(c => c.id); write([]); clearedAll('claudeChats', ids); };
 export const onChats = fn => { addEventListener(EVT, fn); return () => removeEventListener(EVT, fn); };
 /** The chat's title: its first question. */
 export const chatTitle = c => (c.thread?.find(m => m.role === 'user')?.content || 'Question').replace(/\s+/g, ' ').trim();

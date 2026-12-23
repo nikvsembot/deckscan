@@ -4,6 +4,7 @@ import { html, useState, useEffect, useRef, useMemo } from '../../vendor/ui.mjs'
 import { store } from '../store.js';
 import { db, imageUrl, loadTexts } from '../data.js';
 import { sync, onlineDb } from '../sync.js';
+import { changed, removed, prefsChanged } from '../usersync.js';
 import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
@@ -16,7 +17,7 @@ const rid = n => { const a = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ2
 export const playLink = id => location.origin + location.pathname.replace(/index\.html$/, '') + '#play=' + id;
 export const parsePlay = hash => { const m = String(hash || '').match(/#play=([A-Za-z0-9]{12,40})/); return m ? m[1] : null; };
 const COL = { Red: '#ff4d5a', Blue: '#3d8bff', Green: '#35d07f', Yellow: '#f6e51c' };
-const recordResult = r => { const s = ls.get(); s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); };
+const recordResult = r => { const s = ls.get(); if ((s.results || []).some(x => x.id === r.id && x.res === r.res)) return; s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); changed('onlineResults', r.id); };
 const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
 const THEMES = [['neon', 'Your Look'], ['arasaka', 'Red'], ['rain', 'Blue'], ['badlands', 'Rust'], ['matrix', 'Green']];
 const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
@@ -55,7 +56,7 @@ const myTheme = () => ls.get().theme || 'neon';
 const myBack = () => ls.get().back || 'cp';
 let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
 const Back = ({ p, b }) => { const k = b || curBacks[p] || 'cp'; return html`<span class="ol-back" data-b=${k}><i>${GLYPH[k] || 'CP'}</i></span>`; };
-const remember = (id, patch) => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); s.games.unshift({ id, at: Date.now(), ...patch }); s.games = s.games.slice(0, 20); s.cur = id; ls.set(s); };
+const remember = (id, patch) => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); s.games.unshift({ id, at: Date.now(), ...patch }); s.games = s.games.slice(0, 60); s.cur = id; ls.set(s); changed('onlineGames', id); };
 
 function cardPid(cardId) {
   const prs = db.prByCard.get(cardId) || [];
@@ -143,7 +144,7 @@ export function watchInvites() {
     if (uid && api.watchInvites) invOff = api.watchInvites(l => invites.set(l));
   }).catch(() => {});
 }
-const forget = id => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); if (s.cur === id) delete s.cur; ls.set(s); };
+const forget = id => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); if (s.cur === id) delete s.cur; ls.set(s); removed('onlineGames', id); };
 /** Deletes a game for both players (moves and all). If the database won't (e.g. it's someone else's game), it's
  *  still taken off this phone's list. */
 async function deleteGame(api, id, running, after) {
@@ -178,7 +179,7 @@ export function OnlineView() {
   return html`<${Lobby} api=${api} uid=${uid} onSolo=${d => setSolo({ deck: d, n: 1 })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
 }
 
-/** Table look: your table (only on your phone) and your card back (she sees it on your face-down cards). */
+/** Table look: your table (only you see it, on all your devices) and your card back (she sees it on your face-down cards). */
 function Look({ api, onChange }) {
   const [open, setOpen] = useState(false);
   const [mat, setMat] = useState(undefined);
@@ -194,10 +195,10 @@ function Look({ api, onChange }) {
       setBusy('Saving…'); await api.setMat(m); matCache.set(uid, Promise.resolve(m)); setMat(m); setBusy('');
     } catch (err) { setBusy(''); alert('Could not use that picture: ' + err.message); }
   };
-  const set = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); onChange?.(); };
+  const set = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); prefsChanged(); onChange?.(); };
   return html`<div class="ol-record"><div class="row"><h4 class="grow">Look</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Done' : 'Change'}</button></div>
     <div class="small muted">Table: ${THEMES.find(t => t[0] === myTheme())?.[1]} · Card back: ${BACKS.find(b => b[0] === myBack())?.[1]}</div>
-    ${open && html`<div class="small" style="margin-top:8px">Table (on your phone)</div>
+    ${open && html`<div class="small" style="margin-top:8px">Table (only you see it)</div>
       <div class="ol-themes">${THEMES.map(([k, l]) => html`<button class=${cx('ol-theme', myTheme() === k && 'on')} data-table=${k} onClick=${() => set('theme', k)}><span>${l}</span></button>`)}</div>
       <div class="small" style="margin-top:8px">Card back (she sees it on your face-down cards)</div>
       <div class="ol-backs">${BACKS.map(([k, l]) => html`<button class=${cx('ol-backpick', myBack() === k && 'on')} onClick=${() => set('back', k)}><span class="ol-backprev"><${Back} b=${k} /></span><span class="small">${l}</span></button>`)}</div>
@@ -241,6 +242,8 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   useEffect(() => invites.on(setInv), []);
   const [code, setCode] = useState('');
   const [, redraw] = useState(0);
+  // games, record or table settings arrived from another device
+  useEffect(() => { const f = () => redraw(n => n + 1); addEventListener('deckscan:online-lists', f); return () => removeEventListener('deckscan:online-lists', f); }, []);
   const saved = ls.get().games || [];
   const delAllOver = async () => {
     const over = saved.filter(x => x.over); if (!over.length || !confirm(`Delete ${over.length} finished game${over.length > 1 ? 's' : ''}? It can't be undone.`)) return;
@@ -255,7 +258,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     const id = rid(20);
     try {
       await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deckData(d)], timer: ls.get().timer || 0, backs: [myBack()] });
-      const v = ls.get(); v.lastDeck = d.name; ls.set(v);
+      const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged();
       remember(id, { deck: d.name, host: true }); onOpen(id);
     } catch (e) { alert('Could not create the game: ' + e.message); }
     setBusy(false);
@@ -266,7 +269,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
       <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
     <p class="muted">Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
-    <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); redraw(n => n + 1); }}>${l}</button>`)}</div>
+    <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); prefsChanged(); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
     <${Record} />
     <${Look} api=${api} onChange=${() => redraw(n => n + 1)} />
@@ -285,7 +288,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   </main>`;
 }
 
-/** Your online results (kept on this phone, also after games are deleted): per rival, per deck, the latest few. */
+/** Your online results (kept in your account, also after games are deleted): per rival, per deck, the latest few. */
 function Record() {
   const [open, setOpen] = useState(false);
   const res = ls.get().results || [];
@@ -343,7 +346,7 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
     const join = async d => {
       goSideways();
       setJoinPick(false);
-      { const v = ls.get(); v.lastDeck = d.name; ls.set(v); }
+      { const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged(); }
       try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
     };
@@ -587,7 +590,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const over = g?.winner != null;
   const sawEnd = useRef(null);
   useEffect(() => {
-    if (!solo) remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over });
+    if (!solo) remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over: g ? over : !!(ls.get().games || []).find(x => x.id === gid)?.over });
     if (sawEnd.current === null && g) sawEnd.current = over;   // already over when opened: no fanfare
     if (!over || !g) return;
     const res = g.winner === me ? 'W' : g.winner === 'tie' ? 'T' : 'L';
@@ -948,8 +951,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}><${OI} n="music" /> ${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
       <button class="btn" onClick=${() => setSheet('spotify')}><${OI} n="spotify" /> Cyberpunk music on Spotify</button>
       <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}><${OI} n="voice" /> ${voiceOn() ? 'Announcer: on' : 'Announcer: off'}</button>
-      <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
-      <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
+      <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); prefsChanged(); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
+      <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); prefsChanged(); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
       ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
       ${!box.desk && html`<button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>`}
       ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn" onClick=${() => { setSheet(null); toggleFull(); }}><${OI} n="full" /> ${fullOn() ? 'Leave full screen' : 'Full screen'}</button>`}
