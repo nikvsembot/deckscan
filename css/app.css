@@ -1306,3 +1306,61 @@ html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
 .ol-board[data-land] .ol-dock.slim { max-height: 50%; }
 .ol-board[data-land] .ol-dock { max-height: calc(100% - 12px); }
 .ol-board.has-dock .ol-banners, .ol-board[data-land].has-dock .ol-banners { top: 18%; }
+
+/* ───────── Play online on PC (23 Dec 2026; the user: "Love the phone version. Now pc"). The sideways phone layout,
+   scaled to the whole window: the app's side menu and top bar step aside while a game is open (≡ → Back to online
+   games brings them back). Sizes follow the window height, so 1366×768 and 1920×1080 both fill nicely. ───────── */
+html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
+.ol-board[data-desk] {
+  --side: clamp(300px, 23vw, 430px); --rail: clamp(118px, 9vw, 160px);
+  --ch: clamp(118px, 20vh, 250px); --cw: calc(var(--ch) * .714); --hh: clamp(118px, 19vh, 230px);
+  grid-template-columns: var(--side) minmax(0, 1fr) var(--rail); grid-template-rows: 1fr auto 1fr calc(var(--hh) + 18px);
+  gap: 6px 10px; padding: 8px 10px; }
+.ol-board[data-desk] .ol-strip { padding: 10px 12px; gap: 8px; }
+.ol-board[data-desk] .ol-who b.ol-name { font-size: 19px; }
+.ol-board[data-desk] .ol-stat b { font-size: 19px; gap: 4px; } .ol-board[data-desk] .ol-stat i { font-size: 11.5px; }
+.ol-board[data-desk] .ol-stat b .ol-ic { width: 15px; height: 15px; }
+.ol-board[data-desk] .ol-row { gap: 8px 10px; }
+.ol-board[data-desk] .ol-slot.small { --ch: clamp(66px, 11.5vh, 124px); --cw: calc(var(--ch) * .714); }
+.ol-board[data-desk] .ol-legends { gap: 6px; }
+.ol-board[data-desk] .ol-die { width: 40px; height: 44px; } .ol-board[data-desk] .ol-die b { font-size: 19px; } .ol-board[data-desk] .ol-die i { font-size: 10px; }
+.ol-board[data-desk] .ol-gigs { gap: 5px; }
+.ol-board[data-desk] .ol-fdie { font-size: 12px; padding: 1px 7px; }
+.ol-board[data-desk] .ol-rback { width: 14px; height: 20px; margin-left: -4px; }
+.ol-board[data-desk] .ol-field { padding: 26px 10px 6px; gap: 12px; }
+.ol-board[data-desk] .ol-field.rival { padding: 6px 10px 26px; }
+.ol-board[data-desk] .ol-uname, .ol-board[data-desk] .ol-lname, .ol-board[data-desk] .ol-hname { font-size: 12px; }
+.ol-board[data-desk] .ol-pw { min-width: 26px; height: 26px; font-size: 16px; }
+.ol-board[data-desk] .ol-flags i { font-size: 11px; line-height: 16px; padding: 0 5px; }
+.ol-board[data-desk] .ol-mid { padding: 6px 14px; }
+.ol-board[data-desk] .ol-status { font-size: 16px; } .ol-board[data-desk] .ol-log { font-size: 14px; }
+.ol-board[data-desk] .ol-hand { padding: 10px 12px 0; gap: 8px; }
+.ol-board[data-desk] .ol-hcard { width: calc(var(--hh) * .714); height: var(--hh); transition: transform .14s ease, box-shadow .14s ease; }
+.ol-board[data-desk] .ol-hcard:hover { transform: translateY(-10px); z-index: 3; }
+.ol-board[data-desk] .ol-cost { min-width: 26px; height: 26px; font-size: 16px; }
+.ol-board[data-desk] .ol-hcard.playable, .ol-board[data-desk] .ol-slot.can-attack { cursor: grab; }
+.ol-board[data-desk].dragging, .ol-board[data-desk].dragging * { cursor: grabbing !important; }
+.ol-board[data-desk] .ol-bar { gap: 10px; padding: 8px 0 8px 10px; }
+.ol-board[data-desk] .ol-tools { gap: 6px; flex-wrap: wrap; }
+.ol-board[data-desk] .ol-bar .btn.ol-ib { width: 40px; min-height: 40px; }
+.ol-board[data-desk] .ol-bar .ol-hint { font-size: 12.5px; -webkit-line-clamp: 5; }
+.ol-board[data-desk] .ol-end { height: 104px; font-size: 19px; }
+.ol-key { display: block; margin-top: 3px; font-family: var(--font-text); font-size: 11px; font-weight: 400; opacity: .7; letter-spacing: .04em; }
+.ol-board[data-desk] .ol-dock { left: calc(var(--side) + 10px + (100% - var(--side) - var(--rail) - 20px) / 2); width: min(860px, calc(100% - var(--side) - var(--rail) - 48px)); max-height: 70%; }
+.ol-board[data-desk] .ol-dock.slim { max-height: 40%; }
+.ol-board[data-desk] .ol-dcard { width: 104px; } .ol-board[data-desk] .ol-dcard .ol-pic, .ol-board[data-desk] .ol-dcard .ol-back { height: 146px; }
+.ol-board[data-desk] .ol-dock-head b, .ol-board[data-desk] .ol-dock-head { font-size: 16px; }
+.ol-board[data-desk] .ol-sellzone b { font-size: 19px; }
+.ol-board[data-desk] .ol-banners { top: 40%; } .ol-board[data-desk].has-dock .ol-banners { top: 14%; }
+.ol-board[data-desk] .ol-banner { font-size: 15px; padding: 8px 14px; }
+.ol-board[data-desk] .ol-bigpic { height: 80vh; }
+/* the card under the mouse, big, beside the board */
+.ol-hovcard { position: absolute; z-index: 85; top: 50%; width: min(clamp(220px, 21vw, 340px), calc((100vh - 220px) * .714)); transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none; animation: olfade .12s; }
+.ol-hovcard.right { right: calc(var(--rail) + 24px); } .ol-hovcard.left { left: calc(var(--side) + 24px); }
+.ol-hovcard .ol-bigpic { width: 100%; height: auto; }
+.ol-hovcard .ol-bigtext { background: var(--panel); border-color: var(--line); font-size: 13.5px; line-height: 1.4; max-height: 30vh; overflow: hidden; }
+.ol-board[data-desk] .ol-gigs { flex: 1 1 100%; order: 1; min-height: 46px; }
+.ol-board[data-desk] .ol-fixer { order: 2; }
+.ol-board[data-desk] .ol-hovcard .ol-bigpic { width: 100%; height: auto; aspect-ratio: 63 / 88; }
+.ol-hovcard .ol-bigtext { text-align: left; }

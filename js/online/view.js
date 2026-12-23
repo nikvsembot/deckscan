@@ -95,6 +95,7 @@ const OIP = {
   again: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
   call: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
   sell: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v10M8 11l4-4 4 4',
+  full: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
 };
 const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${OIP[n]} /></svg>`;
 /** Sideways (landscape) like Hearthstone: full screen + orientation lock, started from a tap (browsers need one).
@@ -102,6 +103,11 @@ const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} vie
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 const sideOn = () => ls.get().side !== false;
 const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+/** PC (and big tablets held sideways): the sideways phone layout, scaled up to the whole window (23 Dec 2026;
+ *  the user: "Love the phone version. Now pc"). */
+const desk = () => matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 600px)').matches;
+const fullOn = () => !!document.fullscreenElement;
+const toggleFull = () => { try { fullOn() ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {} };
 function goSideways(force) {
   if (!coarse() || (!force && !sideOn())) return;
   const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
@@ -250,7 +256,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     <h2>Play online</h2>
     ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
       <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
-    <p class="muted">Cyberpunk TCG against a friend on their own phone, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
+    <p class="muted">Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
     <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
@@ -428,8 +434,10 @@ function useBoardBox() {
   const [box, setBox] = useState(null);
   useEffect(() => {
     const f = () => {
-      document.documentElement.classList.toggle('ol-land', landscape());
-      if (landscape()) return setBox({ top: 0, left: 0, width: innerWidth, land: true });
+      const d = desk();
+      document.documentElement.classList.toggle('ol-land', landscape() || d);
+      document.documentElement.classList.toggle('ol-desk', d);
+      if (landscape() || d) return setBox({ top: 0, left: 0, width: innerWidth, land: true, desk: d });
       const tb = document.querySelector('.topbar'), m = document.querySelector('main');
       const top = tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
       const r = m ? m.getBoundingClientRect() : { left: 0, width: innerWidth };
@@ -437,7 +445,7 @@ function useBoardBox() {
     };
     f(); addEventListener('resize', f);
     document.documentElement.classList.add('ol-on');
-    return () => { removeEventListener('resize', f); document.documentElement.classList.remove('ol-on', 'ol-land'); };
+    return () => { removeEventListener('resize', f); document.documentElement.classList.remove('ol-on', 'ol-land', 'ol-desk'); };
   }, []);
   return box;
 }
@@ -535,6 +543,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const [arrow, setArrow] = useState(null);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
+  const [hov, setHov] = useState(null);   // PC: the card under the mouse, shown big beside the board
   const gigsSeen = useRef([null, null]), otSeen = useRef(false);
   const [, tick] = useState(0);
   useFlip(rootRef, g, st && box ? `${st.n}|${g.fxs.length}|${g.seq}|${sent}` : null);
@@ -717,6 +726,45 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     addEventListener('pointerdown', down, true); addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
     return () => { clearTimeout(t); removeEventListener('pointerdown', down, true); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
   }, []);
+  // PC: rest the mouse on a card to see it big (no holding needed). Hidden while dragging or clicking.
+  useEffect(() => {
+    if (!box?.desk) return;
+    const root = rootRef.current; if (!root) return;
+    let t = null, cur = null;
+    const clear = () => { clearTimeout(t); t = null; cur = null; setHov(null); };
+    const over = e => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const el = e.target?.closest?.('[data-pv], [data-k]');
+      if (el === cur) return;
+      clearTimeout(t); cur = el; setHov(null);
+      if (!el || dragRef.current) return;
+      t = setTimeout(() => {
+        const { g } = live.current; if (!g || dragRef.current) return;
+        const k = el.dataset.k, o = k && g.objs[k];
+        const id = el.dataset.pv || (o && (o.up || (o.ctrl === me && (o.zone === 'hand' || o.known)) || (o.zone === 'field' && !g.P[0].legends.includes(k) && !g.P[1].legends.includes(k))) ? o.id : null);
+        if (!id) return;
+        const r = el.getBoundingClientRect(), b = root.getBoundingClientRect();
+        setHov({ id, side: r.left + r.width / 2 - b.left < b.width / 2 ? 'right' : 'left' });
+      }, 260);
+    };
+    root.addEventListener('pointerover', over); root.addEventListener('pointerleave', clear); root.addEventListener('pointerdown', clear, true);
+    return () => { clearTimeout(t); root.removeEventListener('pointerover', over); root.removeEventListener('pointerleave', clear); root.removeEventListener('pointerdown', clear, true); };
+  }, [box?.desk, !!g]);
+  // keyboard: Esc closes, Ctrl+Z takes back, Space ends the turn when the button is green
+  useEffect(() => {
+    const key = e => {
+      if (e.target?.closest?.('input, textarea, select')) return;
+      const L = live.current;
+      if (e.key === 'Escape') { setSheet(null); setHov(null); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { if (L.undo) { e.preventDefault(); L.undo(); } return; }
+      if (e.key === ' ' && !e.repeat && !L.sheet && L.mine && L.ask?.type === 'main') {
+        const end = L.opts.findIndex(o => o.k === 'end');
+        if (end >= 0 && !L.opts.some(o => o.k !== 'end' && o.k !== 'sell')) { e.preventDefault(); L.send(end); }
+      }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
   // solo test: the practice dummy always passes (keeps its hand, ends its turn, never reacts, picks the minimum)
   useEffect(() => {
     if (!solo || !g || !caughtUp || !ask || ask.who === me || over) return;
@@ -770,7 +818,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const cls = k => cx(boardPick && pickKeys.includes(k) && 'pickable', boardPick && sel.some(i => pickKeys[i] === k) && 'picked', blockers.some(x => x.o.uid === k) && 'pickable');
 
   // drag a card from your hand onto the table to play it (or onto your € to sell it); drag a Unit onto a target to attack
-  live.current = { mine, ask, opts, acts, g, send };
+  live.current = { mine, ask, opts, acts, g, send, undo: undoTo >= 0 ? undo : null, sheet };
   const startDrag = (e, k, kind) => { if (mine && ask.type === 'main' && e.isPrimary) dragRef.current = { k, kind, x0: e.clientX, y0: e.clientY, on: false }; };
 
   const status = over ? (g.winner === 'tie' ? 'Tie' : `${g.P[g.winner].name} wins`) : g.phase === 'setup' || g.phase === 'mulligan' ? 'Setting up' : `${g.turn === me ? 'Your turn' : `${R.name.split(' ')[0]}'s turn`} · round ${Math.ceil(g.turnN / 2)}, turn ${g.turnN}${g.overtime ? ', overtime' : ''}`;
@@ -801,7 +849,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); }
 
   return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok', mine && ask.type !== 'main' && dock && 'has-dock')} ref=${rootRef}
-    style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null}>
+    style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null} data-desk=${box.desk ? '1' : null}>
     <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u>
       ${mats && html`<div class="ol-mat rv" style=${{ backgroundImage: `url(${mats.rv})` }}></div><div class="ol-mat me" style=${{ backgroundImage: `url(${mats.me})` }}></div>`}</div>
     <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
@@ -825,12 +873,13 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       <div class="ol-tools">
         <button class="btn ol-ib" aria-label="Game menu" title="Game menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /></button>
         ${undoTo >= 0 && html`<button class="btn ol-ib ol-undo" aria-label=${`Undo ${undoLabel(st.kinds[undoTo])}`} title=${`Undo ${undoLabel(st.kinds[undoTo])}`} onClick=${undo}><${OI} n="undo" /></button>`}
+        ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn ol-ib" aria-label="Full screen" title="Full screen (F11 works too)" onClick=${toggleFull}><${OI} n="full" /></button>`}
         ${coarse() && html`<button class="btn ol-ib" aria-label=${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'} title=${box.land ? 'Turn upright' : 'Turn sideways'} onClick=${turnScreen}><${OI} n="rotate" /></button>`}
       </div>
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
-        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>End turn</button>`
+        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>End turn${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
           : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled>Attack first</button>` : html`<button class="ol-end wait" disabled>Your turn</button>`)
         : !over && html`<button class="ol-end wait" disabled>${R.name.split(' ')[0]}'s turn</button>`}
     </div>
@@ -841,6 +890,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${drag?.kind === 'attack' && html`<svg class="ol-arrow live" style=${{ top: -box.top + 'px', left: -box.left + 'px' }}><defs><marker id="olah2" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style="fill: var(--bad)" /></marker></defs><line x1=${drag.sx} y1=${drag.sy} x2=${drag.x} y2=${drag.y} marker-end="url(#olah2)" /></svg>`}
     ${drag?.kind === 'play' && html`<div class="ol-dragcard" style=${{ left: drag.x - box.left + 'px', top: drag.y - box.top + 'px' }}><${Pic} id=${g.o(drag.k).id} /></div>`}
     ${peekId && html`<${BigCard} id=${peekId} />`}
+    ${!peekId && hov && !drag && html`<${HoverCard} id=${hov.id} side=${hov.side} />`}
     ${spots[0] && html`<${Spotlight} key=${spots[0].key} g=${g} me=${me} item=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
 
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} note=${noAttack(g.objs[sheet.uid])?.text} send=${send} onClose=${() => setSheet(null)} />`}
@@ -858,7 +908,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
       <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
       ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
-      <button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>
+      ${!box.desk && html`<button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>`}
+      ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn" onClick=${() => { setSheet(null); toggleFull(); }}><${OI} n="full" /> ${fullOn() ? 'Leave full screen' : 'Full screen'}</button>`}
       ${!solo && html`<button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}><${OI} n="link" /> Copy this game's link</button>`}
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}><${OI} n="flag" /> Concede</button>`}
       <button class="btn" onClick=${onLeave}><${OI} n="leave" /> Back to online games</button>
@@ -1021,6 +1072,12 @@ function PileSheet({ g, me, pile, p, onClose }) {
 }
 
 /** The card you're holding your finger on, big, with its text. */
+/** PC: the card under the mouse, big, beside the board; it never catches the mouse. */
+function HoverCard({ id, side }) {
+  const c = db.cardById.get(id), text = db.texts?.cyberpunk?.[id] || '';
+  return html`<div class=${cx('ol-hovcard', side)} aria-hidden="true"><div class="ol-bigpic"><${Pic} id=${id} /></div>
+    ${text && html`<div class="ol-bigtext"><b>${c?.n || ''}</b><div class="small muted">${[c?.t, c?.cost != null ? `cost ${c.cost}` : '', c?.pw != null ? `power ${c.pw}` : ''].filter(Boolean).join(' · ')}</div><p>${text}</p></div>`}</div>`;
+}
 function BigCard({ id }) {
   const c = db.cardById.get(id), text = db.texts?.cyberpunk?.[id] || '';
   return html`<div class="ol-bigcard"><div class="ol-bigcard-in"><div class="ol-bigpic"><${Pic} id=${id} /></div>
