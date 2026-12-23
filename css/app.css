@@ -1364,3 +1364,20 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-board[data-desk] .ol-fixer { order: 2; }
 .ol-board[data-desk] .ol-hovcard .ol-bigpic { width: 100%; height: auto; aspect-ratio: 63 / 88; }
 .ol-hovcard .ol-bigtext { text-align: left; }
+
+/* Nothing may push the right-hand buttons off the screen (23 Dec 2026: after calling Viktor Vektor — Sit Down and Relax,
+   "…, Industrial Assembly go to the bottom of the deck." was one long line; the middle column grew to fit it and End
+   turn went off the right edge). Grid columns and their children may shrink; long text is cut with "…". */
+.ol-board[data-land] { grid-template-columns: minmax(250px, 31%) minmax(0, 1fr) 104px; }
+.ol-board[data-desk] { grid-template-columns: var(--side) minmax(0, 1fr) var(--rail); }
+.ol-board[data-land] > * { min-width: 0; }
+.ol-mid { min-width: 0; overflow: hidden; }
+.ol-log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Skip to now: while moves are still being shown one by one after you were away */
+.ol-skip { position: absolute; z-index: 96; top: 8px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px;
+  min-height: 38px; padding: 0 14px; border-radius: var(--r); background: var(--acc); color: var(--acc-ink); border: 0; font: 600 14px var(--font-head);
+  box-shadow: 0 6px 18px rgba(0,0,0,.5); cursor: pointer; animation: olfade .2s; }
+.ol-skip small { font: 400 12px var(--font-text); opacity: .8; }
+.ol-board[data-land] .ol-skip { left: calc(max(250px, 31%) + (100% - max(250px, 31%) - 104px) / 2); }
+.ol-board[data-desk] .ol-skip { left: calc(var(--side) + 10px + (100% - var(--side) - var(--rail) - 20px) / 2); }

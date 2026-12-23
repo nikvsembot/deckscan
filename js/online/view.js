@@ -96,6 +96,7 @@ const OIP = {
   call: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z',
   sell: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v10M8 11l4-4 4 4',
   full: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
+  skip: 'M4 5l8 7-8 7zM13 5l8 7-8 7z',
 };
 const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${OIP[n]} /></svg>`;
 /** Sideways (landscape) like Hearthstone: full screen + orientation lock, started from a tap (browsers need one).
@@ -375,6 +376,7 @@ function standing(list) { const out = []; for (const a of list) { if (isUndo(a))
 function useGame(doc, acts, me) {
   const ref = useRef(null);
   const timer = useRef(null);
+  const skipNow = useRef(false), stepRef = useRef(null);
   const [, bump] = useState(0);
   const lib = useMemo(() => ({ cards: db.cardById, scripts: SCRIPTS }), []);
   useEffect(() => {
@@ -397,7 +399,8 @@ function useGame(doc, acts, me) {
       timer.current = null;
       let st = ref.current;
       if (!st || acts.length < st.n || st.err) st = ref.current = fresh();   // rebuild from the whole log (also retries after a problem)
-      let budget = st.warm ? 1 : Infinity;
+      let budget = st.warm && !skipNow.current ? 1 : Infinity;
+      skipNow.current = false;
       while (st.n < acts.length && budget > 0 && !st.err) {
         const a = acts[st.n];
         if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
@@ -416,11 +419,16 @@ function useGame(doc, acts, me) {
       }
       st.warm = true;
       bump(x => x + 1);
-      if (st.n < acts.length && !st.err) timer.current = setTimeout(step, 750);
+      // one rival move every 0.75 s so you can follow it; faster when a lot piled up (phone asleep, bad internet)
+      if (st.n < acts.length && !st.err) timer.current = setTimeout(step, acts.length - st.n > 4 ? 300 : 750);
     };
+    stepRef.current = step;
     clearTimeout(timer.current); step();
     return () => clearTimeout(timer.current);
   }, [acts.length, acts[acts.length - 1]?.id, doc.seed]);
+  // "Skip to now": play every move that is still waiting at once (23 Dec 2026; the user: after bad internet or
+  // leaving the screen, "going back to it takes minutes to just pass to current stage")
+  if (ref.current) ref.current.skip = () => { skipNow.current = true; clearTimeout(timer.current); stepRef.current?.(); };
   return ref.current;
 }
 
@@ -541,6 +549,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const [spots, setSpots] = useState([]);
   const [banners, setBanners] = useState([]);
   const [arrow, setArrow] = useState(null);
+  const skipFx = useRef(false);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
   const [hov, setHov] = useState(null);   // PC: the card under the mouse, shown big beside the board
@@ -565,6 +574,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   useEffect(() => { loadTexts('cyberpunk').then(() => {}); }, []);
   const ask = g?.ask;
   const caughtUp = !!st && st.n === acts.length;
+  const behind = st ? acts.length - st.n : 0;
+  const skipToNow = () => { skipFx.current = behind > 0; setSpots([]); setBanners([]); st?.skip?.(); };
   const mine = !!(g && caughtUp && ask && ask.who === me && sent !== acts.length && !over && !st.err);
   const send = ans => { const h = g.stateHash(); setSent(acts.length); setSheet(null); api.push(gid, acts.length, { by: uid, who: me, ans, h, at: Date.now() }).catch(() => setSent(-1)); };
   // Undo: your last main move (and whatever followed it in the same turn, the rival's reactions included). Not once
@@ -606,7 +617,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   // what just happened → big card pop-ups (plays, abilities with what they did, fights) and small banners
   useEffect(() => {
     if (!g) return;
-    if (fxSeen.current == null || fxSeen.current > g.fxs.length || fxG.current !== g) { fxG.current = g; fxSeen.current = g.fxs.length; return; }
+    if (fxSeen.current == null || fxSeen.current > g.fxs.length || fxG.current !== g || skipFx.current) { skipFx.current = false; fxG.current = g; fxSeen.current = g.fxs.length; return; }
     const fresh = g.fxs.slice(fxSeen.current); fxSeen.current = g.fxs.length;
     const items = [];
     const linesOf = f => {
@@ -846,7 +857,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   };
   const card = o => { const k = o.uid, c = ccls(k);
     return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} note=${noAttack(o)?.flag} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
-  if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); }
+  if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); globalThis.__olG = () => live.current.g; }
 
   return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok', mine && ask.type !== 'main' && dock && 'has-dock')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null} data-desk=${box.desk ? '1' : null}>
@@ -892,6 +903,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${peekId && html`<${BigCard} id=${peekId} />`}
     ${!peekId && hov && !drag && html`<${HoverCard} id=${hov.id} side=${hov.side} />`}
     ${spots[0] && html`<${Spotlight} key=${spots[0].key} g=${g} me=${me} item=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
+    ${(behind >= 2 || spots.length >= 2) && !over && html`<button class="ol-skip" onClick=${skipToNow}><${OI} n="skip" s=${16} /> Skip to now${behind >= 2 ? html` <small>${behind} moves</small>` : ''}</button>`}
 
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} note=${noAttack(g.objs[sheet.uid])?.text} send=${send} onClose=${() => setSheet(null)} />`}
     ${sheet === 'spotify' && html`<${SpotifySheet} onClose=${() => setSheet(null)} />`}
