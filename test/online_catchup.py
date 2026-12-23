@@ -1,5 +1,5 @@
 # Two phones on one computer: plays a whole online game between two pages through a stand-in for Firebase.
-# Checks: a very long log line never pushes the right-hand buttons off a sideways phone (VW=891 VH=411), and Skip to now after one phone was frozen while the other played.
+# Checks: a very long log line never pushes the right-hand buttons off a sideways phone (VW=891 VH=411); moves made while one phone's screen was off, or while it was offline for 46 s, are applied at once with one 'Caught up' note.
 # python3 test/online_two_phones.py [seed] [app folder]
 import json, random, subprocess, sys, time
 from playwright.sync_api import sync_playwright
@@ -95,27 +95,32 @@ def act1(pg):
         geo = pg.evaluate('''(() => { const b = document.querySelector('.ol-bar').getBoundingClientRect(), e = document.querySelector('.ol-end')?.getBoundingClientRect(), m = document.querySelector('.ol-mid').getBoundingClientRect();
           return { vw: innerWidth, barRight: Math.round(b.right), endRight: e && Math.round(e.right), midRight: Math.round(m.right), log: document.querySelector('.ol-log')?.innerText.slice(0, 40) }; })()''')
         CHECK['long'] = geo; pg.screenshot(path='/tmp/long-log.png'); return 'long'
-    if pg is A and not CHECK.get('skip') and not CHECK.get('paused') and (dbg.get('ask') or {}).get('type') == 'main' and len(CHECK) >= 1:
-        CHECK['paused'] = 1; Bp.evaluate('window.__fakePause = true')
-        n0 = A.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length")
-        for _ in range(12):
-            if (A.evaluate('globalThis.__olDebug?.ask?.type') or '') == '': break
-            act1(A); A.wait_for_timeout(150)
-        n1 = A.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length")
-        Bp.bring_to_front(); Bp.evaluate('window.__fakeResume()'); Bp.wait_for_timeout(900)
-        CHECK['backlog'] = n1 - n0; Bp.screenshot(path='/tmp/skip-before.png')
-        btn = Bp.locator('.ol-skip')
-        if btn.count():
-            label = btn.inner_text().replace(chr(10), ' '); t0 = time.time(); btn.click(); Bp.wait_for_timeout(700)
-            CHECK['skip'] = {'label': label, 'gone': Bp.locator('.ol-skip').count() == 0, 'spots': Bp.locator('.ol-spot').count(), 'same': Bp.evaluate('__olHash()') == A.evaluate('__olHash()')}
-            Bp.screenshot(path='/tmp/skip-after.png')
-        else: CHECK['skip'] = 'no button'
-        A.bring_to_front(); return 'skipcheck'
-    if pg.locator('.ol-skip').count() and not CHECK.get('skip'):
-        n = pg.locator('.ol-skip').inner_text(); other = Bp if pg is A else A
-        pg.locator('.ol-skip').click(); pg.wait_for_timeout(800)
-        CHECK['skip'] = {'label': n.replace(chr(10), ' '), 'after': pg.locator('.ol-skip').count(), 'spots': pg.locator('.ol-spot').count(), 'same': pg.evaluate('__olHash()') == other.evaluate('__olHash()')}
-        return 'skip'
+    # away tests: B's screen off (hidden) while A plays, then B's connection drops for a while (visible)
+    for mode in ('hidden', 'offline'):
+        if pg is A and not CHECK.get(mode) and (dbg.get('ask') or {}).get('type') == 'main' and CHECK.get('long') and (mode == 'hidden' or CHECK.get('hidden')) and A.locator('.ol-hcard.playable').count() >= 2:
+            CHECK[mode] = 'started'
+            if mode == 'hidden':
+                Bp.evaluate("Object.defineProperty(document, 'hidden', { get: () => !!window.__hid, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => window.__hid ? 'hidden' : 'visible', configurable: true }); window.__hid = true; document.dispatchEvent(new Event('visibilitychange'))")
+            Bp.evaluate('window.__fakePause = true')
+            n0 = A.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length")
+            for k in range(16):
+                ty = A.evaluate('globalThis.__olDebug?.ask?.type') or ''
+                if ty == '': break
+                while A.locator('.ol-spot').count(): A.locator('.ol-spot').first.click(timeout=3000, force=True); A.wait_for_timeout(100)
+                if ty == 'main':
+                    pl = A.locator('.ol-hcard.playable')
+                    if not pl.count(): break
+                    x, y = center(A.locator('.ol-field.mine')); drag(A, pl.first, (x, y))
+                else: act1(A)
+                A.wait_for_timeout(300 if mode == 'hidden' else 1800)
+            n1 = A.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length")
+            if mode == 'offline': A.wait_for_timeout(46000)   # the moves are now older than 45 s
+            Bp.bring_to_front(); Bp.evaluate('window.__fakeResume()'); Bp.wait_for_timeout(400)
+            if mode == 'hidden': Bp.evaluate("window.__hid = false; document.dispatchEvent(new Event('visibilitychange'))")
+            Bp.wait_for_timeout(700)
+            CHECK[mode] = {'moves': n1 - n0, 'same': Bp.evaluate('__olHash()') == A.evaluate('__olHash()'), 'popups': Bp.locator('.ol-spot').count(),
+                           'banner': [b for b in Bp.locator('.ol-banner').all_inner_texts() if 'Caught up' in b]}
+            Bp.screenshot(path=f'/tmp/away-{mode}.png'); A.bring_to_front(); return mode
     if plays.count() and r < .35:
         tgt = pg.locator('.ol-field.mine'); x, y = center(tgt)
         drag(pg, plays.nth(R.randrange(plays.count())), (x, y)); return 'dragplay'

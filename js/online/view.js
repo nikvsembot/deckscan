@@ -399,8 +399,15 @@ function useGame(doc, acts, me) {
       timer.current = null;
       let st = ref.current;
       if (!st || acts.length < st.n || st.err) st = ref.current = fresh();   // rebuild from the whole log (also retries after a problem)
-      let budget = st.warm && !skipNow.current ? 1 : Infinity;
+      // Moves are shown one by one only while you watch them happen. Anything that piled up while you were away
+      // (screen off, app in the background, bad internet) is applied at once, and the board says it caught up.
+      const waiting = acts.slice(st.n), first = waiting[0], last = waiting[waiting.length - 1];
+      const away = st.warm && waiting.length > 0 && (skipNow.current || document.hidden
+        || (waiting.length >= 2 && (last.at || 0) - (first.at || 0) > 8000)       // made over a while, not just now
+        || Date.now() - (first.at || Date.now()) > 45000);                          // old (allows for phone clocks a bit off)
+      let budget = st.warm && !away ? 1 : Infinity;
       skipNow.current = false;
+      const n0 = st.n;
       while (st.n < acts.length && budget > 0 && !st.err) {
         const a = acts[st.n];
         if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
@@ -417,6 +424,7 @@ function useGame(doc, acts, me) {
         st.n++;
         if (a.who !== me) budget--;
       }
+      if (away && st.n - n0 >= 1) st.jump = { seq: (st.jump?.seq || 0) + 1, n: acts.slice(n0, st.n).filter(a => a.who !== me).length, hidden: document.hidden };
       st.warm = true;
       bump(x => x + 1);
       // one rival move every 0.75 s so you can follow it; faster when a lot piled up (phone asleep, bad internet)
@@ -429,6 +437,11 @@ function useGame(doc, acts, me) {
   // "Skip to now": play every move that is still waiting at once (23 Dec 2026; the user: after bad internet or
   // leaving the screen, "going back to it takes minutes to just pass to current stage")
   if (ref.current) ref.current.skip = () => { skipNow.current = true; clearTimeout(timer.current); stepRef.current?.(); };
+  useEffect(() => {
+    const back = () => { const st = ref.current; if (!document.hidden && st && st.n < acts.length) st.skip(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [acts]);
   return ref.current;
 }
 
@@ -549,7 +562,14 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const [spots, setSpots] = useState([]);
   const [banners, setBanners] = useState([]);
   const [arrow, setArrow] = useState(null);
-  const skipFx = useRef(false);
+  const skipFx = useRef(false), jumpSeen = useRef(null), missed = useRef(0);
+  // one note for everything that was applied while you were away, shown once you're looking at the screen
+  const tellMissed = () => {
+    if (!missed.current || document.hidden) return;
+    const n = missed.current; missed.current = 0;
+    banner(`Caught up: ${n} move${n > 1 ? 's' : ''} by ${doc.names[1 - me].split(' ')[0]} while you were away. Tap the middle line to see them.`, 6000);
+  };
+  useEffect(() => { const f = () => tellMissed(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
   const [hov, setHov] = useState(null);   // PC: the card under the mouse, shown big beside the board
@@ -574,8 +594,6 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   useEffect(() => { loadTexts('cyberpunk').then(() => {}); }, []);
   const ask = g?.ask;
   const caughtUp = !!st && st.n === acts.length;
-  const behind = st ? acts.length - st.n : 0;
-  const skipToNow = () => { skipFx.current = behind > 0; setSpots([]); setBanners([]); st?.skip?.(); };
   const mine = !!(g && caughtUp && ask && ask.who === me && sent !== acts.length && !over && !st.err);
   const send = ans => { const h = g.stateHash(); setSent(acts.length); setSheet(null); api.push(gid, acts.length, { by: uid, who: me, ans, h, at: Date.now() }).catch(() => setSent(-1)); };
   // Undo: your last main move (and whatever followed it in the same turn, the rival's reactions included). Not once
@@ -599,7 +617,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     if (u.who === me) banner(`Taken back: ${what}`);
     else { banner(`${g.P[u.who].name.split(' ')[0]} took back ${what}`); sfx('reveal'); buzz(60); }
   }, [st?.undo?.seq]);
-  const banner = t => { const id = Math.random(); setBanners(b => [...b.slice(-2), { id, t }]); setTimeout(() => setBanners(b => b.filter(x => x.id !== id)), 2200); };
+  const banner = (t, ms = 2200) => { const id = Math.random(); setBanners(b => [...b.slice(-2), { id, t }]); setTimeout(() => setBanners(b => b.filter(x => x.id !== id)), ms); };
   useEffect(() => { setSel([]); setDock(true); }, [ask?.n, mine]);
 
   // answers the screen can give by itself: a target already chosen by dragging, or a choice with only one answer
@@ -617,7 +635,9 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   // what just happened → big card pop-ups (plays, abilities with what they did, fights) and small banners
   useEffect(() => {
     if (!g) return;
-    if (fxSeen.current == null || fxSeen.current > g.fxs.length || fxG.current !== g || skipFx.current) { skipFx.current = false; fxG.current = g; fxSeen.current = g.fxs.length; return; }
+    const jumped = st?.jump && st.jump.seq !== jumpSeen.current;
+    if (jumped) { jumpSeen.current = st.jump.seq; setSpots([]); setBanners([]); missed.current += st.jump.n; tellMissed(); }
+    if (fxSeen.current == null || fxSeen.current > g.fxs.length || fxG.current !== g || skipFx.current || jumped) { skipFx.current = false; fxG.current = g; fxSeen.current = g.fxs.length; return; }
     const fresh = g.fxs.slice(fxSeen.current); fxSeen.current = g.fxs.length;
     const items = [];
     const linesOf = f => {
@@ -903,7 +923,6 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${peekId && html`<${BigCard} id=${peekId} />`}
     ${!peekId && hov && !drag && html`<${HoverCard} id=${hov.id} side=${hov.side} />`}
     ${spots[0] && html`<${Spotlight} key=${spots[0].key} g=${g} me=${me} item=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
-    ${(behind >= 2 || spots.length >= 2) && !over && html`<button class="ol-skip" onClick=${skipToNow}><${OI} n="skip" s=${16} /> Skip to now${behind >= 2 ? html` <small>${behind} moves</small>` : ''}</button>`}
 
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} note=${noAttack(g.objs[sheet.uid])?.text} send=${send} onClose=${() => setSheet(null)} />`}
     ${sheet === 'spotify' && html`<${SpotifySheet} onClose=${() => setSheet(null)} />`}
