@@ -1097,7 +1097,10 @@ function AskDock({ g, me, ask, send, sel, setSel, boardPick, open, setOpen }) {
   else if (ask.type === 'pick') {
     const one = ask.min === 1 && ask.max === 1;
     const okCount = sel.length >= ask.min && sel.length <= ask.max;
-    const labelled = ask.from.map((x, i) => ({ x, i, l: ask.labels?.[i] ?? (typeof x === 'object' && x?.t === 'gigs' ? 'Gig area' : null) })).filter(y => y.l);
+    // short names on the buttons: "Your d10: 9", "Karolina's d10: 9" (full names made 9 Gig buttons wrap into a wall, 22 Dec)
+    const mine = g.P[me].name, theirs = g.P[1 - me].name;
+    const short = s => String(s).split(`${mine}'s `).join('Your ').split(`${theirs}'s `).join(`${theirs.split(' ')[0]}'s `);
+    const labelled = ask.from.map((x, i) => ({ x, i, l: ask.labels?.[i] != null ? short(ask.labels[i]) : (typeof x === 'object' && x?.t === 'gigs' ? 'Gig area' : null) })).filter(y => y.l);
     const cards = !boardPick && ask.from.map((x, i) => ({ x, i })).filter(y => typeof y.x === 'string' && g.objs[y.x] && !ask.labels?.[y.i]);
     body = html`
       <p class="small muted">${boardPick ? (one ? 'Tap one on the board.' : `Tap on the board · ${sel.length}/${ask.max}`) : one ? 'Pick 1' : `Pick ${ask.min === ask.max ? ask.min : `${ask.min}–${ask.max}`} · ${sel.length} picked`}</p>
