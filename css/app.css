@@ -1510,3 +1510,151 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
   .ol-board:not([data-land]) .ol-end { min-width: 170px; height: 60px; font-size: 17px; }
   .ol-board:not([data-land]) .ol-fdie { font-size: 12px; padding: 1px 7px; }
 }
+
+/* ───────── Play online: rendered board art (23 Dec 2026; the user: the design "still look cheap. Feels empty. Like made
+   with general lines and symbols"). Blender renders in css/art (source: art/board_art.py): *-base is neutral metal,
+   *-glow is a mask of its lamps, tinted here with the Look's colours. Drawn by .ol-fx spans behind the content. ───────── */
+.ol-fx { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.ol-fx::before, .ol-fx::after { content: ''; position: absolute; inset: 0; box-sizing: border-box; border: 0 solid transparent; }
+.ol-fx::after { background: var(--lamp, var(--acc)); }
+.ol-board { --bw: 34px; --lamp: var(--acc); }
+.ol-board[data-land] { --bw: 30px; } .ol-board[data-desk] { --bw: 54px; }
+
+/* the table */
+.ol-board .ol-bg { background: #08090c url(art/tableP-base.webp) center / cover; }
+.ol-board[data-land] .ol-bg { background-image: url(art/tableL-base.webp); }
+.ol-board .ol-bg::before { content: ''; position: absolute; inset: 0; background: var(--acc); opacity: .5; -webkit-mask: url(art/tableP-glow.webp) center / cover; mask: url(art/tableP-glow.webp) center / cover; }
+.ol-board[data-land] .ol-bg::before { -webkit-mask-image: url(art/tableL-glow.webp); mask-image: url(art/tableL-glow.webp); }
+.ol-board .ol-bg::after { background: linear-gradient(180deg, rgba(4,5,8,.42), rgba(4,5,8,.3) 30%, rgba(4,5,8,.3) 70%, rgba(4,5,8,.5)); }
+.ol-board .ol-mat { opacity: .5; }
+
+/* player panels and the button column */
+.ol-board .ol-strip, .ol-board .ol-strip.turn { background: none; border: 0; box-shadow: none; clip-path: none; isolation: isolate; padding: 14px 16px 14px; gap: 4px; }
+.ol-board .ol-strip::before { display: none; }
+.ol-strip > .ol-fx::before, .ol-bar > .ol-fx::before { border-width: var(--bw); border-image: url(art/panel-base.webp) 160 fill / var(--bw) / 0 round; }
+.ol-strip > .ol-fx::after, .ol-bar > .ol-fx::after { -webkit-mask-box-image: url(art/panel-glow.webp) 160 fill / var(--bw) / 0 round; opacity: .4; }
+.ol-strip.turn > .ol-fx::after { opacity: 1; }
+.ol-strip.rival { --lamp: var(--bad); }
+.ol-board[data-land] .ol-strip { padding: 12px 15px 11px; }
+.ol-board[data-desk] .ol-strip { padding: 22px 26px 20px; gap: 6px; }
+.ol-board[data-desk] .ol-stats { row-gap: 3px; }
+.ol-board .ol-bar { position: relative; isolation: isolate; background: none; border: 0; clip-path: none; }
+.ol-board:not([data-land]) .ol-bar { background: rgba(6,7,10,.8); } .ol-board:not([data-land]) .ol-bar > .ol-fx { display: none; }
+.ol-board[data-land] .ol-bar { background: none; border: 0; clip-path: none; padding: 4px 3px; }
+.ol-board[data-land]:not([data-desk]) .ol-bar > .ol-fx { display: none; }
+.ol-board[data-desk] { --rail: clamp(136px, 10vw, 176px); }
+.ol-board[data-desk] .ol-bar { padding: 26px 22px; }
+.ol-board[data-desk] .ol-bar .ol-end { width: auto; margin: 0 -20px; }
+
+/* play areas: rail frame + holo projector */
+.ol-fw { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 96px; }
+.ol-fw > .ol-field { flex: 1 1 0; min-width: 0; }
+.ol-board[data-land] .ol-fw { min-height: 0; } .ol-board[data-land] .ol-fw.rival { grid-area: rf; } .ol-board[data-land] .ol-fw.mine { grid-area: mf; }
+.ol-fw > .ol-fx::before { border-width: var(--bw); border-image: url(art/field-base.webp) 160 / var(--bw) / 0 round; background: rgba(4,5,8,.34); background-clip: border-box; }
+.ol-fw > .ol-fx::after { -webkit-mask-box-image: url(art/field-glow.webp) 160 / var(--bw) / 0 round; opacity: .75; }
+.ol-fw > .ol-fx.pad { inset: 9%; opacity: .62; }
+.ol-fw > .ol-fx.pad::before { border: 0; background: url(art/pad-base.webp) center / contain no-repeat; }
+.ol-fw > .ol-fx.pad::after { -webkit-mask-box-image: none; -webkit-mask: url(art/pad-glow.webp) center / contain no-repeat; mask: url(art/pad-glow.webp) center / contain no-repeat; opacity: .55; }
+.ol-fw.rival { --lamp: var(--bad); }
+.ol-board[data-mat] .ol-fx.pad { display: none; }
+.ol-board .ol-field { outline: 0; background: none; }
+.ol-board.drop-ok .ol-field.mine { background: radial-gradient(closest-side, color-mix(in srgb, var(--acc) 22%, transparent), transparent); }
+.ol-board.drop-ok .ol-fw.mine > .ol-fx.pad { opacity: 1; } .ol-board.drop-ok .ol-fw.mine > .ol-fx.pad::after { opacity: 1; }
+
+/* middle bar */
+.ol-board .ol-mid { background: none; border: 0; isolation: isolate; min-height: 34px; align-items: center; align-content: center; padding: 7px 56px; }
+.ol-board[data-land] .ol-mid { padding: 6px 56px; }
+.ol-mid > .ol-fx::before { border-width: 0 57px; border-image: url(art/band-base.webp) 0 200 fill / 0 57px / 0 stretch; }
+.ol-mid > .ol-fx::after { -webkit-mask-box-image: url(art/band-glow.webp) 0 200 fill / 0 57px / 0 stretch; }
+.ol-board[data-desk] .ol-mid { min-height: 44px; padding: 8px 76px; } .ol-board[data-desk] .ol-mid > .ol-fx::before { border-width: 0 73px; border-image-width: 0 73px; }
+.ol-board[data-desk] .ol-mid > .ol-fx::after { -webkit-mask-box-image-width: 0 73px; }
+
+/* trays: Legends */
+.ol-legends { position: relative; isolation: isolate; }
+.ol-board .ol-legends { padding: 6px; }
+.ol-legends > .ol-fx::before { border-width: 20px; border-image: url(art/well-base.webp) 64 fill / 20px; }
+.ol-legends > .ol-fx::after { -webkit-mask-box-image: url(art/well-glow.webp) 64 fill / 20px; background: var(--acc2); opacity: .55; }
+.ol-board .ol-hand { background: linear-gradient(180deg, rgba(4,5,8,.55), rgba(4,5,8,.88)); border-top: 0; }
+
+/* End turn: a physical key. Up with a lit ring = moves left; lit green cap = done; pressed in = not now. */
+.ol-board .ol-end, .ol-board .ol-end.left, .ol-board .ol-end.ready, .ol-board .ol-end.wait, .ol-board .ol-end.must { background: none; border: 0; clip-path: none; isolation: isolate; overflow: visible; animation: none; box-shadow: none; padding: 0 14px; --ew: 24px; font-size: 14px; line-height: 1.05; }
+.ol-board .ol-end.left .ol-left { padding: 0; }
+.ol-board[data-land]:not([data-desk]) .ol-end { font-size: 12px; padding: 0 12px; height: 78px; } .ol-board[data-land]:not([data-desk]) .ol-end.left .ol-left { font-size: 9.5px; }
+.ol-board[data-desk] .ol-end { --ew: 36px; padding: 0 20px; font-size: 18px; height: 112px; }
+.ol-end > .ol-fx::before { border-width: var(--ew); border-image: url(art/enddown-base.webp) 96 fill / var(--ew); }
+.ol-end.left > .ol-fx::before, .ol-end.ready > .ol-fx::before { border-image-source: url(art/endup-base.webp); }
+.ol-end > .ol-fx::after { -webkit-mask-box-image: url(art/endup-glow.webp) 96 fill / var(--ew); opacity: 0; }
+.ol-end.left > .ol-fx::after { opacity: 1; } .ol-end.ready > .ol-fx::after { opacity: 1; background: var(--ok); }
+.ol-end > .ol-fx.cap { display: none; } .ol-end.ready > .ol-fx.cap { display: block; animation: olcap 2.2s ease-in-out infinite; }
+.ol-end > .ol-fx.cap::before { display: none; }
+.ol-end.ready > .ol-fx.cap::after { -webkit-mask-box-image: url(art/endcap-glow.webp) 96 fill / var(--ew); background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 55%, #fff), var(--ok) 45%, color-mix(in srgb, var(--ok) 65%, #000)); }
+@keyframes olcap { 50% { filter: brightness(1.22); } }
+.ol-board .ol-end.ready::after { display: none; }
+.ol-board .ol-end.must { color: var(--bad); } .ol-end.must > .ol-fx::after { opacity: .8; background: var(--bad); }
+.ol-board .ol-end:not(:disabled):active { transform: translateY(2px) scale(.98); }
+.ol-board .ol-end:not(:disabled):active > .ol-fx::before { border-image-source: url(art/enddown-base.webp); }
+
+/* real dice: shape = type, resin colour = owner. Many dice in one row get narrower together. */
+.ol-board .ol-die, .ol-board .ol-fdie { position: relative; isolation: isolate; background: none; border: 0; clip-path: none; box-shadow: none; border-radius: 6px; padding: 0; }
+.ol-board .ol-gigs { --ds: 36px; flex-wrap: nowrap; align-items: center; align-content: center; gap: 3px; padding: 0; min-height: 0; }
+.ol-board .ol-die { flex: 0 1 var(--ds); width: auto; min-width: 0; height: auto; display: block; container-type: inline-size; text-align: center; }
+.ol-die > .ol-fx { position: relative; display: block; inset: auto; aspect-ratio: 1; }
+.ol-die > .ol-fx::before, .ol-fdie > .ol-fx::before { background: var(--db) center / 100% 100%; }
+.ol-die > .ol-fx::after, .ol-fdie > .ol-fx::after { -webkit-mask: var(--dg) center / 100% 100%; mask: var(--dg) center / 100% 100%; background: var(--dc, var(--muted)); }
+.ol-board .ol-die b, .ol-board[data-land] .ol-die b { position: absolute; left: 0; right: 0; top: 0; padding-top: var(--ny, 27cqw); font-size: max(12px, 41cqw); color: #fff; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
+.ol-board .ol-die i, .ol-board[data-land] .ol-die i { display: block; font-size: max(8px, 22cqw); line-height: 1.05; opacity: .85; }
+.ol-board .ol-die.max { box-shadow: none; } .ol-board .ol-die.max i { color: var(--dc); opacity: 1; font-weight: 700; }
+.ol-board .ol-fixer { --fs: 24px; flex: none; display: grid; grid-template-columns: repeat(3, var(--fs)); gap: 2px; margin: 0; max-width: none; max-height: none; align-content: center; }
+.ol-board .ol-fdie { width: var(--fs); height: var(--fs); }
+.ol-board .ol-fdie > .ol-fx::after { opacity: .45; }
+.ol-board .ol-fdie b { position: absolute; inset: 0; padding-top: 1px; display: grid; place-items: center; font-size: calc(var(--fs) * .42); line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+[data-d="4"] { --db: url(art/d4-base.webp); --dg: url(art/d4-glow.webp); --ny: 37cqw; } [data-d="6"] { --db: url(art/d6-base.webp); --dg: url(art/d6-glow.webp); --ny: 31cqw; }
+[data-d="8"] { --db: url(art/d8-base.webp); --dg: url(art/d8-glow.webp); --ny: 32cqw; } [data-d="10"] { --db: url(art/d10-base.webp); --dg: url(art/d10-glow.webp); --ny: 35cqw; }
+[data-d="12"] { --db: url(art/d12-base.webp); --dg: url(art/d12-glow.webp); --ny: 30cqw; } [data-d="20"] { --db: url(art/d20-base.webp); --dg: url(art/d20-glow.webp); --ny: 32cqw; }
+.ol-board .ol-row, .ol-board[data-land] .ol-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 8px; }
+.ol-board .ol-legends { grid-column: 1 / -1; justify-self: start; }
+.ol-board[data-land] .ol-fixer { --fs: 21px; } .ol-board[data-land] .ol-gigs { --ds: 36px; }
+.ol-board[data-desk] .ol-gigs { --ds: clamp(42px, 6.4vh, 60px); gap: 5px; } .ol-board[data-desk] .ol-fixer { --fs: clamp(25px, 3.4vh, 32px); }
+/* phone upright: Legends, Gigs and fixer dice share one row */
+.ol-board:not([data-land]) .ol-row { grid-template-columns: auto minmax(0, 1fr) auto; } .ol-board:not([data-land]) .ol-legends { grid-column: auto; }
+.ol-board:not([data-land]) .ol-gigs { flex-wrap: wrap; --ds: 33px; } .ol-board:not([data-land]) .ol-fixer { grid-template-columns: repeat(2, var(--fs)); --fs: 22px; }
+
+/* a face-down Legend you have looked at (Emergency Radioport): dark, crossed by a "Face-down" band until it is called */
+.ol-board .ol-face.seen .ol-pic { filter: grayscale(.75) brightness(.42); }
+.ol-seen { position: absolute; left: 0; right: 0; top: 36%; padding: 2px 0; text-align: center; font: 700 9px/1.2 var(--font-head); background: var(--acc2); color: #04060a; white-space: nowrap; overflow: hidden; }
+.ol-board[data-desk] .ol-seen { font-size: 12px; } .ol-board[data-land]:not([data-desk]) .ol-seen { font-size: 7.5px; }
+
+/* Which cards can I play? (the user, 23 Dec: "pc version they are not highlihed, but lets make it show some other way and
+   pn phone too"; the hologram card shadow had overridden the green outline.) On your move, playable cards stand full
+   size and bright with a solid cost and name; the others step back and go dark. */
+.ol-board .ol-hcard { transform-origin: 50% 100%; transition: transform .16s ease; }
+.ol-board .ol-hcard .ol-pic { transition: filter .16s ease; }
+.ol-board .ol-hand.choosing .ol-hcard:not(.playable) { transform: scale(.9); }
+.ol-board .ol-hand.choosing .ol-hcard:not(.playable) .ol-pic { filter: brightness(.42) saturate(.45); }
+.ol-board .ol-hand.choosing .ol-hcard:not(.playable) .ol-hname, .ol-board .ol-hand.choosing .ol-hcard:not(.playable) .ol-cost { opacity: .6; }
+.ol-board .ol-hand.choosing .ol-hcard.playable { transform: translateY(-4px); z-index: 1; box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 10px 18px rgba(0,0,0,.75); }
+.ol-board .ol-hcard.playable .ol-cost { background: var(--ok); color: #04140a; border-color: var(--ok); }
+.ol-board .ol-hcard.playable .ol-hname { background: var(--ok); color: #04140a; font-weight: 700; }
+.ol-board[data-desk] .ol-hand.choosing .ol-hcard:hover { transform: translateY(-10px); z-index: 3; }
+.ol-board[data-desk] .ol-hand.choosing .ol-hcard:not(.playable):hover .ol-pic { filter: none; }
+.ol-board .ol-hand .ol-hcard.lifted { opacity: .25; }
+@media (min-width: 700px) and (orientation: portrait) {
+  .ol-board:not([data-land]) { --bw: 52px; } .ol-board:not([data-land]) .ol-strip { padding: 22px 26px 20px; }
+  .ol-board:not([data-land]) .ol-gigs { --ds: 48px; } .ol-board:not([data-land]) .ol-fixer { --fs: 30px; }
+}
+/* sideways and PC: the two player panels share the full height equally */
+.ol-board[data-land] .ol-strip.rival, .ol-board[data-land] .ol-strip.mine { grid-area: 1 / 1 / -1 / 2; height: calc(50% - 2px); }
+.ol-board[data-land] .ol-strip.rival { align-self: start; } .ol-board[data-land] .ol-strip.mine { align-self: end; }
+.ol-board { --glass: linear-gradient(180deg, #1c1e25, #0d0e12); }
+/* small keys: menu, Undo, turn, full screen, Call */
+.ol-board .ol-bar .btn.ol-ib, .ol-board .ol-bar .btn.ol-call { clip-path: none; background: none; padding: 0; border: 9px solid transparent; border-image: url(art/endup-base.webp) 64 fill / 13px; color: var(--text); }
+.ol-board .ol-bar .btn.ol-undo, .ol-board .ol-bar .btn.ol-call { color: var(--acc); }
+.ol-board .ol-bar .btn.ol-ib:active, .ol-board .ol-bar .btn.ol-call:active { border-image-source: url(art/enddown-base.webp); transform: translateY(1px); }
+.ol-board .ol-bar .btn.ol-ib .ol-ic { margin: -4px; }
+.ol-board[data-land]:not([data-desk]) .ol-bar .btn.ol-ib { width: 34px; min-height: 36px; }
+/* phone upright: the key needs the room, so the drag hint steps aside while it lists what's left */
+.ol-board:not([data-land]) .ol-end { min-width: 172px; height: 58px; margin-left: auto; }
+.ol-board:not([data-land]) .ol-end.left .ol-left { font-size: 10px; white-space: normal; }
+.ol-board:not([data-land]) .ol-bar:has(.ol-end.left) .ol-hint { display: none; }
+.ol-board[data-land]:not([data-desk]) .ol-strip { gap: 2px; padding-top: 10px; } .ol-board[data-land]:not([data-desk]) .ol-legends { padding: 4px; }
+.ol-board[data-land]:not([data-desk]) .ol-row { gap: 2px 6px; } .ol-board[data-land]:not([data-desk]) .ol-gigs { --ds: 33px; }

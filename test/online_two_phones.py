@@ -19,7 +19,7 @@ def build(legends, seed):
 dA = build(['v-corporate-exile', 'judy-a-lvarez-braindance-maestro', 'muamar-reyes-el-capita-n'], 1)
 dB = build(['adam-smasher-ender-of-legends', 'goro-takemura-hands-unclean', 'saburo-arasaka-stubborn-patriarch'], 2)
 decks = {'dA': {'id': 'dA', 'game': 'cyberpunk', 'name': 'Blue Yellow test', **dA, 'updated': 1}, 'dB': {'id': 'dB', 'game': 'cyberpunk', 'name': 'Red Green test', **dB, 'updated': 1}}
-state = {'coll': {}, 'decks': decks, 'settings': {'images': False, 'game': 'cyberpunk'}, 'session': []}
+state = {'coll': {}, 'decks': decks, 'settings': {'images': False, 'game': 'cyberpunk', **({'theme': {'cyberpunk': __import__('os').environ['THEME']}} if __import__('os').environ.get('THEME') else {})}, 'session': []}
 FAKE = """
 (() => {
   const uid = new URLSearchParams(location.search).get('u') || 'X';

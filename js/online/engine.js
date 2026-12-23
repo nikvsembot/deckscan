@@ -4,7 +4,7 @@
 // yields "asks" (a decision for one player) and is resumed with that player's answer (an index,
 // a list of indexes, a boolean or a number). Rule numbers refer to the official Comprehensive Rules.
 
-export const ENGINE_V = 2;   // 2: decks are built in sorted card order (20 Dec 2026)
+export const ENGINE_V = 3;   // 3: you choose which Legend turns to pay (23 Dec 2026); games made with 2 keep playing by 2.  // 2: decks are built in sorted card order (20 Dec 2026)
 
 const END = Symbol('game over');
 const DICE = [4, 6, 8, 10, 12, 20];
@@ -18,6 +18,7 @@ export class Game {
    * @param lib { cards: Map(cardId → { n, s, t, c, cost, pw, ram, tags, eddie }), scripts: { cardId: script } }
    */
   constructor(setup, lib) {
+    this.v = setup.v || ENGINE_V;
     this.setup = setup;
     this.C = lib.cards; this.S = lib.scripts || {};
     this.rand = mulberry(hash(setup.seed));
@@ -367,6 +368,14 @@ export class Game {
     if (n <= 0) return true;
     const list = this.payers(p, exclude);
     if (list.length < n) return false;
+    // Eddies go first. When Legends must help and it matters which (one is face-up, or you have seen it), you choose
+    // (23 Dec 2026; the user: "y did it pick him to turn? he is the only 1 that has active ability").
+    const ed = list.filter(o => o.zone === 'eddies'), leg = list.filter(o => o.zone !== 'eddies'), need = n - ed.length;
+    if (this.v >= 3 && need > 0 && leg.length > need && leg.some(o => o.up || o.known)) {
+      const chosen = yield* this.pick(p, need === 1 ? 'Turn which Legend to pay 1 €$?' : `Turn which ${need} Legends to pay ${need} €$?`, leg, { min: need, max: need, kind: 'legend' });
+      for (const o of [...ed, ...chosen]) { if (o.zone === 'eddies') o.spent = true; else yield* this.spendCard(o, 'pay'); }
+      return true;
+    }
     for (const o of list.slice(0, n)) { if (o.zone === 'eddies') o.spent = true; else yield* this.spendCard(o, 'pay'); }
     return true;
   }
