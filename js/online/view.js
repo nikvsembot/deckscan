@@ -895,14 +895,14 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u>
       ${mats && html`<div class="ol-mat rv" style=${{ backgroundImage: `url(${mats.rv})` }}></div><div class="ol-mat me" style=${{ backgroundImage: `url(${mats.me})` }}></div>`}</div>
     <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
-    <div class="ol-fw rival"><span class="ol-fx pad" aria-hidden="true"></span><span class="ol-fx" aria-hidden="true"></span><div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div></div>
-    <div class="ol-mid" data-drop="board" onClick=${() => setSheet('log')}><span class="ol-fx" aria-hidden="true"></span>
+    <div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div>
+    <div class="ol-mid" data-drop="board" onClick=${() => setSheet('log')}>
       <div class="ol-status"><b>${status}</b>${left != null && html` <span class=${cx('ol-clock', left <= 20 && 'low')}>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`}</div>
       ${left != null && left <= 20 && html`<div class=${cx('ol-rope', g.turn === me ? 'mine' : 'theirs')}><i style=${{ width: (left / 20) * 100 + '%' }}></i></div>`}
       <div class="ol-log">${lastLog.map(l => html`<div>${l}</div>`)}</div>
       ${st.err && html`<div class="ol-warn">${st.err} The two phones don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game (≡ → Back).</div>`}
     </div>
-    <div class="ol-fw mine"><span class="ol-fx pad" aria-hidden="true"></span><span class="ol-fx" aria-hidden="true"></span><div class="ol-field mine" data-drop="board">${g.units(me).map(card)}${!P.field.length && html`<span class="ol-empty">${hint ? 'Drop cards here to play them' : 'no Units'}</span>`}</div></div>
+    <div class="ol-field mine" data-drop="board">${g.units(me).map(card)}${!P.field.length && html`<span class="ol-empty">${hint ? 'Drop cards here to play them' : 'no Units'}</span>`}</div>
     <${Strip} g=${g} p=${me} me=${me} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} canSell=${opts.some(o => o.k === 'sell')}
       sell=${drag?.kind === 'play' && opts.some(o => o.k === 'sell' && o.uid === drag.k) ? (drag.zone === 'eddies' ? 'hover' : 'on') : null} />
     <div class=${cx('ol-hand', mine && ask.type === 'main' && 'choosing')} data-drop="hand">${P.hand.map(u => {
@@ -912,7 +912,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
         onPointerDown=${e => startDrag(e, u, 'play')} onClick=${() => tap(u)}>
         <${Pic} id=${o.id} /><span class="ol-cost">${c.cost ?? '–'}</span>${c.eddie && html`<span class=${cx('ol-eddie', sellNow && 'now')} title=${sellNow ? 'You can sell this now: drag it to Sell here' : 'Can be sold (one card per turn)'}><${OI} n="eddies" s=${13} /><b>Sell</b></span>`}<span class="ol-hname">${c.n}</span></div>`;
     })}${!P.hand.length && html`<span class="ol-empty">empty hand</span>`}</div>
-    <div class="ol-bar"><span class="ol-fx" aria-hidden="true"></span>
+    <div class="ol-bar">
       <div class="ol-tools">
         <button class="btn ol-ib" aria-label="Game menu" title="Game menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /></button>
         ${undoTo >= 0 && html`<button class="btn ol-ib ol-undo" aria-label=${`Undo ${undoLabel(st.kinds[undoTo])}`} title=${`Undo ${undoLabel(st.kinds[undoTo])}`} onClick=${undo}><${OI} n="undo" /></button>`}
@@ -922,9 +922,9 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
-        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft ? 'ready' : 'left')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}><span class="ol-fx" aria-hidden="true"></span><span class="ol-fx cap" aria-hidden="true"></span><span class="ol-end-t">End turn</span>${!nothingLeft && leftText ? html`<small class="ol-left">${leftText} left</small>` : ''}${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
-          : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled><span class="ol-fx" aria-hidden="true"></span>Attack first</button>` : html`<button class="ol-end wait" disabled><span class="ol-fx" aria-hidden="true"></span>Your turn</button>`)
-        : !over && html`<button class="ol-end wait" disabled><span class="ol-fx" aria-hidden="true"></span>${R.name.split(' ')[0]}'s turn</button>`}
+        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft ? 'ready' : 'left')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}><span class="ol-end-t">End turn</span>${!nothingLeft && leftText ? html`<small class="ol-left">${leftText} left</small>` : ''}${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
+          : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled>Attack first</button>` : html`<button class="ol-end wait" disabled>Your turn</button>`)
+        : !over && html`<button class="ol-end wait" disabled>${R.name.split(' ')[0]}'s turn</button>`}
     </div>
 
     ${mine && ask.type !== 'main' && html`<${AskDock} g=${g} me=${me} ask=${ask} send=${send} sel=${sel} setSel=${setSel} boardPick=${boardPick} open=${dock} setOpen=${setDock} />`}
@@ -991,7 +991,6 @@ function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note }) {
 function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sell }) {
   const P = g.P[p], ready = P.eddies.filter(u => !g.o(u).spent).length;
   return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null} data-label=${rival ? 'Rival' : 'You'}>
-    <span class="ol-fx" aria-hidden="true"></span>
     <div class="ol-who"><b class="ol-name">${P.name}</b>
       ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-b=${curBacks[p] || 'cp'} data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}</div>
     <div class="ol-stats">
@@ -1004,13 +1003,13 @@ function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sel
     </div>
     ${sell && html`<div class=${cx('ol-sellzone', sell === 'hover' && 'hover')} data-drop="eddies"><${OI} n="sell" s=${26} /><b>${sell === 'hover' ? 'Let go to sell' : 'Sell here'}</b><i>+1 Eddie</i></div>`}
     <div class="ol-row">
-      <div class="ol-legends"><span class="ol-fx" aria-hidden="true"></span>${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
+      <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
       <div class=${cx('ol-gigs', attackT && 'targeted', hover && 'hover', cls(`gigs-${p}`))} data-t=${`gigs-${p}`} onClick=${() => tap(`gigs-${p}`)}>
-        ${P.gigs.map(d => html`<span class=${cx('ol-die', d.owner !== p && 'stolen', d.v === d.d && 'max', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} data-d=${d.d} style=${{ '--dc': d.owner === me ? 'var(--me)' : 'var(--rv)' }}
-          onClick=${e => { e.stopPropagation(); tap(d.uid); }}><span class="ol-fx" aria-hidden="true"></span><i>d${d.d}</i><b key=${d.v}>${d.v}</b></span>`)}
+        ${P.gigs.map(d => html`<span class=${cx('ol-die', d.owner !== p && 'stolen', d.v === d.d && 'max', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} style=${{ '--dc': d.owner === me ? 'var(--me)' : 'var(--rv)' }}
+          onClick=${e => { e.stopPropagation(); tap(d.uid); }}><i>d${d.d}</i><b key=${d.v}>${d.v}</b></span>`)}
         ${!P.gigs.length && html`<span class="ol-empty small">no Gigs</span>`}
       </div>
-      <div class="ol-fixer">${P.fixer.map(d => html`<span class=${cx('ol-fdie', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} data-d=${d.d} onClick=${() => tap(d.uid)}><span class="ol-fx" aria-hidden="true"></span><b>${d.d}</b></span>`)}</div>
+      <div class="ol-fixer">${P.fixer.map(d => html`<span class=${cx('ol-fdie', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} onClick=${() => tap(d.uid)}>d${d.d}</span>`)}</div>
     </div>
   </div>`;
 }
