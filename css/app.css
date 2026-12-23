@@ -1658,3 +1658,11 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-board:not([data-land]) .ol-bar:has(.ol-end.left) .ol-hint { display: none; }
 .ol-board[data-land]:not([data-desk]) .ol-strip { gap: 2px; padding-top: 10px; } .ol-board[data-land]:not([data-desk]) .ol-legends { padding: 4px; }
 .ol-board[data-land]:not([data-desk]) .ol-row { gap: 2px 6px; } .ol-board[data-land]:not([data-desk]) .ol-gigs { --ds: 33px; }
+/* many Gigs: they get a row of their own under the Legends (phones), or two rows (PC) */
+.ol-board:not([data-land]) .ol-row:has(.ol-die:nth-child(4)) { grid-template-columns: minmax(0, 1fr) auto; }
+.ol-board:not([data-land]) .ol-row:has(.ol-die:nth-child(4)) .ol-gigs, .ol-board[data-land]:not([data-desk]) .ol-row:has(.ol-die:nth-child(6)) .ol-gigs { grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; --ds: 36px; }
+.ol-board[data-land]:not([data-desk]) .ol-row:has(.ol-die:nth-child(6)) .ol-legends { grid-column: 1; }
+.ol-board[data-desk] .ol-row:has(.ol-die:nth-child(6)) .ol-legends { grid-column: 1; }
+.ol-board[data-desk] .ol-row:has(.ol-die:nth-child(6)) .ol-gigs { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; --ds: clamp(36px, 5.4vh, 52px); }
+.ol-board[data-desk] .ol-row:has(.ol-die:nth-child(6)) .ol-fixer { grid-template-columns: repeat(2, 24px); --fs: 24px; }
+.ol-board .ol-mat { opacity: .62; filter: saturate(.7); }
