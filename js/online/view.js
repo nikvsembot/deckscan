@@ -896,9 +896,10 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       sell=${drag?.kind === 'play' && opts.some(o => o.k === 'sell' && o.uid === drag.k) ? (drag.zone === 'eddies' ? 'hover' : 'on') : null} />
     <div class="ol-hand" data-drop="hand">${P.hand.map(u => {
       const o = g.o(u), c = g.card(o), playable = opts.some(x => (x.k === 'play' || x.k === 'legend') && x.uid === u);
+      const sellNow = opts.some(x => x.k === 'sell' && x.uid === u);
       return html`<div class=${cx('ol-hcard', playable && 'playable', drag?.k === u && 'lifted')} data-k=${u} data-kind="card" data-owner=${me}
         onPointerDown=${e => startDrag(e, u, 'play')} onClick=${() => tap(u)}>
-        <${Pic} id=${o.id} /><span class="ol-cost">${c.cost ?? '–'}</span>${c.eddie && html`<span class="ol-eddie">€</span>`}<span class="ol-hname">${c.n}</span></div>`;
+        <${Pic} id=${o.id} /><span class="ol-cost">${c.cost ?? '–'}</span>${c.eddie && html`<span class=${cx('ol-eddie', sellNow && 'now')} title=${sellNow ? 'You can sell this now: drag it to Sell here' : 'Can be sold (one card per turn)'}><${OI} n="eddies" s=${13} /><b>Sell</b></span>`}<span class="ol-hname">${c.n}</span></div>`;
     })}${!P.hand.length && html`<span class="ol-empty">empty hand</span>`}</div>
     <div class="ol-bar">
       <div class="ol-tools">
