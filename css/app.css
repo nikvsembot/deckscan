@@ -1383,3 +1383,104 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-hcard .ol-eddie.now { background: var(--acc); color: var(--acc-ink); }
 .ol-board[data-desk] .ol-hcard .ol-eddie { font-size: 12.5px; padding: 2px 6px 2px 4px; top: 5px; right: 5px; }
 .ol-board[data-desk] .ol-hcard .ol-eddie .ol-ic { width: 15px; height: 15px; }
+
+/* ───────── Play online, "Corpo hologram" (23 Dec 2026; the user wanted a more "expensive", designed board like
+   Hearthstone's and picked style B: dark glass panels, cut corners, frame brackets, fine tick lines and small labels).
+   Built from the Look's own colours, so every Look gets it. No glow: depth comes from layers, lines and shading. ───────── */
+.ol-board {
+  --cut: 12px;
+  --hb: color-mix(in srgb, var(--acc) 42%, transparent);           /* hologram line */
+  --hb-soft: color-mix(in srgb, var(--acc) 20%, transparent);
+  --hb2: color-mix(in srgb, var(--acc2) 45%, transparent);
+  --glass: linear-gradient(180deg, color-mix(in srgb, var(--acc) 12%, color-mix(in srgb, var(--panel) 88%, transparent)) 0%, color-mix(in srgb, var(--panel) 72%, rgba(0,0,0,.6)) 100%);
+  --diag: linear-gradient(to top right, transparent calc(50% - 1px), var(--hb) calc(50% - 1px), var(--hb) calc(50% + .5px), transparent calc(50% + .5px));
+  --cutshape: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+/* fine scan lines over the whole table, very faint, never moving */
+.ol-bg::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px, transparent 1px 3px); }
+
+/* player panels: glass with two cut corners, a tick ruler and a small label */
+.ol-board .ol-strip { position: relative; border: 1px solid var(--hb); border-radius: 0; clip-path: var(--cutshape); padding-bottom: 18px;
+  background: var(--diag) right top / var(--cut) var(--cut) no-repeat, var(--diag) left bottom / var(--cut) var(--cut) no-repeat,
+    repeating-linear-gradient(90deg, var(--hb) 0 1px, transparent 1px 7px) left 16px bottom 5px / calc(100% - 110px) 4px no-repeat, var(--glass); }
+.ol-board .ol-strip.turn { border-color: color-mix(in srgb, var(--acc) 80%, transparent); box-shadow: inset 3px 0 0 var(--acc); }
+.ol-board .ol-strip::before { content: attr(data-label) '  //  op'; position: absolute; right: 16px; bottom: 3px; font: 600 9.5px/1 var(--font-head); letter-spacing: .18em; text-transform: uppercase; color: var(--hb); pointer-events: none; }
+.ol-board .ol-strip.turn::before { content: attr(data-label) '  //  on turn'; color: var(--acc); }
+.ol-board .ol-who { border-bottom: 1px solid var(--hb-soft); padding-bottom: 4px; }
+.ol-board .ol-stat { align-items: flex-start; padding: 1px 0 1px 6px; border-left: 2px solid var(--hb); border-radius: 0; }
+.ol-board .ol-stat.cred { border-left-color: var(--acc); }
+.ol-board .ol-stat.near { border-left-color: var(--bad); }
+.ol-board .ol-legends .ol-face, .ol-board .ol-legends .ol-back { border-color: var(--hb2); }
+.ol-board .ol-die { --c7: 7px; border-radius: 0; border: 1px solid var(--dc); clip-path: polygon(0 0, calc(100% - var(--c7)) 0, 100% var(--c7), 100% 100%, 0 100%);
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--dc) calc(50% - 1px), var(--dc) calc(50% + .5px), transparent calc(50% + .5px)) right top / var(--c7) var(--c7) no-repeat,
+    color-mix(in srgb, var(--dc) 12%, rgba(0,0,0,.55)); box-shadow: none; }
+.ol-board .ol-die b { color: color-mix(in srgb, var(--dc) 60%, #fff); }
+.ol-board .ol-fdie { border-radius: 0; border-color: var(--hb-soft); background: rgba(0,0,0,.35); }
+
+/* play areas: thin frame with corner brackets */
+.ol-board .ol-field { border-radius: 0; outline: 1px solid var(--hb-soft); outline-offset: -1px;
+  background: linear-gradient(var(--acc), var(--acc)) left top / 20px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) left top / 2px 20px no-repeat,
+    linear-gradient(var(--acc), var(--acc)) right bottom / 20px 2px no-repeat, linear-gradient(var(--acc), var(--acc)) right bottom / 2px 20px no-repeat; }
+.ol-board.drop-ok .ol-field.mine { background-color: color-mix(in srgb, var(--acc) 10%, transparent); outline-color: var(--acc); }
+
+/* middle band: glass bar with end caps and a ruler */
+.ol-board .ol-mid { border-top: 1px solid var(--hb); border-bottom: 1px solid var(--hb);
+  background: linear-gradient(var(--acc), var(--acc)) left center / 3px 60% no-repeat, linear-gradient(var(--acc), var(--acc)) right center / 3px 60% no-repeat,
+    repeating-linear-gradient(90deg, var(--hb-soft) 0 1px, transparent 1px 10px) left bottom / 100% 3px no-repeat, var(--glass); }
+.ol-board .ol-status b { letter-spacing: .02em; }
+.ol-board.my-turn .ol-status b { color: var(--acc); }
+
+/* cards: crisp edge and a drop shadow; badges as cut-corner chips */
+.ol-board .ol-face { box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 10px 18px rgba(0,0,0,.55); }
+.ol-board .ol-pw, .ol-board .ol-cost { border-radius: 0; background: rgba(8,6,12,.92); color: var(--acc); border: 1px solid var(--acc); box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%); }
+.ol-board .ol-cost { color: var(--text); border-color: var(--hb); }
+.ol-board .ol-pw.buff { color: var(--ok); border-color: var(--ok); background: rgba(8,6,12,.92); }
+.ol-board .ol-pw.nerf { color: #fff; border-color: var(--bad); background: color-mix(in srgb, var(--bad) 55%, #000); }
+.ol-board .ol-uname, .ol-board .ol-lname, .ol-board .ol-hname { background: linear-gradient(90deg, rgba(0,0,0,.88), rgba(0,0,0,.7)); border-top: 1px solid var(--hb-soft); }
+
+/* hand tray and right-hand column */
+.ol-board .ol-hand { background: repeating-linear-gradient(90deg, var(--hb-soft) 0 1px, transparent 1px 10px) left top / 100% 3px no-repeat, var(--glass); border-top: 1px solid var(--hb); }
+.ol-board .ol-hcard { border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.18), 0 8px 14px rgba(0,0,0,.6); }
+.ol-board[data-land] .ol-bar { border: 1px solid var(--hb); clip-path: var(--cutshape); padding-left: 6px; padding-right: 6px;
+  background: var(--diag) right top / var(--cut) var(--cut) no-repeat, var(--diag) left bottom / var(--cut) var(--cut) no-repeat, var(--glass); }
+.ol-board:not([data-land]) .ol-bar { background: var(--glass); border-top: 1px solid var(--hb); }
+.ol-board .ol-bar .btn.ol-ib, .ol-board .ol-bar .btn.ol-call { border-radius: 0; background: rgba(0,0,0,.35); border: 1px solid var(--hb); color: var(--text);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
+.ol-board .ol-bar .btn.ol-undo { color: var(--acc); border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, rgba(0,0,0,.4)); }
+
+/* End turn, Hearthstone-style: outlined while you can still do something (and says what), solid green when you're done */
+.ol-board .ol-end { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 0; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  text-transform: uppercase; letter-spacing: .08em; font-family: var(--font-head); font-weight: 700; line-height: 1.05; }
+.ol-board .ol-end .ol-end-t { display: block; }
+.ol-board .ol-end.left { background: color-mix(in srgb, var(--acc) 12%, rgba(0,0,0,.55)); color: var(--acc); border: 1px solid var(--acc); animation: none; }
+.ol-board .ol-end.left .ol-left { display: block; font: 500 10.5px/1.2 var(--font-text); letter-spacing: 0; text-transform: none; color: var(--text); opacity: .85; padding: 0 4px; }
+.ol-board .ol-end.ready { background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 70%, #fff), var(--ok) 55%, color-mix(in srgb, var(--ok) 80%, #000)); color: #04140a; border: 0;
+  animation: olready 2.4s ease-in-out infinite; }
+.ol-board .ol-end.ready::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.55) 50%, transparent 62%);
+  transform: translateX(-130%); animation: olsheen 2.8s ease-in-out infinite; pointer-events: none; }
+@keyframes olsheen { 0%, 45% { transform: translateX(-130%); } 80%, 100% { transform: translateX(130%); } }
+.ol-board .ol-end.ready .ol-key { color: #04140a; }
+.ol-board .ol-end.wait, .ol-board .ol-end.must { background: rgba(0,0,0,.45); color: var(--muted); border: 1px solid var(--hb-soft); text-transform: none; letter-spacing: .02em; }
+.ol-board .ol-end.must { color: var(--bad); border-color: var(--bad); }
+.ol-board[data-desk] .ol-end.left .ol-left { font-size: 12.5px; }
+
+/* choices panel, banners, pop-up lines: the same glass */
+.ol-board .ol-dock { border-radius: 0; border-top: 2px solid var(--acc); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  background: linear-gradient(var(--acc), var(--acc)) left top / 40% 2px no-repeat, var(--glass), var(--panel); }
+.ol-board .ol-dock-head { background: transparent; }
+.ol-board .ol-dock > .ol-dock-go { background: color-mix(in srgb, var(--panel) 92%, #000); }
+.ol-board .ol-banner { border-radius: 0; border: 1px solid var(--hb); border-left: 3px solid var(--acc); background: var(--glass), var(--panel);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); }
+.ol-board .ol-spot-line { border-radius: 0; border-color: var(--hb); background: var(--glass), var(--panel); }
+.ol-board .ol-turnflash { border-radius: 0; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); background: var(--glass), var(--panel); }
+.ol-board .ol-hovcard .ol-bigtext { border-radius: 0; border-color: var(--hb); background: var(--glass), var(--panel); }
+.ol-board .ol-end .ol-end-t { text-align: center; }
+.ol-board[data-desk] .ol-end { font-size: 17px; letter-spacing: .05em; }
+.ol-board[data-desk] .ol-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+.ol-board[data-land] .ol-strip { padding-bottom: 18px; }
+.ol-board[data-desk] .ol-strip { padding-bottom: 22px; }
+.ol-board[data-desk] .ol-slot.small { --ch: clamp(60px, 10.5vh, 116px); }
+.ol-board[data-desk] .ol-gigs { min-height: 40px; }
+.ol-board[data-desk] .ol-stats { row-gap: 6px; }

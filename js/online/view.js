@@ -856,6 +856,10 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const lastLog = g.logs.slice(-2).map(l => clean(l.t));
   const canEnd = opts.some(o => o.k === 'end');
   const nothingLeft = canEnd && !opts.some(o => o.k !== 'end' && o.k !== 'sell');
+  // End turn says what you can still do (Hearthstone-style: outlined while moves are left, green when you're done)
+  const nLeft = ks => new Set(opts.filter(o => ks.includes(o.k)).map(o => o.uid ?? o.k)).size;
+  const lp = nLeft(['play', 'legend']), la = nLeft(['attack']), lo = nLeft(['call', 'act', 'solo']);
+  const leftText = [lp && `${lp} play${lp > 1 ? 's' : ''}`, la && `${la} attack${la > 1 ? 's' : ''}`, lo && `${lo} more`].filter(Boolean).join(' · ');
   const hint = !mine ? '' : ask.type === 'main' ? (!box?.land && box?.width > 560 ? 'Drag a card up to play it, or onto Sell here to sell it. Drag a green-edged Unit onto a target to attack.' : 'Drag up to play, drag green to attack') : '';
   const ccls = k => {
     const o = g.objs[k], myOpts = o && o.ctrl === me && o.zone !== 'hand' ? optsFor(k) : [];
@@ -911,7 +915,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
-        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft && 'ready')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}>End turn${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
+        ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft ? 'ready' : 'left')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}><span class="ol-end-t">End turn</span>${!nothingLeft && leftText ? html`<small class="ol-left">${leftText} left</small>` : ''}${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
           : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled>Attack first</button>` : html`<button class="ol-end wait" disabled>Your turn</button>`)
         : !over && html`<button class="ol-end wait" disabled>${R.name.split(' ')[0]}'s turn</button>`}
     </div>
@@ -979,7 +983,7 @@ function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note }) {
 /** A player's strip: name and counters (piles the animations fly to), Legends, Gig dice and fixer dice. */
 function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sell }) {
   const P = g.P[p], ready = P.eddies.filter(u => !g.o(u).spent).length;
-  return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null}>
+  return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null} data-label=${rival ? 'Rival' : 'You'}>
     <div class="ol-who"><b class="ol-name">${P.name}</b>
       ${rival && P.hand.length > 0 && html`<span class="ol-rhand" title="cards in their hand">${P.hand.map(u => html`<span class="ol-rback" data-b=${curBacks[p] || 'cp'} data-k=${u} data-kind="card" data-owner=${p}></span>`)}</span>`}</div>
     <div class="ol-stats">
