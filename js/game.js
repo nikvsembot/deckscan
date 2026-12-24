@@ -13,7 +13,9 @@ import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
 import { db, GAMES, hasGame } from './data.js';
 import { MicButton, voiceOK, numberize, wordSim } from './voice.js';
+import { solid, mix } from './dice3d.js';
 import { remindersFor } from './reminders.js';
+import { sfx, soundOn, setSound, musicOn, setMusic, startMusic, stopMusic, audioFor } from './online/sfx.js';
 
 const KEY = 'deckscan.game', HIST = 'deckscan.games', SETUP = 'deckscan.gameSetup';
 export const DICE = [4, 6, 8, 10, 12, 20];
@@ -47,11 +49,25 @@ function act(fn) {
   saved.undo.push(before);
   if (saved.undo.length > 80) saved.undo.shift();
   saved.g = g;
-  if (g.winner && !JSON.parse(before).winner) recordResult(g);
+  const b = JSON.parse(before);
+  if (g.winner && !b.winner) recordResult(g);
   emit();
+  soundFor(b, g);
 }
+/** The sound of a change (same sounds as Play online). */
+function soundFor(b, g) {
+  if (g.winner && !b.winner) return sfx('win');
+  if (g.overtime && !b.overtime) return sfx('overtime');
+  if (g.evN === b.evN) return sfx(g.players.some((x, p) => (x.up || []).length > (b.players[p].up || []).length) ? 'reveal' : 'tick');   // a Legend marked face-up / face-down
+  const e = g.ev?.[0] || {};
+  if (e.k === 'set') return sfx(cred(g, e.p) >= cred(b, e.p) ? 'up' : 'down');
+  sfx({ start: 'turn', roll: 'dice', steal: 'steal', swap: 'swap' }[e.k]);
+}
+/** The music is the loop of the table picked for Play online. */
+const tableMusic = () => startMusic(ls.get('deckscan.online', {}).theme || 'neon');
 function undo() {
   if (!saved.undo.length) return;
+  sfx('undo');
   const wasWon = saved.g?.winner;
   saved.g = JSON.parse(saved.undo.pop());
   if (wasWon && !saved.g.winner) forgetResult(saved.g.id);
@@ -290,22 +306,28 @@ function forgetResult(id) { ls.set(HIST, pastGames().filter(x => x.id !== id)); 
 
 // ---------------------------------------------------------------- dice pictures
 const SHAPES = {
-  4: { body: 'M50 8 L94 88 L6 88 Z', lines: '', ty: 74, fs: 34 },
-  6: { body: 'M12 12 H88 V88 H12 Z', lines: '', ty: 64, fs: 44 },
-  8: { body: 'M50 4 L94 50 L50 96 L6 50 Z', lines: 'M6 50 H94', ty: 44, fs: 30 },
-  10: { body: 'M50 4 L95 44 L50 96 L5 44 Z', lines: 'M5 44 L50 60 L95 44 M50 60 V96', ty: 46, fs: 28 },
-  12: { body: 'M50 5 L95 38 L78 93 L22 93 L5 38 Z', lines: 'M50 22 L72 38 L64 66 H36 L28 38 Z', ty: 59, fs: 25 },
-  20: { body: 'M50 3 L93 27 V73 L50 97 L7 73 V27 Z', lines: 'M50 22 L80 72 H20 Z', ty: 63, fs: 24 },
+  4: 'M50 8 L94 88 L6 88 Z',
+  6: 'M12 12 H88 V88 H12 Z',
+  8: 'M50 4 L94 50 L50 96 L6 50 Z',
+  10: 'M50 4 L95 44 L50 96 L5 44 Z',
+  12: 'M50 5 L95 38 L78 93 L22 93 L5 38 Z',
+  20: 'M50 3 L93 27 V73 L50 97 L7 73 V27 Z',
 };
 const inkOn = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16, gg = (n >> 8) & 255, b = n & 255; return 0.299 * r + 0.587 * gg + 0.114 * b > 150 ? '#111' : '#fff'; };
-function Die({ d, v, color, outline = false, size = 52, mark = '' }) {
-  const s = SHAPES[d];
+const TEXT_Y = { 4: 63, 6: 52, 8: 50, 10: 50, 12: 50, 20: 50 };
+/** A Gig: a dark 3D die with edges in its owner's colour and a big white number, to read from across the table
+ *  (25 Dec 2026, "still find it hard to read them from distance"). outline = a die still in the fixer area, flat. */
+function Die({ d, v, color, outline = false, size = 52 }) {
+  if (outline) {
+    return html`<svg class="g-die-svg" viewBox="0 0 100 100" width=${size} height=${size} aria-hidden="true">
+      <path d=${SHAPES[d]} fill="none" stroke=${color} stroke-width="5" stroke-linejoin="round" />
+      <text x="50" y="62" text-anchor="middle" font-size="26" font-weight="800" fill=${color} font-family="system-ui, sans-serif">d${d}</text></svg>`;
+  }
+  const fs = (v > 9 ? 60 : 72) * (d === 4 ? 0.82 : 1);
   return html`<svg class="g-die-svg" viewBox="0 0 100 100" width=${size} height=${size} aria-hidden="true">
-    <path d=${s.body} fill=${outline ? 'none' : color} stroke=${color} stroke-width=${outline ? 5 : 3} stroke-linejoin="round" />
-    ${s.lines && !outline && html`<path d=${s.lines} fill="none" stroke=${outline ? color : 'rgba(0,0,0,.35)'} stroke-width="2.5" stroke-linejoin="round" />`}
-    ${mark === 'max' && html`<path d=${s.body} fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" opacity=".9" />`}
-    <text x="50" y=${outline ? 62 : s.ty} text-anchor="middle" font-size=${outline ? 26 : s.fs} font-weight="800" fill=${outline ? color : inkOn(color)}
-      font-family="system-ui, sans-serif">${outline ? `d${d}` : v}</text>
+    ${solid(d).map(f => html`<path d=${f.d} fill=${mix('#0c0d11', color, 0.05 + f.l * 0.2)} stroke=${color} stroke-width="3.4" stroke-linejoin="round" />`)}
+    <text x="50" y=${TEXT_Y[d] + fs * 0.355} text-anchor="middle" font-size=${fs} font-weight="900" letter-spacing=${v > 9 ? -3 : 0} font-family="Arial, system-ui, sans-serif"
+      fill="#fff" stroke="#0c0d11" stroke-width="11" stroke-linejoin="round" paint-order="stroke">${v}</text>
   </svg>`;
 }
 
@@ -405,10 +427,11 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
   const tapGig = d => {
     if (g.winner) return;
     if (swapFrom != null) { const a = findDie(g, swapFrom); if (a && a.p !== p) { swap(swapFrom, d.id); setSwapFrom(null); } return; }
-    setPick({ kind: 'gig', id: d.id, p });
+    sfx('tick'); setPick({ kind: 'gig', id: d.id, p });
   };
   const tapFixer = d => {
     if (g.winner) return;
+    sfx('tick');
     if (d === 20 && fixer.some(x => x !== 20)) return setPick({ kind: 'd20', p });
     setPick({ kind: 'fixer', p, d });
   };
@@ -431,11 +454,11 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
       if (!W || !H) return;
       const nm = mine.length, nt = taken.length;
       const BOX_H = 27, BOX_W = 15, GAP = 8, EMPTY_H = 40, EMPTY_W = 96;   // the box's label row + padding + border; gap; the empty drop box
-      const dw = s => s + 10, dh = s => s + 17;
+      const dw = s => Math.max(s + 10, s < 56 ? 56 : 71), dh = s => s + (s < 56 ? 17 : 21);   // picture or label ("d20 MAX"), whichever is wider
       const rows = (n, w, s) => (n ? Math.ceil(n / Math.max(1, Math.floor((w + 6) / dw(s)))) : 0);
       const block = (r, s) => (r ? r * dh(s) + (r - 1) * 4 : 0);
       const labelW = takenLabel.length * 6.8;
-      for (let s = 60; s >= 22; s -= 2) {
+      for (let s = 124; s >= 22; s -= 2) {
         if (nm && nt && nm * dw(s) - 6 + GAP + Math.max(nt * dw(s) - 6, labelW) + BOX_W <= W && dh(s) + BOX_H <= H) return setLay({ s, inline: true });
         // nothing taken yet: the empty drop box can sit beside your dice (saves height on small phones)
         if (nm && !nt && nm * dw(s) - 6 + GAP + EMPTY_W <= W && dh(s) <= H && block(rows(nm, W, s), s) + EMPTY_H + GAP > H) return setLay({ s, inline: true });
@@ -456,9 +479,8 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
     return html`<button key=${`${d.id}:${d.v}`} data-id=${d.id} class=${'g-die' + (swapFrom === d.id ? ' picked' : '') + (g.last === d.id ? ' last' : '') + (dz || '')}
       onPointerDown=${e => onPress(e, d, p)} onClick=${e => { if (e.currentTarget.dataset.dragged) return; tapGig(d); }}
       aria-label=${`${d.o !== p ? name(g, d.o) + "'s " : ''}d${d.d} showing ${d.v}${tag ? ', ' + tag : ''}`}>
-      <${Die} d=${d.d} v=${d.v} color=${own} mark=${mark} size=${size} />
-      ${tag && html`<i class=${'g-tag ' + tag}>${tag === 'pair' ? '×2' : tag}</i>`}
-      <small>d${d.d}</small>
+      <${Die} d=${d.d} v=${d.v} color=${own} size=${size} />
+      <small>d${d.d}${tag && html`<i class=${'g-tag ' + tag}>${tag === 'pair' ? '×2' : tag}</i>`}</small>
     </button>`;
   };
   const dropAble = drag && drag.fromP !== p, dropOn = dropAble && drag.target?.kind === 'steal' && drag.target.p === p;
@@ -479,7 +501,7 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
         aria-label=${`${c.n}: ${up.has(c.id) ? 'face-up' : 'face-down'}`} onClick=${() => toggleUp(p, c.id)}>${up.has(c.id) ? '✓ ' : ''}${shortName(c)}</button>`)}</div>`}
     ${rem.on.length > 0 && seen !== g.evN && !g.winner && html`<div class="g-remind">${rem.on.map(t => html`<div>💡 ${t}</div>`)}
       <button class="g-remind-x" aria-label="Close" onClick=${() => setSeen(g.evN)}>✕</button></div>`}
-    <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '')} ref=${gigRef}>
+    <div class=${'g-gigs' + (swapTarget ? ' swapping' : '') + (lay.inline ? ' inline' : '') + (size < 56 ? ' tight' : '')} ref=${gigRef}>
       ${mine.length > 0 && html`<div class="g-group">${mine.map(dieBtn)}</div>`}
       ${taken.length > 0 ? html`<div class=${'g-group g-taken' + (dropOn ? ' on' : '')} style=${`--oc:${rivalColor}`}>
           <div class="g-taken-label">${takenLabel}</div>${taken.map(dieBtn)}</div>`
@@ -556,12 +578,16 @@ function WinOverlay({ g, onRematch, onNew, onExit }) {
 
 function Menu({ g, onClose, onNew, onLog }) {
   const [declare, setDeclare] = useState(false);
+  const [, redraw] = useState(0);
   return html`<div class="g-menu" onClick=${e => e.target === e.currentTarget && onClose()}><div class="g-menu-box">
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
     <${GamePick} value="cyberpunk" onPick=${onClose} />
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new Event('deckscan:menu')); }}>☰ App menu (Scan, Library, Decks…)</button>
     <button class="btn" onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { lookup: true, game: 'cyberpunk', flip: false } })); }}>🔍 Look up a card (type or say it)</button>
     <button class="btn" onClick=${() => { onLog(); onClose(); }}>Game log</button>
+    <div class="g-audio">
+      <button class="btn" aria-pressed=${soundOn()} onClick=${() => { setSound(!soundOn()); if (soundOn()) { sfx('turn'); if (!g.winner) tableMusic(); } else stopMusic(); redraw(n => n + 1); }}>Sounds: ${soundOn() ? 'on' : 'off'}</button>
+      <button class="btn" aria-pressed=${soundOn() && musicOn()} disabled=${!soundOn()} onClick=${() => { setMusic(!musicOn()); if (musicOn() && !g.winner) tableMusic(); else stopMusic(); redraw(n => n + 1); }}>Music: ${soundOn() && musicOn() ? 'on' : 'off'}</button></div>
     ${[0, 1].some(p => g.players[p].deck) ? html`<div class="g-deck-btns">${[0, 1].filter(p => g.players[p].deck).map(p => html`
       <button class="btn g-deck-btn" style=${`--pc:${GAME_COLORS[g.players[p].color] || GAME_COLORS.yellow}`}
         onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { deck: g.players[p].deck, player: name(g, p), flip: p === 1 } })); }}>
@@ -682,16 +708,20 @@ export function GameView() {
     addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   useWakeLock(!!g && !g.winner && !setup);
+  // sounds and music with this mode's own switches; the music plays only while a match is on the screen
+  const playing = !setup && !!g && !g.winner;
+  useEffect(() => { audioFor('game'); return () => audioFor('online'); }, []);
+  useEffect(() => { if (!playing) return; tableMusic(); return stopMusic; }, [playing]);
   useEffect(() => { setPick(null); setSwapFrom(null); setConfirmEnd(null); }, [g?.t?.n, g?.winner, g?.id]);
   useEffect(() => { setMenu(false); setShowLog(false); setDrag(null); dragRef.current = null; }, [g?.id]);
   // The board uses the whole screen: the app's top bar hides (the ☰ menu is in the Game menu, or swipe from the left edge).
   const board = !setup && !!g;
   useEffect(() => { document.documentElement.classList.toggle('g-board', board); return () => document.documentElement.classList.remove('g-board'); }, [board]);
   if (setup || !g) {
-    return html`<${Setup} onStart=${(players, first) => { saved = { g: newGame({ players, first }), undo: [] }; emit(); setSetup(false); }}
+    return html`<${Setup} onStart=${(players, first) => { saved = { g: newGame({ players, first }), undo: [] }; emit(); setSetup(false); sfx('turn'); }}
       onCancel=${g && !g.winner ? () => setSetup(false) : null} />`;
   }
-  const rematch = first => { saved = { g: newGame({ players: g.players.map(x => ({ ...x })), first }), undo: [] }; emit(); };
+  const rematch = first => { saved = { g: newGame({ players: g.players.map(x => ({ ...x })), first }), undo: [] }; emit(); sfx('turn'); };
   const hint = hintFor(g, swapFrom);
   return html`<div class="game">
     <${Half} key=${g.id + ':1'} g=${g} p=${1} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
@@ -708,7 +738,7 @@ export function GameView() {
     </div>
     <${Half} key=${g.id + ':0'} g=${g} p=${0} pick=${pick} setPick=${setPick} swapFrom=${swapFrom} setSwapFrom=${setSwapFrom} confirmEnd=${confirmEnd} setConfirmEnd=${setConfirmEnd} drag=${drag} onPress=${onPress} />
     ${drag && (() => { const f = findDie(g, drag.id); if (!f) return null; const c = GAME_COLORS[g.players[f.die.o].color] || GAME_COLORS.yellow;
-      return html`<div class="g-ghost" style=${`left:${drag.x}px;top:${drag.y}px;--rot:${drag.fromP === 0 ? 180 : 0}deg`}><${Die} d=${f.die.d} v=${f.die.v} color=${c} size=${60} /></div>`; })()}
+      return html`<div class="g-ghost" style=${`left:${drag.x}px;top:${drag.y}px;--rot:${drag.fromP === 0 ? 180 : 0}deg`}><${Die} d=${f.die.d} v=${f.die.v} color=${c} size=${96} /></div>`; })()}
     ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)}
       onExit=${() => { closeGame(); dispatchEvent(new Event('deckscan:leave-game')); }} />`}
     ${menu && html`<${Menu} g=${g} onClose=${() => setMenu(false)} onNew=${() => setSetup(true)} onLog=${() => setShowLog(true)} />`}

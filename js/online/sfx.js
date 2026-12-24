@@ -1,21 +1,34 @@
-// Sounds and vibration for "Play online" (20 Dec 2026). Everything is synthesised with Web Audio — no sound files.
+// Sounds, music and vibration for "Play online" (20 Dec 2026) and the Game tab. Everything is synthesised with Web Audio — no sound files.
 // On by default; the game menu switches it (localStorage deckscan.online.sound).
 
 const KEY = 'deckscan.online';
-export const soundOn = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}').sound !== false; } catch { return true; } };
-export function setSound(on) { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s.sound = !!on; localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }
+// The Game tab (real cards) uses the same sounds and music with its own on/off switches (25 Dec 2026): audioFor('game')
+// while it's open; its settings are gameSound / gameMusic.
+let scope = '';
+const scoped = k => (scope ? scope + k[0].toUpperCase() + k.slice(1) : k);
+const flag = (k, def = true) => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}')[scoped(k)]; return v == null ? def : v; } catch { return def; } };
+const setFlag = (k, v) => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s[scoped(k)] = v; localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+export const audioFor = s => { scope = s === 'game' ? 'game' : ''; };
+export const soundOn = () => flag('sound') !== false;
+export const setSound = on => setFlag('sound', !!on);
 
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, ducked = false;
 function ac() {
   if (!ctx) {
     const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return null;
-    ctx = new C(); master = ctx.createGain(); master.gain.value = 0.7; master.connect(ctx.destination);
+    ctx = new C(); master = ctx.createGain(); master.gain.value = ducked ? 0.03 : 0.7; master.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
 }
 // phones only allow sound after a tap: wake the audio on the first one
 if (typeof addEventListener === 'function') addEventListener('pointerdown', () => { if (soundOn()) ac(); }, { passive: true });
+
+// while the 🎤 listens, everything goes nearly silent so the phone hears you and not its own music
+if (typeof addEventListener === 'function') addEventListener('deckscan:listening', e => {
+  ducked = !!e.detail; if (!ctx) return;
+  try { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(ducked ? 0.03 : 0.7, ctx.currentTime, 0.05); } catch {}
+});
 
 function tone({ f = 440, f2, t = 0.12, type = 'sine', v = 0.15, at = 0 }) {
   const a = ac(); if (!a) return;
@@ -46,6 +59,11 @@ const SFX = {
   reveal: () => [523, 659, 784, 1047].forEach((f, i) => tone({ f, t: 0.28, type: 'triangle', v: 0.06, at: i * 0.06 })),
   ability: () => { tone({ f: 660, f2: 1320, t: 0.22, type: 'sine', v: 0.08 }); noise({ t: 0.2, v: 0.05, f: 6000 }); },
   turn: () => [392, 523, 659, 784].forEach((f, i) => tone({ f, t: 0.32, type: 'triangle', v: 0.1, at: i * 0.09 })),
+  up: () => { tone({ f: 523, t: 0.09, type: 'triangle', v: 0.1 }); tone({ f: 784, t: 0.16, type: 'triangle', v: 0.1, at: 0.08 }); },
+  down: () => { tone({ f: 523, t: 0.09, type: 'triangle', v: 0.1 }); tone({ f: 349, t: 0.18, type: 'triangle', v: 0.1, at: 0.08 }); },
+  swap: () => { noise({ t: 0.1, v: 0.08, f: 1800 }); tone({ f: 660, f2: 440, t: 0.14, type: 'triangle', v: 0.08 }); tone({ f: 440, f2: 660, t: 0.14, type: 'triangle', v: 0.08, at: 0.13 }); },
+  undo: () => { noise({ t: 0.09, v: 0.06, f: 2600 }); tone({ f: 500, f2: 300, t: 0.12, type: 'sine', v: 0.08 }); },
+  overtime: () => { for (let i = 0; i < 3; i++) { tone({ f: 440, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 }); tone({ f: 587, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 + 0.18 }); } },
   tick: () => tone({ f: 1400, t: 0.035, type: 'square', v: 0.035 }),
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ f, t: 0.4, type: 'triangle', v: 0.1, at: i * 0.11 })),
   lose: () => [440, 392, 330, 262].forEach((f, i) => tone({ f, t: 0.42, type: 'sine', v: 0.1, at: i * 0.16 })),
@@ -59,8 +77,6 @@ export function sfx(name) {
 export function buzz(pattern) { if (soundOn() && navigator.vibrate) try { navigator.vibrate(pattern); } catch {} }
 
 // ───────── announcer (the phone's own text-to-speech voice) ─────────
-const flag = (k, def = true) => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}')[k]; return v == null ? def : v; } catch { return def; } };
-const setFlag = (k, v) => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); s[k] = v; localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 export const voiceOn = () => flag('voice'); export const setVoice = v => setFlag('voice', !!v);
 export const musicOn = () => flag('music'); export const setMusic = v => setFlag('music', !!v);
 let lastSay = 0, voices = [];

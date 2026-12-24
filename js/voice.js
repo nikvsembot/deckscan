@@ -42,6 +42,8 @@ export function listen({ lang = 'en-US', onInterim, alts = 5 } = {}) {
  * 🎤 button: tap to listen, tap again to stop. Calls onHeard(alternatives) with what was said.
  * While listening it shows a pulsing ring and (if `showHeard`) the words so far.
  */
+/** Tells the sounds and music (online/sfx.js) to hush while listening. */
+const quiet = on => dispatchEvent(new CustomEvent('deckscan:listening', { detail: on }));
 export function MicButton({ onHeard, onError, onState, label = 'Speak', cls = '', text, showHeard = true }) {
   const [on, setOn] = useState(false);
   const [heard, setHeard] = useState('');
@@ -50,11 +52,11 @@ export function MicButton({ onHeard, onError, onState, label = 'Speak', cls = ''
   if (!voiceOK()) return null;
   const go = () => {
     if (on) { cur.current?.stop(); return; }
-    setHeard(''); setOn(true); onState?.(true, '');
+    setHeard(''); setOn(true); onState?.(true, ''); quiet(true);
     const l = listen({ onInterim: t => { setHeard(t); onState?.(true, t); } });
     cur.current = l;
-    l.promise.then(alts => { setOn(false); onState?.(false, ''); if (alts.length) onHeard(alts); else onError?.('Didn’t hear anything — tap 🎤 and speak right away.'); })
-      .catch(e => { setOn(false); onState?.(false, ''); onError?.(e.message); });
+    l.promise.then(alts => { quiet(false); setOn(false); onState?.(false, ''); if (alts.length) onHeard(alts); else onError?.('Didn’t hear anything — tap 🎤 and speak right away.'); })
+      .catch(e => { quiet(false); setOn(false); onState?.(false, ''); onError?.(e.message); });
   };
   return html`<button class=${'mic ' + cls + (on ? ' on' : '')} aria-label=${on ? 'Stop listening' : label} aria-pressed=${on} onClick=${go}>
     <span class="mic-ico">🎤</span>${text ? html`<span class="mic-txt">${on ? 'Listening…' : text}</span>` : ''}
