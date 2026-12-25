@@ -670,11 +670,10 @@ main.tab-scan .joined-bar { flex: none; }
 .lg-p.out .lg-life b { opacity: .35; }
 .lg-delta { min-height: 1.2em; font-size: clamp(16px, 9cqmin, 26px); font-weight: 900; } .lg-delta.down { color: #ff7b7b; } .lg-delta.up { color: #4ee592; }
 .lg-out { min-height: 1.2em; font-size: clamp(12px, 6cqmin, 16px); font-weight: 900; color: #ff7b7b; letter-spacing: .03em; text-align: center; padding: 0 8px; }
-.lg-info { display: flex; gap: 10px; min-height: 1.3em; margin-top: 2px; font-size: clamp(13px, 6.5cqmin, 18px); font-weight: 800; color: var(--text); }
 .lg-top { position: absolute; top: 6px; left: 8px; right: 6px; display: flex; align-items: center; gap: 6px; z-index: 2; pointer-events: none; }
 .lg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; font-size: 16px; color: var(--pc); }
 .lg-mini { pointer-events: auto; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 17px; font-weight: 900; cursor: pointer; padding: 0; }
-/* very narrow sides (4 players on a small phone): ⟳ is only in the ⋯ sheet, so the name has room */
+/* very narrow sides (4 players on a small phone): ⟳ is only among the counter tiles, so the name has room */
 @container (max-width: 165px) { .lg-mini.rot { display: none; } }
 /* narrow (tall) sides: the − / + circles sit in the bottom corners, the number above them */
 @container (max-aspect-ratio: 4/5) {
@@ -682,11 +681,34 @@ main.tab-scan .joined-bar { flex: none; }
   .lg-life { padding: 44px 0 clamp(60px, 26cqw, 84px); }
   .lg-life b { font-size: min(32cqh, 48cqw, 150px); }
 }
-.lg-sheet { gap: 10px; flex: none; } .lg-sheet.side { width: min(420px, calc(100dvh - 40px)); max-height: calc(100vw - 28px); }
-.lg-crow { display: flex; align-items: center; gap: 6px; } .lg-crow .grow { font-weight: 700; min-width: 0; } .lg-crow small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
-.lg-sm { flex: 0 0 auto; min-height: 44px; min-width: 46px; padding: 0 6px; } .lg-sm b { font-size: 20px; }
-.lg-cval { min-width: 42px; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
-.lg-h { margin: 4px 0 0; font-size: 14px; }
+/* counters on each player's own side: chips under the life, tiles, one big counter */
+.lg-ico { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; }
+.lg-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 4px; max-width: calc(100% - 2 * clamp(46px, 20cqmin, 70px) - 32px); }
+.lg-chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 9px; border-radius: 18px; border: 1.5px solid var(--cc, var(--line)); background: var(--panel2);
+  color: var(--cc, var(--text)); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.lg-chip b, .lg-life .lg-chip b { font-size: 17px; line-height: 1; letter-spacing: 0; color: var(--text); } .lg-chip small { font-size: 11px; opacity: .8; } .lg-chip b + small { margin-left: -4px; }
+.lg-chip.hot { background: #5a1218; border-color: #ff7b7b; } .lg-chip.add { color: var(--muted); border-style: dashed; }
+.lg-life.many > b { font-size: min(34cqh, 28cqw, 110px); }
+.lg-over { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: inherit; background: var(--panel); }
+.lg-ohead { display: flex; align-items: center; gap: 6px; } .lg-ohead > b { flex: 1; min-width: 0; font-size: 14px; line-height: 1.15; color: var(--cc, var(--pc)); }
+.lg-tiles { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); grid-auto-rows: minmax(48px, 1fr); gap: 5px; }
+.lg-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 3px 2px; border-radius: 9px; border: 1.5px solid var(--cc, var(--line)); background: var(--panel2);
+  color: var(--cc, var(--text)); font: inherit; font-size: 17px; cursor: pointer; }
+.lg-tile small { max-width: 100%; overflow: hidden; font-size: 10.5px; line-height: 1.1; color: var(--text); overflow-wrap: anywhere; }
+.lg-tile b { position: absolute; top: 2px; right: 5px; font-size: 14px; color: var(--text); } .lg-tile.on { background: color-mix(in srgb, var(--cc, var(--pc)) 30%, var(--panel2)); border-color: var(--cc, var(--pc)); }
+.lg-step { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.lg-sval { flex: 1; text-align: center; font-size: clamp(44px, 30cqmin, 110px); line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.lg-sbtn { flex: none; width: clamp(48px, 24cqmin, 84px); height: clamp(48px, 24cqmin, 84px); border: 0; border-radius: 50%; font-size: 32px; font-weight: 900; line-height: 1; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+.lg-sbtn.down { background: #ff6b6b; color: #1a0000; } .lg-sbtn.up { background: #3ddc84; color: #00170a; }
+.lg-quick { display: flex; gap: 5px; } .lg-quick button { flex: 1; min-width: 0; min-height: 44px; padding: 0; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+.lg-sub { text-align: center; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.lg-life.long > b { font-size: min(34cqh, 24cqw, 120px); }
+/* little room (small phone, or a side turned to the short way): smaller chips, no "/21" */
+@container (max-width: 165px) or (max-height: 215px) {
+  .lg-chips { gap: 4px; margin-top: 2px; } .lg-life.many .lg-chip { min-height: 27px; padding: 0 7px; font-size: 13px; gap: 3px; } .lg-life.many .lg-chip b { font-size: 15px; } .lg-life.many .lg-chip b + small { display: none; }
+  .lg-life.many > b { font-size: min(24cqh, 28cqw); } .lg-life.many .lg-delta, .lg-life.many .lg-out { min-height: 0; }
+}
+@container (max-aspect-ratio: 1/1) { .lg-life.long > b { font-size: min(30cqh, 40cqw); } .lg-chips { max-width: 100%; padding: 0 4px; } }
 .lg-rnd { display: flex; gap: 6px; } .lg-rnd .btn { flex: 1; padding-left: 4px; padding-right: 4px; }
 .lg-rnd-out { text-align: center; font-size: 22px; font-weight: 900; padding: 4px; border-radius: 10px; background: var(--panel); }
 .lg-lifes .btn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding-top: 6px; padding-bottom: 6px; } .lg-lifes .btn small { font-size: 11px; opacity: .8; }
