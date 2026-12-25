@@ -644,20 +644,33 @@ function Setup({ onStart, onCancel }) {
   </div>`;
 }
 
+/** Deleting finished games (both games' lists): one by one, or all of them. They're only on this device. */
+export function delPast(key, id) {
+  if (!confirm('Delete this game from the history? It can\'t be undone.')) return false;
+  ls.set(key, ls.get(key, []).filter(x => x.id !== id)); return true;
+}
+export function delAllPast(key, what = 'finished') {
+  const n = ls.get(key, []).length;
+  if (!n || !confirm(`Delete ${n === 1 ? `the only ${what} game` : `all ${n} ${what} games`}? The decks' wins and losses here go too. It can't be undone.`)) return false;
+  ls.set(key, null); return true;
+}
+
 function PastGames() {
+  const [, redraw] = useState(0), again = ok => ok && redraw(n => n + 1);
   const list = pastGames();
   if (!list.length) return null;
   const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   // wins per deck name
   const rec = {};
   for (const x of list) x.players.forEach((pl, p) => { if (!pl.deckName) return; const r = (rec[pl.deckName] ||= { w: 0, l: 0 }); x.winner === p ? r.w++ : r.l++; });
-  return html`<h4>Finished games</h4>
+  return html`<div class="row"><h4 class="grow">Finished games</h4><button class="btn small" onClick=${() => again(delAllPast(HIST))}>Delete all</button></div>
     ${Object.keys(rec).length > 0 && html`<p class="small muted">Decks: ${Object.entries(rec).map(([n, r]) => `${n} ${r.w}–${r.l}`).join(' · ')}</p>`}
     <div class="list">${list.slice(0, 30).map(x => {
       const w = x.players[x.winner], l = x.players[1 - x.winner];
       return html`<div class="list-row g-past"><span class="grow left">
         <b><i class="g-dot" style=${`background:${GAME_COLORS[w.color]}`}></i>${w.name}</b> beat ${l.name}
-        <div class="small muted">${fmt(x.at)} · ${x.rounds} rounds${x.overtime ? ' · overtime' : ''} · Gigs ${w.gigs}–${l.gigs}${w.deckName || l.deckName ? ` · ${w.deckName || '?'} vs ${l.deckName || '?'}` : ''}</div></span></div>`;
+        <div class="small muted">${fmt(x.at)} · ${x.rounds} rounds${x.overtime ? ' · overtime' : ''} · Gigs ${w.gigs}–${l.gigs}${w.deckName || l.deckName ? ` · ${w.deckName || '?'} vs ${l.deckName || '?'}` : ''}</div></span>
+        <button class="icon-btn" aria-label="Delete this game" onClick=${() => again(delPast(HIST, x.id))}>Delete</button></div>`;
     })}</div>`;
 }
 

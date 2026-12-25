@@ -9,7 +9,7 @@
 //   When everyone left loses at the same time, the game is a draw.
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
-import { GAME_COLORS, useWakeLock, GamePick } from './game.js';
+import { GAME_COLORS, useWakeLock, GamePick, delPast, delAllPast } from './game.js';
 import { MicButton, voiceOK, numberize, wordSim } from './voice.js';
 
 const KEY = 'deckscan.mtgGame', HIST = 'deckscan.mtgGames', SETUP = 'deckscan.mtgSetup';
@@ -402,19 +402,21 @@ function Setup({ onStart, onCancel }) {
 }
 
 function PastGames() {
+  const [, redraw] = useState(0), again = ok => ok && redraw(n => n + 1);
   const list = pastGames();
   if (!list.length) return null;
   const fmt = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const rec = {};
   for (const x of list) x.players.forEach((pl, p) => { if (!pl.deckName) return; const r = (rec[pl.deckName] ||= { w: 0, l: 0 }); x.winner === p ? r.w++ : r.l++; });
-  return html`<h4>Finished Magic games</h4>
+  return html`<div class="row"><h4 class="grow">Finished Magic games</h4><button class="btn small" onClick=${() => again(delAllPast(HIST, 'finished Magic'))}>Delete all</button></div>
     ${Object.keys(rec).length > 0 && html`<p class="small muted">Decks (wins–losses): ${Object.entries(rec).map(([k, r]) => `${k} ${r.w}–${r.l}`).join(' · ')}</p>`}
     <div class="list">${list.slice(0, 40).map(x => {
       const w = x.players[x.winner], rest = x.players.filter((_, p) => p !== x.winner);
       return html`<div class="list-row g-past"><span class="grow left">
         ${w ? html`<b><i class="g-dot" style=${`background:${GAME_COLORS[w.color]}`}></i>${w.name}</b> won` : html`<b>Draw</b>`}
         <span class="muted"> · ${x.n} players · ${x.start} life</span>
-        <div class="small muted">${fmt(x.at)} · round ${x.rounds} · ${rest.map(pl => `${pl.name}${pl.out ? ` (${pl.out})` : ` ${pl.life} life`}`).join(', ')}${w?.deckName ? ` · ${w.deckName}` : ''}</div></span></div>`;
+        <div class="small muted">${fmt(x.at)} · round ${x.rounds} · ${rest.map(pl => `${pl.name}${pl.out ? ` (${pl.out})` : ` ${pl.life} life`}`).join(', ')}${w?.deckName ? ` · ${w.deckName}` : ''}</div></span>
+        <button class="icon-btn" aria-label="Delete this game" onClick=${() => again(delPast(HIST, x.id))}>Delete</button></div>`;
     })}</div>`;
 }
 
