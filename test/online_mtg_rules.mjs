@@ -1,5 +1,5 @@
 // node test/online_mtg_rules.mjs <data/mtg folder> <decks.json> — checks single cards and rules.
-import fs from 'fs'; import { MtgGame, cost } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards.js'; import { botAnswer } from '../js/online/mtg-bot.js';
+import fs from 'fs'; import { MtgGame, cost } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-40k.js'; import { botAnswer } from '../js/online/mtg-bot.js';
 const [, , dir, dk] = process.argv, cards = new Map(JSON.parse(fs.readFileSync(dir + '/cards.json')).cards.map(c => [c.id, c])), D = JSON.parse(fs.readFileSync(dk));
 const id = n => { for (const k in D) for (const i in D[k]) if (cards.get(i).n === n) return i; throw new Error('no ' + n); };
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { if (c) pass++; else { fail++; console.log('✗', n, x); } };

@@ -87,8 +87,8 @@ try:
         A, B = ctx.new_page(), ctx.new_page(); B.set_viewport_size({'width': int(E('BW', '390')), 'height': int(E('BH', '844'))})
         for pg, nm in ((A, 'A'), (B, 'B')): pg.on('pageerror', lambda e, nm=nm: errors.append(f'{nm}: {e}')); pg.on('dialog', lambda d: d.accept())
         U = f'http://127.0.0.1:{PORT}/'
-        A.goto(U + '?u=A#online'); A.get_by_text('Magic', exact=True).click(); A.get_by_text('New online game').click(); A.get_by_text('Necron Dynasties').last.click(); A.wait_for_selector('.ol-link')
-        B.goto(A.locator('.ol-link').inner_text().replace(U, U + '?u=B')); B.get_by_text('Pick a deck and join').click(); B.get_by_text('Avengers Assemble').last.click(); A.wait_for_selector('.mg'); B.wait_for_selector('.mg'); idle = 0; done = None; t0 = time.time()
+        A.goto(U + '?u=A#online'); A.get_by_text('Magic', exact=True).click(); A.get_by_text('New online game').click(); A.get_by_text(E('DA', 'Necron Dynasties')).last.click(); A.wait_for_selector('.ol-link')
+        B.goto(A.locator('.ol-link').inner_text().replace(U, U + '?u=B')); B.get_by_text('Pick a deck and join').click(); B.get_by_text(E('DB', 'Avengers Assemble')).last.click(); A.wait_for_selector('.mg'); B.wait_for_selector('.mg'); idle = 0; done = None; t0 = time.time()
         for step in range(int(E('STEPS', '900'))):
             moved = False
             for pg, nm in ((A, 'A'), (B, 'B')):

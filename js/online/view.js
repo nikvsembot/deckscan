@@ -8,7 +8,7 @@ import { changed, removed, prefsChanged } from '../usersync.js';
 import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
-import { MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, MTG_DOC_V, savedSolo } from './mtg-view.js';
+import { MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, mtgDocOk, MTG_DOC_V, savedSolo } from './mtg-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, flash, shake } from './sfx.js';
 
 const KEY = 'deckscan.online';
@@ -271,7 +271,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
       <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
     <div class="mg-which"><button class=${mtg ? '' : 'on'} onClick=${() => setGame('cp')}>Cyberpunk TCG</button><button class=${mtg ? 'on' : ''} onClick=${() => setGame('mtg')}>Magic</button></div>
-    <p class="muted">${mtg ? 'Magic (Commander, 40 life) for two, each on your own phone or PC. The app does all the rules. Two decks for now: Necron Dynasties and Avengers Assemble.' : 'Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.'}</p>
+    <p class="muted">${mtg ? 'Magic (Commander, 40 life) for two, each on your own phone or PC. The app does all the rules. Five decks: the four Warhammer 40,000 ones and Avengers Assemble.' : 'Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.'}</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
     <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); prefsChanged(); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
@@ -356,7 +356,7 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
       goSideways();
       setJoinPick(false);
       if (!isMtgDoc(doc)) { const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged(); }
-      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], isMtgDoc(doc) ? mtgDeckData(d) : deckData(d)], status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', isMtgDoc(doc) ? myMtgBack() : myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0], ...(isMtgDoc(doc) ? { game: 'mtg' } : {}) }); api.dropInvite?.(gid).catch(() => {}); }
+      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], isMtgDoc(doc) ? mtgDeckData(d) : deckData(d)], ...(isMtgDoc(doc) ? { v: MTG_DOC_V } : {}), status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', isMtgDoc(doc) ? myMtgBack() : myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0], ...(isMtgDoc(doc) ? { game: 'mtg' } : {}) }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
     };
     return html`<main class="page tab-online"><h2>${doc.names[0]} invites you to play</h2>
@@ -368,7 +368,7 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
       ${joinPick && !isMtgDoc(doc) && html`<${DeckPick} title="Join with which deck?" onPick=${join} onClose=${() => setJoinPick(false)} />`}</main>`;
   }
   if (me < 0) { return html`<main class="page tab-online"><p>This game already started between ${doc.names.join(' and ')}.</p><button class="btn" onClick=${onLeave}>Back</button></main>`; }
-  if (isMtgDoc(doc) && doc.v === MTG_DOC_V) {
+  if (isMtgDoc(doc) && mtgDocOk(doc)) {
     if (doc.decks.some(d => !d.commander)) return html`<main class="page tab-online"><p>${doc.names[1]} joined with an older version of the app, so there is no Magic deck. Ask them to close and reopen Deckscan, then start a new game.</p><button class="btn" onClick=${onLeave}>Back</button><button class="btn bad" onClick=${() => deleteGame(api, gid, false, onLeave)}>Delete this game</button></main>`;
     return html`<${MtgTable} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} link=${link} onOpen=${onOpen} onLeave=${onLeave} />`;
   }

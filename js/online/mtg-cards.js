@@ -1,42 +1,42 @@
 // Every card of the Magic decks that can be played online, by name (mtg-engine.js runs them).
 // mana: mana abilities; acts: activated abilities; on: triggered abilities; static: continuous effects; fn/tg/modes: spells.
 import { cost } from './mtg-engine.js';
-const ALL = ['W', 'U', 'B', 'R', 'G'];
-const tap = (...c) => ({ make: () => c.map(x => [x, 1]) });
-const any = { make: () => ALL.map(c => [c, 1]) };
-const cmdColors = { make: (g, o) => { const d = g.def(g.objs[g.P[o.ctrl].cmd]); return (d.ci || []).map(c => [c, 1]); } };
-const less = { make: () => [['C', 1]] };
-const pain = (...c) => ({ make: () => c.map(x => [x, 1]), pain: 1 });
+export const ALL = ['W', 'U', 'B', 'R', 'G'];
+export const tap = (...c) => ({ make: () => c.map(x => [x, 1]) });
+export const any = { make: () => ALL.map(c => [c, 1]) };
+export const cmdColors = { make: (g, o) => { const d = g.def(g.objs[g.P[o.ctrl].cmd]); return (d.ci || []).map(c => [c, 1]); } };
+export const less = { make: () => [['C', 1]] };
+export const pain = (...c) => ({ make: () => c.map(x => [x, 1]), pain: 1 });
 const WARRIOR = { n: 'Necron Warrior', tl: 'Token Artifact Creature — Necron Warrior', pw: '2', tough: '2', mc: '', col: ['B'] };
 const INSECT = { n: 'Insect', tl: 'Token Artifact Creature — Insect', pw: '1', tough: '1', mc: '', col: [], script: { kw: ['flying'] } };
 const BIRD = { n: 'Bird', tl: 'Token Creature — Bird', pw: '1', tough: '1', mc: '', col: ['W'], script: { kw: ['flying'] } };
 const TREASURE = { n: 'Treasure', tl: 'Token Artifact — Treasure', mc: '', col: [], script: { mana: [{ text: 'Sacrifice for one mana', manual: true, fn: function* (g, c) { yield* oneMana(g, c); g.sacrifice([c.o]); } }] } };
-function* oneMana(g, c, n = 1) { const i = yield* g.opt(c.p, 'Which mana?', ALL.map(x => `{${x}}`.repeat(n)), c.o); g.P[c.p].pool[ALL[i]] += n; }
-const mine = f => (g, o, c) => o.ctrl === c.p && f(g, o, c);
-const cr = (g, o) => g.is(o, 'Creature');
-const crT = { z: 'bf', f: cr, q: 'choose a creature' };
-const inGy = f => (g, o, c) => o.owner === c.p && f(g, o, c);
-const mill = n => function* (g, c) { yield* g.mill(c.p, n); };
-const drawN = n => function* (g, c) { yield* g.draw(c.p, n); };
-const etb = (fn, x = {}) => ({ ev: 'enter', if: (g, c) => c.e.o === c.o, fn, ...x });
-const attacks = (fn, x = {}) => ({ ev: 'attack', if: (g, c) => c.e.o === c.o, fn, ...x });
-const hitsPlayer = (fn, x = {}) => ({ ev: 'dmgPlayer', if: (g, c) => c.e.combat && c.e.src === c.o, fn, ...x });
-const untilEot = { until: 'eot' };
-const pump = (p, t, kw) => ({ ...untilEot, pt: [p, t], ...(kw ? { kw } : {}) });
-const crew = n => ({ text: `Crew ${n}`, own: true, quiet: true, win: ['bc'], can: (g, o, p) => !g.is(o, 'Creature') && g.crs(p).filter(x => !x.tapped && x !== o).reduce((a, x) => a + Math.max(0, g.pw(x)), 0) >= n,
+export function* oneMana(g, c, n = 1) { const i = yield* g.opt(c.p, 'Which mana?', ALL.map(x => `{${x}}`.repeat(n)), c.o); g.P[c.p].pool[ALL[i]] += n; }
+export const mine = f => (g, o, c) => o.ctrl === c.p && f(g, o, c);
+export const cr = (g, o) => g.is(o, 'Creature');
+export const crT = { z: 'bf', f: cr, q: 'choose a creature' };
+export const inGy = f => (g, o, c) => o.owner === c.p && f(g, o, c);
+export const mill = n => function* (g, c) { yield* g.mill(c.p, n); };
+export const drawN = n => function* (g, c) { yield* g.draw(c.p, n); };
+export const etb = (fn, x = {}) => ({ ev: 'enter', if: (g, c) => c.e.o === c.o, fn, ...x });
+export const attacks = (fn, x = {}) => ({ ev: 'attack', if: (g, c) => c.e.o === c.o, fn, ...x });
+export const hitsPlayer = (fn, x = {}) => ({ ev: 'dmgPlayer', if: (g, c) => c.e.combat && c.e.src === c.o, fn, ...x });
+export const untilEot = { until: 'eot' };
+export const pump = (p, t, kw) => ({ ...untilEot, pt: [p, t], ...(kw ? { kw } : {}) });
+export const crew = n => ({ text: `Crew ${n}`, own: true, quiet: true, win: ['bc'], can: (g, o, p) => !g.is(o, 'Creature') && g.crs(p).filter(x => !x.tapped && x !== o).reduce((a, x) => a + Math.max(0, g.pw(x)), 0) >= n,
   cost: function* (g, c) { const L = yield* g.pick(c.p, { from: g.crs(c.p).filter(x => !x.tapped && x !== c.o).map(x => x.uid), min: 1, max: 99, q: `Crew ${g.name(c.o)}: tap creatures with total power ${n}`, kind: 'crew', src: c.o, auto: false, valid: u => (u.reduce((a, x) => a + Math.max(0, g.pw(g.objs[x])), 0) >= n ? '' : `Total power must be ${n} or more.`) }); for (const u of L) yield* g.tap(g.objs[u]); return L; },
   fn: function* (g, c) { if (c.o.zone === 'bf') { c.o.crewed = g.turnN; g.log(`${g.name(c.o)} is crewed.`); g.emit('crewed', { o: c.o }); } } });
-const equip = (mana, f = () => true, text) => ({ text: text || `Equip ${mana}`, own: true, mana, sorcery: true, tg: [{ z: 'bf', opt: true, f: (g, o, c) => o.ctrl === c.p && cr(g, o) && o.uid !== c.o.on && f(g, o), q: 'attach to which creature?' }], fn: function* (g, c) { const t = c.t[0][0]; if (t && c.o.zone === 'bf') g.attach(c.o, t); } });
-const other = f => (g, s, o) => o !== s && o.ctrl === s.ctrl && f(g, o);
-const chooseType = function* (g, o, p) { o.chosen = yield* g.creatureType(p, o); g.log(`${g.name(o)}: ${o.chosen}.`); };
+export const equip = (mana, f = () => true, text) => ({ text: text || `Equip ${mana}`, own: true, mana, sorcery: true, tg: [{ z: 'bf', opt: true, f: (g, o, c) => o.ctrl === c.p && cr(g, o) && o.uid !== c.o.on && f(g, o), q: 'attach to which creature?' }], fn: function* (g, c) { const t = c.t[0][0]; if (t && c.o.zone === 'bf') g.attach(c.o, t); } });
+export const other = f => (g, s, o) => o !== s && o.ctrl === s.ctrl && f(g, o);
+export const chooseType = function* (g, o, p) { o.chosen = yield* g.creatureType(p, o); g.log(`${g.name(o)}: ${o.chosen}.`); };
 const landWith = (...s) => (g, o, p) => !g.list(p, x => g.is(x, 'Land') && s.some(k => g.sub(x, k))).length;
-const twoBasics = (g, o, p) => g.list(p, x => g.basic(x)).length < 2;
-const snarl = (...s) => ({ as: function* (g, o, p) { const L = g.P[p].hand.filter(u => u !== o.uid && s.some(k => g.sub(g.objs[u], k))); o.shown = L.length > 0; if (L.length) g.log(`${g.P[p].name} reveals ${g.name(g.objs[L[0]])}.`); }, tapped: (g, o) => !o.shown });
-const kill = f => ({ tg: [{ z: 'bf', f, q: 'destroy what?' }], fn: function* (g, c) { g.destroy(c.t[0]); } });
+export const twoBasics = (g, o, p) => g.list(p, x => g.basic(x)).length < 2;
+export const snarl = (...s) => ({ as: function* (g, o, p) { const L = g.P[p].hand.filter(u => u !== o.uid && s.some(k => g.sub(g.objs[u], k))); o.shown = L.length > 0; if (L.length) g.log(`${g.P[p].name} reveals ${g.name(g.objs[L[0]])}.`); }, tapped: (g, o) => !o.shown });
+export const kill = f => ({ tg: [{ z: 'bf', f, q: 'destroy what?' }], fn: function* (g, c) { g.destroy(c.t[0]); } });
 const mvOk = (n, g) => L => (L.reduce((a, u) => a + g.mv(g.objs[u]), 0) <= n ? '' : `Their total mana value must be ${n} or less.`);
-const sacrificeOne = function* (g, p, f, q, src) { const L = g.list(p, f); const ch = yield* g.pick(p, { from: L.map(o => o.uid), q, src, kind: 'sac' }); if (ch.length) { g.log(`${g.P[p].name} sacrifices ${g.name(g.objs[ch[0]])}.`); g.sacrifice([g.objs[ch[0]]]); } return ch[0]; };
+export const sacrificeOne = function* (g, p, f, q, src) { const L = g.list(p, f); const ch = yield* g.pick(p, { from: L.map(o => o.uid), q, src, kind: 'sac' }); if (ch.length) { g.log(`${g.P[p].name} sacrifices ${g.name(g.objs[ch[0]])}.`); g.sacrifice([g.objs[ch[0]]]); } return ch[0]; };
 const heroSpell = (g, o, use) => (use?.spell && g.hero(use.spell)) || (use?.ability && g.hero(use.ability));
-const chosenCreature = (g, o, use) => use?.spell && g.is(use.spell, 'Creature') && g.sub(use.spell, o.chosen);
+export const chosenCreature = (g, o, use) => use?.spell && g.is(use.spell, 'Creature') && g.sub(use.spell, o.chosen);
 
 export const SCRIPTS = {
   // ═════════ Necron Dynasties ═════════

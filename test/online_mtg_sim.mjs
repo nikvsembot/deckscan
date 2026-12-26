@@ -1,13 +1,14 @@
+// decks.json can be '-': then all five built-in decks play each other.
 // node test/online_mtg_sim.mjs <data/mtg folder> <decks.json> <games> [bot|random] — plays whole games and checks the engine.
-import fs from 'fs'; import { MtgGame } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards.js'; import { botAnswer } from '../js/online/mtg-bot.js';
+import fs from 'fs'; import { MtgGame } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-40k.js'; import { MTG_DECKS } from '../js/online/mtg-decks.js'; import { botAnswer } from '../js/online/mtg-bot.js';
 const [, , dir, dk, N = 50, mode = 'random', from = 0] = process.argv;
-const cards = new Map(JSON.parse(fs.readFileSync(dir + '/cards.json')).cards.map(c => [c.id, c])), D = JSON.parse(fs.readFileSync(dk));
-const cmd = { necron: 'Szarekh, the Silent King', avengers: 'Captain America, Team Leader' }, by = n => [...cards.values()].find(c => c.n === n && D[Object.keys(cmd).find(k => cmd[k] === n)][c.id]).id;
-const st = { over: 0, turns: 0, moves: 0, why: {}, win: [0, 0], used: {}, errs: {} };
+const cards = new Map(JSON.parse(fs.readFileSync(dir + '/cards.json')).cards.map(c => [c.id, c])), D = dk === '-' ? Object.fromEntries(MTG_DECKS.map(d => [d.id, d.main])) : JSON.parse(fs.readFileSync(dk)), K = Object.keys(D);
+const cmd = Object.fromEntries(MTG_DECKS.map(d => [d.id, d.commander]));
+const st = { over: 0, turns: 0, moves: 0, why: {}, win: [0, 0], deck: {}, used: {}, errs: {} };
 for (let s = +from; s < +from + +N; s++) {
   let x = s * 7919 + 13; const rnd = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
-  const ks = s % 3 === 0 ? ['necron', 'avengers'] : s % 3 === 1 ? ['avengers', 'necron'] : s % 2 ? ['necron', 'necron'] : ['avengers', 'avengers'];
-  const setup = { seed: 's' + s, players: ks.map((k, i) => ({ name: 'P' + i + k, commander: by(cmd[k]), main: D[k] })) };
+  const ks = K.length === 2 ? (s % 3 === 0 ? ['necron', 'avengers'] : s % 3 === 1 ? ['avengers', 'necron'] : s % 2 ? ['necron', 'necron'] : ['avengers', 'avengers']) : [K[s % K.length], K[(s + 1 + Math.floor(s / K.length)) % K.length]];
+  const setup = { seed: 's' + s, players: ks.map((k, i) => ({ name: 'P' + i + k, commander: cmd[k], main: D[k] })) };
   let g; const ans = [];
   try {
     g = new MtgGame(setup, { cards, scripts: SCRIPTS });
@@ -19,10 +20,10 @@ for (let s = +from; s < +from + +N; s++) {
       for (const y of g.stack) if (y.kind === 'spell') seen[y.o.uid] = 'stack';
       const c = Object.values(g.objs).filter(o => !o.tok); const lost = c.filter(o => !seen[o.uid] && o.zone !== 'limbo'); if (lost.length) throw new Error('lost: ' + lost.map(o => g.name(o) + '@' + o.zone));
     }
-    if (g.ask) { st.why.endless = (st.why.endless || 0) + 1; if (!st.first) st.first = [s, g.turnN, g.ask.type, g.ask.prompt, g.logs.slice(-6).map(l => l.t)]; } else { st.over++; st.turns += g.turnN; st.moves += ans.length; const w = g.reason.replace(/^\S+ /, '').replace(/from .*/, ''); st.why[w] = (st.why[w] || 0) + 1; st.win[g.winner]++; }
+    if (g.ask) { st.why.endless = (st.why.endless || 0) + 1; if (!st.first) st.first = [s, g.turnN, g.ask.type, g.ask.prompt, g.logs.slice(-6).map(l => l.t)]; } else { st.over++; st.turns += g.turnN; st.moves += ans.length; const w = g.reason.replace(/^\S+ /, '').replace(/from .*/, ''); st.why[w] = (st.why[w] || 0) + 1; st.win[g.winner]++; st.deck[ks[g.winner]] = (st.deck[ks[g.winner]] || 0) + 1; }
     for (const f of g.fxs) if (['cast', 'act', 'trigger', 'land'].includes(f.k)) { const n = f.name || cards.get(f.id)?.n; st.used[n] = (st.used[n] || 0) + 1; }
     if (s % 5 === 0) { const g2 = new MtgGame(setup, { cards, scripts: SCRIPTS }); for (const [w, a, h] of ans) { if (g2.stateHash() !== h) throw new Error('replay differs'); g2.act(w, a); } }
   } catch (e) { const k = e.message.slice(0, 160) + ' @ ' + (e.stack.split('\n').slice(1, 4).map(l => l.trim().replace(/.*online\//, '')).join(' < ')); (st.errs[k] ||= []).push(s); }
 }
 const all = new Set(Object.keys(D).flatMap(k => Object.keys(D[k]).map(i => cards.get(i).n)));
-console.log(JSON.stringify({ over: st.over, avgTurns: (st.turns / st.over).toFixed(1), avgMoves: Math.round(st.moves / st.over), why: st.why, win: st.win, first: st.first, neverUsed: [...all].filter(n => !st.used[n]) }, null, 1)); for (const k in st.errs) console.log(st.errs[k].length, 'x', k, 'seed', st.errs[k][0]);
+console.log(JSON.stringify({ over: st.over, avgTurns: (st.turns / st.over).toFixed(1), avgMoves: Math.round(st.moves / st.over), why: st.why, win: st.win, deckWins: st.deck, first: st.first, neverUsed: [...all].filter(n => !st.used[n]) }, null, 1)); for (const k in st.errs) console.log(st.errs[k].length, 'x', k, 'seed', st.errs[k][0]);

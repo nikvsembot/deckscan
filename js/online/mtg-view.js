@@ -7,7 +7,7 @@ import { db, loadTexts, loadExplain } from '../data.js';
 import { sync } from '../sync.js';
 import { prefsChanged } from '../usersync.js';
 import { MTG_V, MtgGame, checkMtgAnswer } from './mtg-engine.js';
-import { SCRIPTS } from './mtg-cards.js';
+import { SCRIPTS } from './mtg-cards-40k.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
@@ -16,6 +16,8 @@ import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, 
 /** In the game's document: 100 + the engine's version, so an app from before Magic says "close and reopen to update". */
 export const MTG_DOC_V = 100 + MTG_V;
 export const isMtgDoc = d => d?.game === 'mtg';
+/** Games started with an earlier rules version go on with that version (the engine still has it). */
+export const mtgDocOk = d => d.v > 100 && d.v <= MTG_DOC_V;
 const lib = () => ({ cards: db.cardById, scripts: SCRIPTS });
 export const makeMtg = doc => new MtgGame({ v: doc.v - 100, seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], commander: d.commander, main: d.main })) }, lib());
 
@@ -98,14 +100,14 @@ const Rich = ({ t }) => String(t || '').split('\n').map(l => html`<p>${l.split(/
 const inl = t => String(t || '').split(/(\{[^}]+\})/).map(x => (/^\{/.test(x) ? html`<${Pips} mc=${x} />` : x));
 /** A card's picture. Tokens, and cards whose picture can't load, are drawn: name, type, text and numbers. */
 export function MPic({ id, d, crop, cls, text }) {
-  const c = d || db.cardById.get(id), p = !d && id && store.state.settings.images !== false ? mtgPid(id)?.img : null;
+  const c = d || db.cardById.get(id), pic = d ? d.pic || (/^mtg:/.test(d.id || '') ? d.id : null) : id, p = pic && store.state.settings.images !== false ? mtgPid(pic)?.img : null;
   const [bad, setBad] = useState(null);
   return html`<div class=${cx('mg-pic', crop && 'crop', cls)} style=${{ '--f': frame(c) }}>${p && bad !== p ? html`<img src=${p} alt=${c?.n || ''} loading="eager" draggable=${false} onError=${() => setBad(p)} />`
     : html`<div class="mg-drawn"><b>${c?.n || '?'}</b><i data-t=${/Creature/.test(c?.tl) ? 'c' : /Land/.test(c?.tl) ? 'l' : 'o'}></i><u>${(c?.tl || '').replace(/^Token /, '')}</u>${text ? html`<div class="mg-dtext">${text}</div>` : ''}${c?.pw != null && html`<em>${c.pw}/${c.tough}</em>`}</div>`}</div>`;
 }
 const short = n => String(n).split(' ')[0];
 const CNAME = k => (k === '+1/+1' ? '+1/+1' : k);
-const KWS = { flying: 'Flying', trample: 'Trample', lifelink: 'Lifelink', deathtouch: 'Deathtouch', vigilance: 'Vigilance', menace: 'Menace', haste: 'Haste', reach: 'Reach', indestructible: 'Indestructible', hexproof: 'Hexproof', 'first strike': 'First strike', 'double strike': 'Double strike', unblockable: "Can't be blocked", ward: 'Ward' };
+const KWS = { flying: 'Flying', trample: 'Trample', lifelink: 'Lifelink', deathtouch: 'Deathtouch', vigilance: 'Vigilance', menace: 'Menace', haste: 'Haste', reach: 'Reach', indestructible: 'Indestructible', hexproof: 'Hexproof', 'first strike': 'First strike', 'double strike': 'Double strike', unblockable: "Can't be blocked", defender: 'Defender', "can't block": "Can't block", 'must attack': 'Must attack', 'must block': 'Must block' };
 const manaOf = (g, p) => g.sources(p, {}).reduce((s, x) => s + Math.max(...x.ch.map(c => c.n)), 0) + Object.keys(g.P[p].pool).reduce((s, k) => s + g.P[p].pool[k] + g.P[p].keep[k], 0);
 const poolMc = P => Object.keys(P.pool).map(k => `{${k}}`.repeat(P.pool[k] + P.keep[k])).join('');
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -116,11 +118,13 @@ function nowText(g, o) {
   if (o.zone !== 'bf') return '';
   if (g.is(o, 'Creature')) { const [p, t] = g.pt(o); r.push(`${p}/${t}${o.damage ? `, ${o.damage} damage` : ''}`); }
   const k = [...g.kw(o)].map(x => (KWS[x] || x).toLowerCase()); if (k.length) r.push(k.join(', '));
+  if (g.sc(o).ward) r.push(`ward ${g.sc(o).ward}`);
   for (const [n, v] of Object.entries(o.counters)) if (v) r.push(`${v} ${n} counter${v > 1 ? 's' : ''}`);
   if (o.atts.length) r.push(`with ${o.atts.map(u => g.short(g.objs[u])).join(' and ')}`);
   if (o.on) r.push(`on ${g.short(g.objs[o.on])}`);
   if (o.chosen) r.push(`chosen: ${o.chosen}`);
   if (o.tapped) r.push('tapped');
+  if (o.owner !== o.ctrl) r.push(`owned by ${g.P[o.owner].name}`);
   return r.join(' · ');
 }
 
@@ -147,7 +151,7 @@ function piles(g, L, busy) {
     if (!m.has(k)) m.set(k, { os: [], back: !g.is(o, 'Creature') }); m.get(k).os.push(o);
   }
   return [...m.values()].map(x => { const n = Math.min(3, x.os.length), o = x.os[0], cr = !x.back; x.n = n;
-    x.u = (o.tapped && cr ? 1.32 : 1) + (n - 1) * (x.back ? .2 : .16); x.h = cr ? 1.4 + .19 * Math.min(3, o.atts.length) : .96; return x; });
+    x.u = (o.tapped && cr ? 1.32 : 1) + (n - 1) * (x.back ? .2 : .16); x.h = cr ? 1.4 + .19 * Math.min(3, o.atts.length) : .96 + .19 * Math.min(3, o.atts.length); return x; });
 }
 
 /** Everything slides to its new place; new cards come from the pile they were in; gone ones fly to theirs. */
@@ -277,12 +281,12 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
         else if (f.k === 'counter') { float(f.uid, `${f.d > 0 ? '+' : '−'}${Math.abs(f.d) > 1 ? Math.abs(f.d) + ' × ' : f.kind === '+1/+1' ? '' : '1 '}${f.kind === '+1/+1' && f.d > 0 ? '1/+1' : f.kind}`, f.d > 0 ? 'good' : 'bad', i); hit(f.uid, 'fx-buff'); once('spell'); }
         else if (f.k === 'attach') { hit(f.to, 'fx-buff'); once('sword'); }
         else if (f.k === 'enter' && o && g.is(o, 'Creature')) { const xy = at(f.uid); if (xy) ring(...xy, f.p === me ? '#f3e6b0' : '#e2836f'); if (g.pw(o) >= 6) { shake(root, 5); once('hit'); } }
-        else if (f.k === 'die') once('hit');
+        else if (f.k === 'die') once('hit'); else if (f.k === 'control') { hit(f.uid, 'fx-buff'); once('spell'); }
         else if (f.k === 'cast' && f.p !== me) f.to.forEach(k => hit(k, 'fx-tgt', 1600));
       }, 120 + (delay += f.k === 'dmg' || f.k === 'counter' || f.k === 'life' ? 60 : 0));
       ({ draw: () => once('draw'), land: () => once('play'), cast: () => once('spell'), act: () => once('spell'), attack: () => { once('attack'); if (f.p !== me) buzz([70, 50, 70]); }, block: () => once('sword'), countered: () => once('out'), turn: () => { if (f.p === me) { once('mturn'); buzz([90, 60, 140]); } } })[f.k]?.();
       if (f.k === 'turn') { items.push({ kind: 'turn', mine: f.p === me, name: who }); if (f.p === me) say('Your turn'); }
-      else if (f.k === 'cast' && f.p !== me) items.push({ kind: 'card', u: f.uid, t: `${who} casts ${f.name}`, s: f.to.length ? `on ${f.to.map(k => (/^p\d$/.test(k) ? (k === `p${me}` ? 'you' : g.P[+k[1]].name) : g.objs[k] ? g.short(g.objs[k]) : '')).filter(Boolean).join(', ')}` : '' });
+      else if (f.k === 'cast' && f.p !== me) items.push({ kind: 'card', u: f.uid, t: `${who} ${f.copy ? 'copies' : 'casts'} ${f.name}`, s: f.to.length ? `on ${f.to.map(k => (/^p\d$/.test(k) ? (k === `p${me}` ? 'you' : g.P[+k[1]].name) : g.objs[k] ? g.short(g.objs[k]) : '')).filter(Boolean).join(', ')}` : '' });
       else if (f.k === 'act' && f.p !== me) note(`${who}: ${f.text}`, 3000, { u: f.uid });
       else if (f.k === 'trigger') note(f.text, 2600, { u: f.uid });
       else if (f.k === 'countered') note(`${f.name || g.name(o)} is countered`, 3000, { u: f.uid });
@@ -358,7 +362,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const left = doc.timer && st?.turnAt && g && !over && g.phase !== 'setup' ? Math.max(0, Math.ceil(doc.timer - (Date.now() - st.turnAt) / 1000)) : null;
   useEffect(() => {
     if (left == null || g.turn !== me) return; if (left > 0 && left <= 10) sfx('tick'); if (left === 10) say('Ten seconds!');
-    if (left === 0 && mine && ask.type === 'main' && endedFor.current !== g.turnN) { endedFor.current = g.turnN; note("Time's up, turn ended"); push(ask.options.findIndex(o => o.k === 'end')); }
+    if (left === 0 && mine && ask.type === 'main' && endedFor.current !== g.turnN) { endedFor.current = g.turnN; note("Time's up, turn ended"); push(ask.options.findIndex(o => o.k === (ask.options.some(x => x.k === 'end') ? 'end' : 'attack'))); }
   }, [left, mine]);
 
   if (!st || !box) return html`<main class="tab-online"><p class="muted">Setting up…</p></main>`;
@@ -458,7 +462,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const Side = ({ p }) => {
     const Q = g.P[p], c = g.objs[Q.cmd], cd = Object.entries(g.P[p].cmdDmg).filter(([, v]) => v), mc = poolMc(Q), out = c.zone !== 'command', tg = picking && boardPick && ask.from.includes(`p${p}`);
     const gyTop = g.objs[Q.graveyard[Q.graveyard.length - 1]], exTop = g.objs[Q.exile[Q.exile.length - 1]];
-    const gyAct = p === me && Q.graveyard.some(u => optsFor(u).length), libTop = p === me && Q.library[0] && optsFor(Q.library[0]).length ? Q.library[0] : null, cmdCan = p === me && optsFor(Q.cmd).some(x => x.o.k === 'cast');
+    const gyAct = p === me && Q.graveyard.some(u => optsFor(u).length), exAct = Q.exile.some(u => optsFor(u).length), libTop = p === me && Q.library[0] && optsFor(Q.library[0]).length ? Q.library[0] : null, cmdCan = p === me && optsFor(Q.cmd).some(x => x.o.k === 'cast');
     return html`<div class=${cx('mg-who', p === me ? 'me' : 'rv', g.turn === p && 'turn', tg && 'tgt', tg && sel.includes(ask.from.indexOf(`p${p}`)) && 'on', drag?.t === `p${p}` && 'over')} data-t=${`p${p}`} data-k=${`p${p}`} onClick=${() => tg && tapPick([`p${p}`])}>
         <div class=${cx('mg-life', Q.life <= 10 && 'low')} key=${Q.life}>${Q.life}</div><div class="mg-nm">${short(Q.name)}</div>
         <div class="mg-tags"><span data-pile=${`hand-${p}`}>Hand ${Q.hand.length}</span><span>Mana ${manaOf(g, p)}</span>${mc && html`<span><${Pips} mc=${mc} /></span>`}${cd.map(([u, v]) => html`<span class="cd">${mode === 'W' ? 'Commander' : 'Cmdr'} ${v}/21</span>`)}</div></div>
@@ -466,7 +470,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       <div class=${cx('mg-piles', p === me ? 'me' : 'rv')}>
         <button class=${cx('mg-pile', libTop && 'can')} data-pile=${`lib-${p}`} onClick=${() => (libTop ? setSheet({ uid: libTop }) : setSheet({ pile: 'library', p }))}><i class="mg-back" data-b=${doc.backs?.[p] || 'leather'}></i><b>${Q.library.length}</b><small>Library</small></button>
         <button class=${cx('mg-pile', gyAct && 'can')} data-pile=${`gy-${p}`} data-pv=${gyTop?.uid} onClick=${() => setSheet({ pile: 'graveyard', p })}><i class=${cx('mg-slot', gyTop && 'full')}>${gyTop && html`<${MPic} id=${gyTop.id} d=${gyTop.tok} />`}</i><b>${Q.graveyard.length}</b><small>Graveyard</small></button>
-        <button class="mg-pile" data-pile=${`ex-${p}`} data-pv=${exTop?.uid} onClick=${() => setSheet({ pile: 'exile', p })}><i class=${cx('mg-slot', exTop && 'full')}>${exTop && html`<${MPic} id=${exTop.id} d=${exTop.tok} />`}</i><b>${Q.exile.length}</b><small>Exile</small></button>
+        <button class=${cx('mg-pile', exAct && 'can')} data-pile=${`ex-${p}`} data-pv=${exTop?.uid} onClick=${() => setSheet({ pile: 'exile', p })}><i class=${cx('mg-slot', exTop && 'full')}>${exTop && html`<${MPic} id=${exTop.id} d=${exTop.tok} />`}</i><b>${Q.exile.length}</b><small>Exile</small></button>
       </div>`;
   };
 
@@ -480,15 +484,16 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   if (over) big = { t: 'Game over', off: true };
   else if (!mine) big = { t: ask?.who === me ? '…' : g.turn === me ? 'Your turn' : `${rn}'s turn`, s: ask && ask.who !== me ? `${rn} is ${ask.type === 'main' ? 'playing' : 'choosing'}` : '', off: true };
   else if (ask.type === 'main') {
-    big = { t: 'Next turn', s: leftText || 'nothing left to do', go: () => push(iEnd), done: !leftText, space: !leftText };
-    if (iAtt >= 0) second = { t: `Attack`, go: () => push(iAtt), red: true };
+    if (iEnd < 0) big = { t: 'Attack first', s: `${g.mustAttack(me)[0] === 'any' ? 'one of your creatures' : g.mustAttack(me).map(u => g.short(g.objs[u])).join(', ')} must attack`, go: () => push(iAtt), done: true };
+    else big = { t: 'Next turn', s: leftText || 'nothing left to do', go: () => push(iEnd), done: !leftText, space: !leftText };
+    if (iAtt >= 0 && iEnd >= 0) second = { t: `Attack`, go: () => push(iAtt), red: true };
   } else if (picking && ask.kind === 'attack') {
-    says = 'Tap the creatures that attack.';
-    big = { t: sel.length ? `Attack with ${sel.length}` : "Don't attack", go: () => send(sel), done: sel.length > 0, space: true };
+    says = 'Tap the creatures that attack.'; warn = checkMtgAnswer(ask, sel) && g.mustAttack(me).length ? `${g.mustAttack(me)[0] === 'any' ? 'One of your creatures' : g.mustAttack(me).map(u => g.short(g.objs[u])).join(' and ')} must attack.` : null;
+    big = { t: sel.length ? `Attack with ${sel.length}` : "Don't attack", go: () => send(sel), done: sel.length > 0, space: true, off: !!warn };
     second = { t: sel.length === ask.from.length ? 'None' : 'All', go: () => setSel(sel.length === ask.from.length ? [] : ask.from.map((_, i) => i)) };
   } else if (blocking) {
     says = bsel != null ? `${g.short(g.objs[ask.from[bsel]])}: tap the attacker it blocks.` : `${rn} attacks${ask.atk.length > 1 ? ` with ${ask.atk.length}` : ''}. Tap a creature to block with.`;
-    const n = Object.keys(blk).length; warn = n ? checkMtgAnswer(ask, flatBlk()) : null;
+    const n = Object.keys(blk).length; warn = n || ask.must?.length ? checkMtgAnswer(ask, flatBlk()) || null : null;
     big = { t: n ? `Block with ${n}` : 'No blocks', go: () => send(flatBlk()), done: n > 0, space: true, off: !!warn };
     if (n) second = { t: 'Clear', go: () => { setBlk({}); setBsel(null); } };
   } else if (direct) {
@@ -565,7 +570,7 @@ function Sheet({ title, cls, foot, onClose, children }) {
 function CardText({ g, o }) {
   const id = o.copy || o.id, d = g.def(o), off = db.texts?.mtg?.[id], plain = db.explain?.mtg?.[id], now = nowText(g, o);
   return html`<div class="mg-txt"><h3>${d.n} <${Pips} mc=${d.mc} /></h3><small>${d.tl}${d.pw != null ? ` · ${d.pw}/${d.tough}` : ''}</small>
-    ${now && html`<div class="now"><small>Right now</small><p>${now}</p></div>`}
+    ${now && html`<div class="now"><small>Right now</small><p>${inl(now)}</p></div>`}
     ${plain && html`<div class="plain"><small>In plain words</small><${Rich} t=${typeof plain === 'string' ? plain : plain.text || ''} /></div>`}
     ${off && html`<div class="off"><small>On the card</small><${Rich} t=${off} /></div>`}
     ${o.tok && !now && html`<p>A token.</p>`}</div>`;
@@ -573,7 +578,8 @@ function CardText({ g, o }) {
 const Big = ({ g, o, cls }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div>`;
 const actLabel = (g, me, x, o) => {
   if (x.o.k === 'land') return 'Play this land';
-  if (x.o.k === 'cast') return html`${{ hand: 'Cast', command: 'Cast your commander', graveyard: 'Cast from the graveyard', flashback: 'Cast from the graveyard (flashback)', library: 'Cast from the top of your library' }[x.o.from] || 'Cast'}${x.o.from !== 'flashback' ? ` · ${costText(g.spellCost(me, o, x.o.from))} mana` : ''}`;
+  if (x.o.k === 'cast' && x.o.from === 'flashback' && g.fb(me, o)?.mana) return html`Cast from the graveyard (flashback) · ${costText(g.spellCost(me, o, 'flashback'))} mana`;
+  if (x.o.k === 'cast') return html`${{ hand: 'Cast', command: 'Cast your commander', graveyard: 'Cast from the graveyard', flashback: 'Cast from the graveyard (flashback)', library: 'Cast from the top of your library', ruin: 'Cast it (any mana works)' }[x.o.from] || 'Cast'}${x.o.from !== 'flashback' ? ` · ${costText(g.spellCost(me, o, x.o.from))} mana` : ''}`;
   if (x.o.k === 'act') { const a = g.abilities(o)[x.o.ai]; return html`${inl(x.o.text)}${typeof a?.ab.mana === 'string' && a.ab.mana && !x.o.text.includes(a.ab.mana) ? html` <${Pips} mc=${a.ab.mana} />` : ''}${a?.ab.tap && typeof a.ab.mana !== 'boolean' ? html`<small> · taps</small>` : ''}`; }
   if (x.o.k === 'mana') return 'Tap for mana now';
   return x.o.k;
@@ -655,7 +661,7 @@ function Log({ g, me, marks, onClose }) {
 
 // ───────────────────────── against the computer ─────────────────────────
 const SOLO = 'deckscan.mtgSolo';
-export const savedSolo = () => { try { const x = JSON.parse(localStorage.getItem(SOLO) || 'null'); return x?.doc?.v === MTG_DOC_V ? x : null; } catch { return null; } };
+export const savedSolo = () => { try { const x = JSON.parse(localStorage.getItem(SOLO) || 'null'); return x?.doc && mtgDocOk(x.doc) ? x : null; } catch { return null; } };
 /** You against the computer, on this device only. The game is kept, so you can close the app and go on later. */
 export function MtgSolo({ deck, resume, onAgain, onLeave }) {
   const start = useMemo(() => {

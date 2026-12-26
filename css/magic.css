@@ -56,7 +56,7 @@
 /* cards on the table */
 .mg-field { display: flex; flex-direction: column; align-items: stretch; justify-content: space-evenly; } .mg-row { display: flex; justify-content: center; align-items: flex-end; gap: 4px; }
 .mg-c { position: relative; flex: none; width: calc(var(--w) * (1 + var(--n) * .16)); height: calc(var(--w) * (1.394 + var(--a) * .19)); cursor: pointer; margin: 0 calc(var(--w) * .035); transition: transform .22s; }
-.mg-c.back { width: calc(var(--w) * (1 + var(--n) * .2)); height: calc(var(--w) * .902); }
+.mg-c.back { padding-top: 0; width: calc(var(--w) * (1 + var(--n) * .2)); height: calc(var(--w) * (.902 + var(--a) * .19)); }
 .mg-in { position: absolute; left: 0; bottom: 0; width: var(--w); transition: transform .28s cubic-bezier(.2,.85,.25,1); } .mg-face, .mg-under { border-radius: calc(var(--w) * .046); box-shadow: 0 calc(var(--w) * .03) calc(var(--w) * .09) #000b; } .mg-face { position: relative; }
 .mg-under { position: absolute; left: calc(var(--w) * .16 * var(--i)); bottom: 0; width: var(--w); } .back .mg-under { left: calc(var(--w) * .2 * var(--i)); } .mg-under { z-index: calc(0 - var(--i)); } .mg-c { isolation: isolate; }
 .mg-c.cr.tap { width: calc(var(--w) * (1.32 + var(--n) * .16)); } .mg-c.cr.tap .mg-in { transform: translateX(calc(var(--w) * .16)) rotate(90deg) scale(.92); } .mg-c.tap .mg-pic { filter: brightness(.68); } .mg-c.back.tap .mg-in, .mg-c.back.tap .mg-under { transform: rotate(9deg); } .mg-c.back.tap .mg-pic { filter: brightness(.55) saturate(.7); } .mg-c.cr.tap .mg-under { transform: translateX(calc(var(--w) * .16)) rotate(90deg) scale(.92); }

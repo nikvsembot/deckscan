@@ -2,12 +2,12 @@
 // first moment player 0 is asked each kind of question. node test/online_mtg_states.mjs <data/mtg> <out.json> [seeds]
 import fs from 'fs';
 import { MtgGame, MTG_V } from '../js/online/mtg-engine.js';
-import { SCRIPTS } from '../js/online/mtg-cards.js';
+import { SCRIPTS } from '../js/online/mtg-cards-40k.js';
 import { MTG_DECKS } from '../js/online/mtg-decks.js';
 import { botAnswer } from '../js/online/mtg-bot.js';
 const cards = new Map(JSON.parse(fs.readFileSync(process.argv[2] + '/cards.json')).cards.map(c => [c.id, c])), out = {};
 for (let s = 1; s <= +(process.argv[4] || 30); s++) {
-  const flip = s % 2, decks = (flip ? [1, 0] : [0, 1]).map(i => ({ name: MTG_DECKS[i].name, commander: MTG_DECKS[i].commander, main: MTG_DECKS[i].main }));
+  const N = MTG_DECKS.length, i0 = s % N, decks = [i0, (i0 + 1 + (s % (N - 1))) % N].map(i => ({ name: MTG_DECKS[i].name, commander: MTG_DECKS[i].commander, main: MTG_DECKS[i].main }));
   const doc = { game: 'mtg', v: 100 + MTG_V, seed: 'state' + s, uids: ['solo-me', 'solo-bot'], names: ['Nikita', 'Karolina'], decks, timer: 0, backs: ['leather', 'night'], solo: true };
   const g = new MtgGame({ v: MTG_V, seed: doc.seed, players: decks.map((d, i) => ({ ...d, name: doc.names[i] })) }, { cards, scripts: SCRIPTS }), acts = [];
   const save = (k, better = 0) => { if (!out[k] || better > out[k].b) out[k] = { doc, acts: acts.slice(), b: better, turn: g.turnN }; };

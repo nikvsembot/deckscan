@@ -7,7 +7,7 @@ export function botAnswer(g, rnd = null) {
   if (rnd) return randomAnswer(g, rnd);
   if (a.type === 'mulligan') { const n = g.P[me].hand.filter(u => g.is(O(u), 'Land')).length; return a.n >= 2 || (n >= 2 && n <= 5); }
   if (a.type === 'yesno') return true;
-  if (a.type === 'number') return a.max;
+  if (a.type === 'number') return /Mortarion|remove how many/i.test(a.prompt) ? a.min : a.max;
   if (a.type === 'option') return 0;
   if (a.type === 'react') {
     let best = -1, bv = 0;
@@ -19,7 +19,7 @@ export function botAnswer(g, rnd = null) {
     a.options.forEach((x, i) => { const v = useValue(g, me, x, a); if (v > bv) { bv = v; best = i; } });
     if (best >= 0) return best;
     const at = a.options.findIndex(x => x.k === 'attack'); if (at >= 0 && attackers(g, me).length) return at;
-    return a.options.findIndex(x => x.k === 'end');
+    const e = a.options.findIndex(x => x.k === 'end'); return e >= 0 ? e : at;
   }
   if (a.type === 'block') {
     const out = [], used = new Set(), order = a.atk.map((u, i) => [i, g.pw(O(u))]).sort((x, y) => y[1] - x[1]);
@@ -31,12 +31,13 @@ export function botAnswer(g, rnd = null) {
       if (good && (g.pt(good[1])[1] > ap || val(g, good[1]) <= val(g, A) + 1)) { used.add(good[0]); out.push([good[0], i]); }
       else if (danger && c.length && !g.has(A, 'trample')) { const b = c.sort((x, y) => val(g, x[1]) - val(g, y[1]))[0]; used.add(b[0]); out.push([b[0], i]); }
     }
+    for (const b of a.must || []) if (!used.has(b)) out.push([b, a.legal[b].find(i => a.min[i] < 2)]);
     return out.flat();
   }
   // pick
   const idx = a.from.map((u, i) => i), ob = i => O(a.from[i]);
-  if (a.kind === 'attack') { const L = new Set(attackers(g, me)); return idx.filter(i => L.has(a.from[i])); }
-  const bad = ['discard', 'sac', 'bottom', 'tap', 'crew'].includes(a.kind);
+  if (a.kind === 'attack') { const L = new Set([...attackers(g, me), ...g.mustAttack(me)]), r = idx.filter(i => L.has(a.from[i])); return r.length >= a.min ? r : idx.slice(0, a.min); }
+  const bad = ['discard', 'sac', 'bottom', 'tap', 'crew', 'counter'].includes(a.kind);
   if (a.kind === 'mode') return idx.slice(0, Math.max(a.min, 1));
   const src = a.src && O(a.src), helps = /\+1|\+2|protect|menace|hexproof|attach|enchant|counters to|takes all|hand/i.test(a.prompt);
   const score = i => { const u = a.from[i]; if (u[0] === 'p') return (+u.slice(1) === foe) === !/mills/.test(a.prompt) ? 5 : (/mills/.test(a.prompt) && +u.slice(1) === me ? 6 : 0); const o = ob(i); if (!o) return 0; const v = val(g, o); if (o.zone !== 'bf') return v; return (o.ctrl === me) === helps || bad ? v : -v; };
@@ -81,7 +82,7 @@ export function randomAnswer(g, rnd) {
   if (a.type === 'mulligan') return rnd() < 0.85; if (a.type === 'yesno') return rnd() < 0.6; if (a.type === 'number') return a.min + r(a.max - a.min + 1); if (a.type === 'option') return r(a.options.length);
   if (a.type === 'main') { const L = a.options.map((x, i) => i).filter(i => !['mana', 'end'].includes(a.options[i].k)); return L.length && rnd() < 0.93 ? L[r(L.length)] : rnd() < 0.03 ? r(a.options.length) : a.options.length - 1; }
   if (a.type === 'react') return rnd() < 0.5 ? r(a.options.length) : a.options.length - 2;
-  if (a.type === 'block') { for (let k = 0; k < 6; k++) { const out = []; a.legal.forEach((L, b) => { if (L.length && rnd() < 0.55) out.push([b, L[r(L.length)]]); }); if (a.min.every((m, i) => { const n = out.filter(x => x[1] === i).length; return !n || n >= m; })) return out.flat(); } return []; }
+  if (a.type === 'block') { for (let k = 0; k < 6; k++) { const out = []; a.legal.forEach((L, b) => { if (L.length && rnd() < 0.55) out.push([b, L[r(L.length)]]); }); for (const b of a.must || []) if (!out.some(x => x[0] === b)) out.push([b, a.legal[b].find(i => a.min[i] < 2)]); if (a.min.every((m, i) => { const n = out.filter(x => x[1] === i).length; return !n || n >= m; })) return out.flat(); } return (a.must || []).flatMap(b => [b, a.legal[b].find(i => a.min[i] < 2)]); }
   for (let k = 0; k < 60; k++) { const n = a.min + r(a.max - a.min + 1), L = a.from.map((x, i) => i); g.shuffleWith?.(L); L.sort(() => rnd() - 0.5); const p = L.slice(0, n); if (!a.valid || !a.valid(p.map(i => a.from[i]))) return p; }
   return a.min === 0 ? [] : a.from.map((x, i) => i).slice(0, a.max);
 }

@@ -3,7 +3,8 @@
 // the Magic Comprehensive Rules. Kept simple on purpose: triggers of one player go on the stack in the order they
 // happened, combat damage among several blockers is dealt so that as many as possible die, and nobody is asked to
 // respond when they have nothing that matters at that moment.
-export const MTG_V = 1;
+// 2 (26 Dec 2026): cards that can't make mana right now aren't offered for it. Games started with 1 keep 1.
+export const MTG_V = 2;
 const END = Symbol('game over');
 const COLS = ['W', 'U', 'B', 'R', 'G'];
 const hash = s => { let h = 2166136261 >>> 0; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
@@ -21,7 +22,8 @@ export class MtgGame {
     this.v = setup.v || MTG_V; this.C = lib.cards; this.S = lib.scripts; this.rand = mulberry(hash(setup.seed));
     this.objs = {}; this.nid = 0; this.bf = []; this.stack = []; this.pending = []; this.mods = []; this.delayed = []; this.watch = [];
     this.logs = []; this.seq = 0; this.fxs = []; this.turn = 0; this.turnN = 0; this.phase = 'setup'; this.winner = null; this.reason = ''; this.combat = null; this.flags = {};
-    this.P = setup.players.map((p, i) => ({ i, name: p.name || `Player ${i + 1}`, life: 40, library: [], hand: [], graveyard: [], exile: [], command: [], pool: this.noMana(), keep: this.noMana(), cmd: null, casts: 0, cmdDmg: {}, lands: 0, drawn: 0, cast: 0, skip: -1, start: 0, attackedBy: -9 }));
+    this.P = setup.players.map((p, i) => ({ i, name: p.name || `Player ${i + 1}`, life: 40, library: [], hand: [], graveyard: [], exile: [], command: [], pool: this.noMana(), keep: this.noMana(), cmd: null, casts: 0, cmdDmg: {}, lands: 0, drawn: 0, cast: 0, skip: -1, start: 0, attackedBy: -9, gain: 0, lost: 0, castC: 0, castN: 0, more: 0, came: 0, next: [] }));
+    this.batch = 0; this.extra = 0;
     setup.players.forEach((p, i) => {
       for (const id of Object.keys(p.main).sort()) for (let k = 0; k < p.main[id] - (id === p.commander ? 1 : 0); k++) this.P[i].library.push(this.make(id, i, 'library').uid);
       const c = this.make(p.commander, i, 'command'); c.isCmd = true; this.P[i].cmd = c.uid; this.P[i].command.push(c.uid);
@@ -55,7 +57,13 @@ export class MtgGame {
   name(o) { return this.def(o).n; }
   short(o) { return this.name(o).split(', ')[0]; }
   sc(o) { return (o.tok && o.tok.script) || this.S[this.def(o).n] || {}; }
-  mv(o) { const c = cost(this.def(o).mc); return total(c); }
+  mv(o) { const c = cost(this.def(o).mc); return total(c) + (o.zone === 'stack' ? c.x * (o.x || 0) : 0); }
+  hasX(o) { return cost(this.def(o).mc).x > 0; }
+  rnd(n) { return Math.floor(this.rand() * n); }
+  /** Triggered abilities a card has right now: its own, what it gained as a copy, and until end of turn. */
+  ons(o) { let L = this.sc(o).on || []; if (o.xon) L = [...L, ...o.xon]; if (o.zone === 'bf') for (const m of this.mods) if (m.on && m.uid === o.uid && m.inc === o.inc) L = [...L, ...m.on]; return L; }
+  /** Protection: src can't target, block or damage o. */
+  prot(o, src) { if (!src || o.zone !== 'bf') return false; if (this.sc(o).prot?.(this, o, src)) return true; return this.bf.some(u => { const s = this.objs[u]; return !s.phased && this.sc(s).static?.prot?.(this, s, o, src); }); }
   list(p, f) { const r = []; for (const u of this.bf) { const o = this.objs[u]; if (!o.phased && (p == null || o.ctrl === p) && (!f || f(o))) r.push(o); } return r; }
   have(p, n) { return this.list(p, o => this.name(o) === n); }
   is(o, t) { return this.ty(o).t.includes(t); }
@@ -69,6 +77,7 @@ export class MtgGame {
     if (o.zone === 'bf') {
       if (o.crewed === this.turnN) { add('Artifact'); add('Creature'); }
       if (o.counters.necrodermis) add('Artifact');
+      if (o.counters['+1/+1'] && t.includes('Creature') && this.bf.some(u => { const x = this.objs[u]; return x.ctrl === o.ctrl && !x.phased && this.def(x).n === 'The Flesh Is Weak'; })) add('Artifact');
       if (o.chosen && this.name(o) === 'Metallic Mimic' && !sub.includes(o.chosen)) sub = [...sub, o.chosen];
     }
     if (t.includes('Creature') && !t.includes('Artifact')) { const p = o.zone === 'bf' || o.zone === 'stack' ? o.ctrl : o.owner; if (this.bf.some(u => { const x = this.objs[u]; return x.ctrl === p && !x.phased && this.def(x).n === 'Biotransference'; })) add('Artifact'); }
@@ -80,6 +89,7 @@ export class MtgGame {
     if (o.zone !== 'bf') return r;
     for (const m of this.mods) if (m.uid === o.uid && m.inc === o.inc && m.kw) for (const k of m.kw) r.add(k);
     for (const s of this.list()) { const st = this.sc(s).static; if (st?.kw) for (const k of st.kw(this, s, o) || []) r.add(k); }
+    for (const m of this.mods) if (m.lose && m.uid === o.uid && m.inc === o.inc) for (const k of m.lose) r.delete(k);
     return r;
   }
   has(o, k) { return this.kw(o).has(k); }
@@ -124,19 +134,25 @@ export class MtgGame {
   // ───────── mana ─────────
   /** Mana abilities of a permanent right now: [{ mi, ab, src }] (Trazyn has those of artifact cards in your graveyard). */
   manaAbs(o) {
-    const L = (this.sc(o).mana || []).map((ab, mi) => ({ ab, mi, src: o })), y = this.ty(o);
-    if (y.t.includes('Land') && !this.sc(o).mana) L.push({ mi: 0, src: o, ab: { make: () => y.sub.filter(s => BASIC[s]).map(s => [BASIC[s], 1]) } });
+    const y = this.ty(o), land = y.t.includes('Land'), toxic = land && this.list().find(x => this.sc(x).allLands);
+    if (toxic) return [{ mi: 't', src: o, ab: this.sc(toxic).allLands }];
+    const L = (this.sc(o).mana || []).map((ab, mi) => ({ ab, mi, src: o }));
+    if (land && !this.sc(o).mana) L.push({ mi: 0, src: o, ab: { make: () => y.sub.filter(s => BASIC[s]).map(s => [BASIC[s], 1]) } });
     if (this.sc(o).gyAbilities) for (const u of this.P[o.ctrl].graveyard) { const x = this.objs[u]; if (this.is(x, 'Artifact')) (this.sc(x).mana || []).forEach((ab, mi) => L.push({ ab, mi: `${u}/${mi}`, src: o, via: x })); }
+    if (land) for (const s of this.list()) { const ab = this.sc(s).grant?.(this, s, o); if (ab) L.push({ ab, mi: `g${s.uid}`, src: o }); }
     return L;
   }
   usable(o, ab) { return !(ab.tap !== false && (o.tapped || this.sick(o))) && (!ab.can || ab.can(this, o)); }
   landBonus(o, c) { return this.is(o, 'Land') ? this.have(o.ctrl, 'Caged Sun').filter(s => s.chosen === c).length : 0; }
+  /** Extra mana a land gives because of an Aura on it (Overgrowth). */
+  extraMana(o) { let e = null; for (const u of o.atts) { const x = this.sc(this.objs[u]).extra; if (x) { e = e || {}; for (const k in x) e[k] = (e[k] || 0) + x[k]; } } return e; }
   sources(p, use) {
-    const r = [];
+    const r = [], cv = use?.spell && this.sc(use.spell).convoke;
     for (const o of this.list(p)) {
-      const ch = [];
-      for (const { ab, mi } of this.manaAbs(o)) if (!ab.manual && this.usable(o, ab) && (!ab.only || ab.only(this, o, use))) for (const [c, n] of ab.make(this, o)) if (!ch.some(x => x.c === c && x.n === n && !x.pain)) ch.push({ mi, ab, c, n: n + this.landBonus(o, c), pain: ab.pain || 0 });
-      if (ch.length) r.push({ o, ch, flex: new Set(ch.map(x => x.c)).size * 2 + (this.is(o, 'Creature') ? 5 : 0) });
+      const ch = [], ex = o.atts.length && this.is(o, 'Land') ? this.extraMana(o) : null;
+      for (const { ab, mi } of this.manaAbs(o)) if (!ab.manual && this.usable(o, ab) && (!ab.only || ab.only(this, o, use))) for (const [c, n] of ab.make(this, o)) if (!ch.some(x => x.c === c && x.n === n && !x.pain)) ch.push({ mi, ab, c, n: n + this.landBonus(o, c), pain: ab.pain || 0, ...(ab.fee ? { fee: ab.fee } : {}), ...(ab.plus || ex ? { ex: { ...(ab.plus?.(c) || {}), ...(ex || {}) } } : {}) });
+      if (cv && !ch.length && !o.tapped && this.is(o, 'Creature')) for (const c of [...this.colors(o), 'C']) ch.push({ mi: 'cv', ab: { convoke: true }, c, n: 1, pain: 0 });
+      if (ch.length) r.push({ o, ch, flex: ch.some(x => x.ab.first?.(this, use)) ? -5 : new Set(ch.map(x => x.c)).size * 2 + (this.is(o, 'Creature') ? 5 : 0) + (ch[0].ab.convoke ? 20 : 0) });
     }
     return r;
   }
@@ -151,14 +167,18 @@ export class MtgGame {
     const rec = (i, used, pl) => {
       if (++steps > 4000) return null;
       if (i === pips.length) {
-        let need = c.n; const left = { ...pl }; for (const k of ['C', ...COLS]) { const t = Math.min(need, left[k]); need -= t; left[k] -= t; }
+        const fees = used.reduce((a, u) => a + (u[1].fee || 0), 0), free0 = COLS.concat('C').reduce((a, k) => a + pool[k], 0);
+        let need = c.n + fees; const left = { ...pl }; for (const k of ['C', ...COLS]) { const t = Math.min(need, left[k]); need -= t; left[k] -= t; }
         const out = used.slice();
-        const rest = S.filter(s => !used.some(u => u[0] === s)).map(s => [s, s.ch.reduce((a, b) => (b.pain - a.pain || a.n - b.n) < 0 || (a.pain === b.pain && b.n > a.n) ? b : a)]);
+        const rest = S.filter(s => !used.some(u => u[0] === s)).map(s => [s, s.ch.filter(x => !x.fee || x.ex)]).filter(([, L]) => L.length).map(([s, L]) => [s, L.reduce((a, b) => (b.pain - a.pain || a.n - b.n) < 0 || (a.pain === b.pain && b.n > a.n) ? b : a)]);
+        const worth = x => x.n + (x.ex ? Object.values(x.ex).reduce((a, b) => a + b, 0) : 0) - (x.fee || 0);
         while (need > 0) {
           if (!rest.length) return null;
-          let bi = rest.findIndex(([s, x]) => x.n <= need && x.n > 1); if (bi < 0) bi = rest.findIndex(([, x]) => x.n <= need); if (bi < 0) bi = 0;
-          const [e] = rest.splice(bi, 1); out.push(e); need -= e[1].n;
+          let bi = rest.findIndex(([s, x]) => worth(x) <= need && worth(x) > 1); if (bi < 0) bi = rest.findIndex(([, x]) => worth(x) <= need); if (bi < 0) bi = 0;
+          const [e] = rest.splice(bi, 1); out.push(e); need -= worth(e[1]);
         }
+        // a filter land's {1} has to come from somewhere else
+        const nf = out.filter(u => u[1].fee).length; if (nf && out.length - nf + free0 < nf) return null;
         return out;
       }
       const k = pips[i];
@@ -167,8 +187,9 @@ export class MtgGame {
       for (const s of S) {
         if (used.some(u => u[0] === s)) continue;
         for (const x of s.ch) if (x.c === k) {
-          const sig = s.ch.map(y => y.c + y.n).join() + '/' + x.n + x.pain; if (seen.has(sig)) continue; seen.add(sig);
-          const r = rec(i + 1, [...used, [s, x]], { ...pl, [k]: pl[k] + x.n - 1 }); if (r) return r;
+          const sig = s.ch.map(y => y.c + y.n + (y.fee || '') + (y.ex ? JSON.stringify(y.ex) : '')).join() + '/' + x.n + x.pain + (x.fee || ''); if (seen.has(sig)) continue; seen.add(sig);
+          const q = { ...pl, [k]: pl[k] + x.n - 1 }; if (x.ex) for (const e in x.ex) q[e] += x.ex[e];
+          const r = rec(i + 1, [...used, [s, x]], q); if (r) return r;
         }
       }
       return null;
@@ -179,14 +200,14 @@ export class MtgGame {
   *pay(p, c, use, opts) {
     const plan = this.solve(p, c, use, opts); if (!plan) return false;
     const P = this.P[p], need = { ...c }, notes = [];
-    for (const [s, x] of plan) { yield* this.tapMana(s.o, x.ab); if (x.pain) this.damagePlayer(s.o, p, x.pain); P.pool[x.c] += x.n; if (x.ab.note) notes.push([s.o, x.ab]); }
+    for (const [s, x] of plan) { yield* this.tapMana(s.o, x.ab); if (x.pain) this.damagePlayer(s.o, p, x.pain); P.pool[x.c] += x.n; if (x.ex) for (const e in x.ex) P.pool[e] += x.ex[e]; if (x.fee) need.n += x.fee; if (x.ab.note) notes.push([s.o, x.ab]); }
     const take = (k, n) => { for (const z of [P.pool, P.keep]) { const t = Math.min(n, z[k]); z[k] -= t; n -= t; } return n; };
     for (const k of COLS) take(k, need[k]);
     let n = need.n; for (const k of ['C', ...COLS]) n = take(k, n);
     for (const [o, ab] of notes) ab.note(this, o, use, p);
     return true;
   }
-  *tapMana(o, ab) { if (ab.tap !== false) yield* this.tap(o); }
+  *tapMana(o, ab) { if (ab.tap !== false) yield* this.tap(o); ab.after?.(this, o); }
 
   // ───────── moving cards ─────────
   zoneArr(o) { return o.zone === 'bf' ? this.bf : o.zone === 'stack' || o.zone === 'gone' ? null : this.P[o.owner][o.zone]; }
@@ -198,7 +219,8 @@ export class MtgGame {
     for (const o of list) {
       if (o.zone === 'gone') continue;
       let z = zone; const from = o.zone;
-      if (from === 'bf' && o.unearthed) z = 'exile';
+      if (from === 'bf' && (o.unearthed || (o.exileT === this.turnN && z === 'graveyard'))) z = 'exile';
+      o.lastCtrl = o.ctrl;
       if (from === 'graveyard' && this.is(o, 'Artifact') && !o.tok) gyArt[o.owner] = (gyArt[o.owner] || 0) + 1;
       const s = from === 'bf' ? this.snap(o) : null;
       const arr = this.zoneArr(o); if (arr) { const i = arr.indexOf(o.uid); if (i >= 0) arr.splice(i, 1); }
@@ -208,7 +230,7 @@ export class MtgGame {
         if (this.combat) { this.combat.att = this.combat.att.filter(u => u !== o.uid); for (const k in this.combat.blk) this.combat.blk[k] = this.combat.blk[k].filter(u => u !== o.uid); }
         s.to = z; left.push(s);
       }
-      o.inc++; o.ctrl = o.owner; o.tapped = false; o.counters = {}; o.damage = 0; o.dt = false; o.atts = []; o.on = null; o.copy = null; o.copyTok = null; o.chosen = null; o.unearthed = false; o.crewed = null; o.hurtBy = null; o.hurtT = null; o.phased = false; o.by = null; o.castBy = null; o.known = false;
+      o.inc++; o.ctrl = o.owner; o.tapped = false; o.counters = {}; o.damage = 0; o.dt = false; o.atts = []; o.on = null; o.copy = null; o.copyTok = null; o.chosen = null; o.unearthed = false; o.crewed = null; o.hurtBy = null; o.hurtT = null; o.phased = false; o.by = null; o.castBy = null; o.known = false; o.x = 0; o.k = 0; o.plus = 0; o.xon = null; o.held = null; o.lent = null; o.exileT = null; o.exPw = null; o.playBy = null;
       if (o.tok) { o.zone = 'gone'; continue; }
       o.zone = z; o.entered = this.turnN; const A = this.P[o.owner][z]; if (bottom) A.push(o.uid); else if (z === 'library') A.unshift(o.uid); else A.push(o.uid);
     }
@@ -219,14 +241,14 @@ export class MtgGame {
   move(o, zone, opt) { return this.moveAll([o], zone, opt)[0]; }
   /** Put a card (or a new token) onto the battlefield. */
   *enter(list, p, { tapped = false, extra, haste = false, from, attacking = false, cast = false, unearthed = false, on, after } = {}) {
-    const inn = [];
+    const inn = []; const xs = list.map(o => [o.x || 0, o.k || 0, o.plus || 0]);
     const seen0 = this.list();
     for (const o of list) {
       const was = o.zone;
       if (was === 'gone' && o.tok && o.used) continue;
       if (was !== 'stack' && !o.tok) { if (was === 'graveyard' && this.is(o, 'Artifact')) this.gyMoved = { ...(this.gyMoved || {}), [o.owner]: 1 }; const A = this.zoneArr(o); if (A) A.splice(A.indexOf(o.uid), 1); }
       const castBy = o.castBy;
-      o.used = true; o.inc++; o.zone = 'limbo'; o.ctrl = p; o.tapped = tapped; o.since = this.turnN; o.counters = {}; o.damage = 0; o.atts = []; o.on = null; o.unearthed = unearthed; o.chosen = null; o.copy = null; o.copyTok = null; o.phased = false; o.castBy = castBy;
+      o.used = true; o.inc++; o.zone = 'limbo'; o.ctrl = p; o.came = this.turnN; [o.x, o.k, o.plus] = xs[list.indexOf(o)]; o.xon = null; o.held = null; o.lent = null; o.exileT = null; o.tapped = tapped; o.since = this.turnN; o.counters = {}; o.damage = 0; o.atts = []; o.on = null; o.unearthed = unearthed; o.chosen = null; o.copy = null; o.copyTok = null; o.phased = false; o.castBy = castBy;
       const as = this.sc(o).as; if (as) yield* as(this, o, p);
       const T = this.sc(o).tapped; if (T === true || (typeof T === 'function' && T(this, o, p))) o.tapped = true;
       inn.push({ o, from: from || was, cast });
@@ -235,7 +257,8 @@ export class MtgGame {
       const o = e.o; o.zone = 'bf'; this.bf.push(o.uid); if (haste) this.mod(o, { kw: ['haste'], until: 'stay' });
       if (on && !on.phased && on.zone === 'bf') this.attach(o, on);
       this.fx({ k: 'enter', uid: o.uid, p, id: o.id, name: this.name(o), token: !!o.tok, from: e.from });
-      const w = this.sc(o).withCounters?.(this, o); if (w) this.counters(o, w[0], w[1], p);
+      const w = this.sc(o).withCounters?.(this, o); if (w) this.counters(o, w[0], w[1] + (w[0] === '+1/+1' ? o.plus || 0 : 0), p); if (o.plus && w?.[0] !== '+1/+1') this.counters(o, '+1/+1', o.plus, p); o.plus = 0;
+      if (this.is(o, 'Creature')) this.P[p].came = this.turnN;
       if (this.is(o, 'Creature')) for (const m of this.list(p)) if (this.name(m) === 'Metallic Mimic' && m !== o && m.chosen && this.sub(o, m.chosen) && !inn.some(x => x.o === m)) this.counters(o, '+1/+1', 1, p);
       if (extra) { const x = extra(o); if (x) this.counters(o, '+1/+1', x, p); }
       if (attacking && this.combat) { o.tapped = true; this.combat.att.push(o.uid); }
@@ -243,6 +266,7 @@ export class MtgGame {
     }
     if (this.gyMoved) { const m = this.gyMoved; this.gyMoved = null; for (const q in m) this.emit('artsLeftGy', { p: +q }, seen0); }
     for (const e of inn) this.emit('enter', e);
+    if (inn.length) this.emit('entered', { p, list: inn.map(e => e.o) });
     if (after) after(inn.map(e => e.o));
     return inn.map(e => e.o);
   }
@@ -252,16 +276,23 @@ export class MtgGame {
     this.log(`${this.P[p].name} creates ${n} ${d.n}${n > 1 ? 's' : ''}.`);
     return yield* this.enter(L, p, { ...opt, from: 'token' });
   }
+  /** What a token copy of this card is. */
+  copyDef(o, more = {}) { const d = this.def(o); return { ...d, pic: o.copy || (o.tok ? d.pic : o.id), ...more }; }
+  *fight(a, b) { if (a.zone !== 'bf' || b.zone !== 'bf') return; const x = this.pw(a), y = this.pw(b); this.log(`${this.name(a)} fights ${this.name(b)}.`); this.damageCreature(a, b, x); this.damageCreature(b, a, y); }
+  /** Reveal cards from the top of a library until one fits: [that card or null, the others]. */
+  until(p, f) { const L = []; for (const u of this.P[p].library) { const o = this.objs[u]; if (f(o)) { this.log(`${this.P[p].name} reveals ${L.length ? `${L.length} other card${L.length > 1 ? 's' : ''} and ` : ''}${this.name(o)}.`); this.fx({ k: 'show', p, uids: [u] }); return [o, L]; } L.push(o); } return [null, L]; }
+  *scry(p, src) { const u = this.P[p].library[0]; if (u && (yield* this.yn(p, `Scry: the top card is ${this.name(this.objs[u])}. Put it on the bottom?`, this.objs[u]))) this.move(this.objs[u], 'library', { bottom: true }); }
   attach(a, o) { if (a.on) { const h = this.objs[a.on]; h.atts = h.atts.filter(u => u !== a.uid); } a.on = o.uid; if (!o.atts.includes(a.uid)) o.atts.push(a.uid); this.fx({ k: 'attach', uid: a.uid, to: o.uid }); }
   counters(o, kind, n, by) {
-    if (n <= 0 || o.zone !== 'bf') return; const b = o.counters[kind] || 0; o.counters[kind] = b + n;
+    if (n <= 0 || o.zone !== 'bf') return; if (kind === '+1/+1' && this.is(o, 'Creature')) n += this.have(o.ctrl, 'Hardened Scales').length;
+    const b = o.counters[kind] || 0; o.counters[kind] = b + n;
     this.fx({ k: 'counter', uid: o.uid, kind, d: n });
     this.emit('counters', { o, kind, n, by, before: b, after: b + n });
   }
   *tap(o) { if (o.tapped) return; o.tapped = true; if (this.is(o, 'Creature')) { const first = o.tapT !== this.turnN; o.tapT = this.turnN; this.emit('tapped', { o, first }); } }
   untap(o) { o.tapped = false; }
   destroy(list) { const L = list.filter(o => o.zone === 'bf' && !this.has(o, 'indestructible')); return this.moveAll(L, 'graveyard'); }
-  sacrifice(list) { return this.moveAll(list.filter(o => o.zone === 'bf'), 'graveyard'); }
+  sacrifice(list) { return this.moveAll(list.filter(o => o.zone === 'bf' && !o.atts.some(u => this.sc(this.objs[u]).noSac)), 'graveyard'); }
   exile(list) { return this.moveAll(list, 'exile'); }
   *mill(p, n) {
     const L = this.P[p].library.slice(0, n).map(u => this.objs[u]); this.moveAll(L, 'graveyard');
@@ -270,28 +301,36 @@ export class MtgGame {
   }
   *draw(p, n = 1) {
     const P = this.P[p]; let got = 0;
+    if (n > 0 && this.have(p, 'Abundance').length) {
+      const i = yield* this.opt(p, `Abundance: ${n > 1 ? `instead of drawing ${n} cards` : 'instead of drawing'}?`, ['Draw as usual', 'Find a land', 'Find a nonland card'], this.have(p, 'Abundance')[0]);
+      if (i) { for (let k = 0; k < n; k++) { const [o, rest] = this.until(p, x => this.is(x, 'Land') === (i === 1)); if (o) this.move(o, 'hand'); this.moveAll(rest, 'library', { bottom: true }); } return; }
+    }
     for (let i = 0; i < n; i++) {
       if (!P.library.length) {
         if (this.have(p, 'Out of the Tombs').length) {
-          const c = P.graveyard.filter(u => this.is(this.objs[u], 'Creature')); if (!c.length) this.lose(p, 'has no cards left');
+          const c = P.graveyard.filter(u => this.is(this.objs[u], 'Creature')); if (!c.length) { this.lose(p, 'has no cards left'); continue; }
           const [u] = yield* this.pick(p, { from: c, q: 'Out of the Tombs: return a creature instead of drawing', kind: 'gy' }); this.log(`${P.name} returns ${this.name(this.objs[u])} instead of drawing.`); yield* this.enter([this.objs[u]], p); continue;
         }
         P.empty = true; continue;
       }
       const o = this.objs[P.library.shift()]; o.zone = 'hand'; o.inc++; P.hand.push(o.uid); P.drawn++; got++; this.emit('draw', { p, nth: P.drawn, o });
+      if (P.drawn === 1 && this.sc(o).miracle) { const m = this.sc(o).miracle, inc = o.inc; this.pending.push({ o, inc, p, e: {}, t: { text: 'Miracle', fn: function* (g, c) { if (o.zone !== 'hand' || o.inc !== inc || !g.canPay(p, cost(m), { spell: o })) return; if (yield* g.yn(p, `Miracle: cast ${g.name(o)} for less now?`, o)) yield* g.cast(p, o, 'hand', { alt: m }); } } }); }
     }
     if (got) { this.fx({ k: 'draw', p, n: got }); this.log(`${P.name} draws ${got === 1 ? 'a card' : got + ' cards'}.`); }
   }
-  life(p, d, src) { if (!d) return; this.P[p].life += d; this.fx({ k: 'life', p, d }); this.log(`${this.P[p].name} ${d > 0 ? 'gains' : 'loses'} ${Math.abs(d)} life (${this.P[p].life}).`); }
-  lose(p, why) { this.winner = 1 - p; this.reason = `${this.P[p].name} ${why}`; this.log(`${this.reason}. ${this.P[1 - p].name} wins!`); this.fx({ k: 'win', p: 1 - p }); throw END; }
+  life(p, d, src) { if (!d) return; if (d > 0 && this.have(1 - p, 'Plague Drone').length) d = -d; this.P[p].life += d; if (d > 0) this.P[p].gain += d; else this.P[p].lost -= d; this.fx({ k: 'life', p, d }); this.log(`${this.P[p].name} ${d > 0 ? 'gains' : 'loses'} ${Math.abs(d)} life (${this.P[p].life}).`); }
+  lose(p, why) {
+    const t = this.have(p, 'The Golden Throne')[0];
+    if (t) { this.exile([t]); this.P[p].life = 1; this.P[p].empty = false; this.log(`${this.P[p].name} ${why}, but The Golden Throne is exiled instead: 1 life.`); this.fx({ k: 'life', p, d: 1 }); return; }
+    this.winner = 1 - p; this.reason = `${this.P[p].name} ${why}`; this.log(`${this.reason}. ${this.P[1 - p].name} wins!`); this.fx({ k: 'win', p: 1 - p }); throw END; }
   *discard(p, n, q) { const L = yield* this.pick(p, { from: this.P[p].hand.slice(), min: n, max: n, q: q || `Discard ${n} card${n > 1 ? 's' : ''}`, kind: 'discard' }); this.moveAll(L.map(u => this.objs[u]), 'graveyard'); if (L.length) this.log(`${this.P[p].name} discards ${L.map(u => this.name(this.objs[u])).join(', ')}.`); }
   /** Search your library for basic lands. */
-  *searchLand(p, max, src, { ok = o => this.basic(o), to = 'bf', same = false } = {}) {
+  *searchLand(p, max, src, { ok = o => this.basic(o), to = 'bf', same = false, tapped = true } = {}) {
     const names = new Set(), from = []; const lib = this.P[p].library.map(u => this.objs[u]).filter(ok);
     for (const o of lib) { const n = lib.filter(x => this.name(x) === this.name(o) && from.includes(x.uid)).length; if (n < max) from.push(o.uid); names.add(this.name(o)); }
     const ch = yield* this.pick(p, { from, min: 0, max, q: `${this.short(src)}: search for ${max > 1 ? `up to ${max} basic lands${same ? ' of one kind' : ''}` : 'a basic land'}`, kind: 'search', auto: false, valid: same ? L => (new Set(L.map(u => this.name(this.objs[u]))).size > 1 ? 'They must be the same kind of land.' : '') : undefined });
     const L = ch.map(u => this.objs[u]);
-    if (to === 'bf') yield* this.enter(L, p, { tapped: true }); else { this.moveAll(L, to); }
+    if (to === 'bf') yield* this.enter(L, p, { tapped }); else { this.moveAll(L, to); }
     this.shuffle(this.P[p].library); this.log(`${this.P[p].name} finds ${L.map(o => this.name(o)).join(' and ') || 'nothing'}.`);
     return L;
   }
@@ -303,13 +342,15 @@ export class MtgGame {
     if (n <= 0 || (combat && this.noCombat === this.turnN)) return 0;
     n += this.bonus(src, p);
     const x = this.redirect(p); if (x) return this.damageCreature(src, x, n, combat, true);
-    const P = this.P[p]; P.life -= n; this.fx({ k: 'dmg', p, d: n, src: src.uid, combat }); this.log(`${this.name(src)} deals ${n} to ${P.name} (${P.life}).`);
+    const P = this.P[p]; P.life -= n; P.lost += n; this.fx({ k: 'dmg', p, d: n, src: src.uid, combat }); this.log(`${this.name(src)} deals ${n} to ${P.name} (${P.life}).`);
     if (combat && src.isCmd) P.cmdDmg[src.uid] = (P.cmdDmg[src.uid] || 0) + n;
     this.dealt(src, n); this.emit('dmgPlayer', { src, p, n, combat }); return n;
   }
   damageCreature(src, o, n, combat = false, moved = false) {
     if (n <= 0 || o.zone !== 'bf' || (combat && this.noCombat === this.turnN)) return 0;
     if (!moved) { n += this.bonus(src, o.ctrl); const x = this.redirect(o.ctrl, o); if (x) return this.damageCreature(src, x, n, combat, true); }
+    if (this.prot(o, src)) return 0;
+    if (this.sc(o).betray) { o.betrayed = true; return 0; }
     o.damage += n; if (this.has(src, 'deathtouch')) o.dt = true; (o.hurtBy ||= {})[src.uid] = this.turnN;
     this.fx({ k: 'dmg', uid: o.uid, d: n, src: src.uid, combat }); const first = o.hurtT !== this.turnN; o.hurtT = this.turnN;
     this.dealt(src, n); this.emit('dmgCreature', { src, o, n, combat, first }); return n;
@@ -319,21 +360,29 @@ export class MtgGame {
   // ───────── events, triggers, the stack ─────────
   emit(ev, e, watchers) {
     const seen = new Set();
-    const chk = (o, zone, ctrl) => { if (seen.has(o.uid)) return; seen.add(o.uid); for (const t of (this.sc(o).on || [])) if (t.ev === ev && (t.zone || 'bf') === zone && (!t.if || t.if(this, { o, p: ctrl, e }))) this.pending.push({ o, inc: o.inc, p: ctrl, t, e }); };
+    const chk = (o, zone, ctrl) => { if (seen.has(o.uid)) return; seen.add(o.uid); for (const t of this.ons(o)) if (t.ev === ev && (t.zone || 'bf') === zone && (!t.if || t.if(this, { o, p: ctrl, e }))) this.pending.push({ o, inc: o.inc, p: ctrl, t, e }); };
     if (watchers) for (const o of watchers) if (!o.phased) { const s = e.s && e.s.uid === o.uid ? e.s : null; chkDef(this, o, s, chk); }
     for (const o of this.list()) chk(o, 'bf', o.ctrl);
     for (const P of this.P) for (const u of P.graveyard) { const o = this.objs[u]; if ((this.sc(o).on || []).some(t => t.zone === 'gy')) chk(o, 'gy', P.i); }
-    for (const w of this.watch) if (w.ev === ev && w.turn === this.turnN && !w.done && w.if(e)) { w.done = true; this.pending.push({ o: w.src, inc: w.src.inc, p: w.p, t: w, e }); }
+    for (const w of this.watch) if (w.ev === ev && (w.stay || w.turn === this.turnN) && !w.done && w.if(e)) { w.done = true; this.pending.push({ o: w.src, inc: w.src.inc, p: w.p, t: w, e }); }
     function chkDef(g, o, s, f) { f(o, 'bf', s ? s.ctrl : o.zone === 'bf' ? o.ctrl : (o.lastCtrl ?? o.owner)); }
+  }
+  /** Another player gets control of a permanent. */
+  control(o, p) {
+    if (o.zone !== 'bf' || o.ctrl === p) return; const was = o.ctrl;
+    for (const t of this.ons(o)) if (t.ev === 'lost') this.pending.push({ o, inc: o.inc, p: was, t, e: { o } });
+    o.ctrl = p; o.since = this.turnN; if (this.combat) { this.combat.att = this.combat.att.filter(u => u !== o.uid); for (const k in this.combat.blk) this.combat.blk[k] = this.combat.blk[k].filter(u => u !== o.uid); }
+    this.log(`${this.P[p].name} gains control of ${this.name(o)}.`); this.fx({ k: 'control', uid: o.uid, p });
   }
   /** Legal choices for one target. */
   targets(c, tg) {
     const p = c.p, L = [];
-    const ok = o => !(o.ctrl !== p && o.zone === 'bf' && this.has(o, 'hexproof')) && (!tg.f || tg.f(this, o, c));
+    const ok = o => !(o.ctrl !== p && o.zone === 'bf' && this.has(o, 'hexproof')) && !this.prot(o, c.o) && (!tg.f || tg.f(this, o, c));
     if (tg.z === 'bf' || tg.z === 'any') for (const o of this.list()) if ((tg.z === 'bf' || this.is(o, 'Creature')) && ok(o)) L.push(o.uid);
     if (tg.z === 'gy') for (const P of this.P) for (const u of P.graveyard) if (ok(this.objs[u])) L.push(u);
     if (tg.z === 'pl' || tg.z === 'any') for (const P of this.P) if (!tg.pf || tg.pf(P.i, p)) L.push('p' + P.i);
     if (tg.z === 'stack') for (const s of this.stack) if (s.kind === 'spell' && s.o !== c.o && (!tg.f || tg.f(this, s.o, c))) L.push(s.o.uid);
+    if (tg.z === 'any item') for (const s of this.stack) if (s.p !== p && s.o !== c.o && (!tg.f || tg.f(this, s)) && !L.includes(s.o.uid)) L.push(s.o.uid);
     return L;
   }
   canTarget(c, tgs) { return (tgs || []).every(tg => (tg.min ?? 1) === 0 || this.targets(c, tg).length >= (tg.min ?? 1)); }
@@ -362,23 +411,52 @@ export class MtgGame {
         let ch = null; if (tg) { ch = yield* this.chooseTargets(c, tg); if (!ch) continue; }
         this.stack.push({ kind: 'trigger', o: x.o, inc: x.inc, p: x.p, tgs: tg, ch, fn: x.t.fn, e: x.e, text: x.t.text, id: x.o.copy || x.o.id });
         this.fx({ k: 'trigger', uid: x.o.uid, p: x.p, id: x.o.copy || x.o.id, name: this.name(x.o), text: x.t.text });
+        yield* this.ward(this.stack[this.stack.length - 1]);
       }
     }
   }
+  /** Ward: whoever targets it pays, or the spell or ability is countered. */
+  *ward(s) {
+    const seen = new Set();
+    for (const x of [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())]) {
+      const o = this.objs[x.k]; if (!o || seen.has(o.uid) || o.zone !== 'bf' || o.ctrl === s.p || !this.sc(o).ward) continue; seen.add(o.uid);
+      if (yield* this.mayPay(s.p, this.sc(o).ward, `${this.short(o)} has ward: pay ${this.sc(o).ward}? Otherwise it does nothing.`, o)) continue;
+      this.log(`Ward: ${this.name(s.o)} is countered.`); this.counterItem(s); return;
+    }
+  }
+  counterItem(s) { const i = this.stack.indexOf(s); if (i < 0) return; this.stack.splice(i, 1); if (s.kind === 'spell') this.offStack(s, s.exile ? 'exile' : 'graveyard'); this.fx({ k: 'countered', uid: s.o.uid, id: s.o.id, name: this.name(s.o) }); }
+  /** Copy a spell on the stack, with new targets if you want. A copy of a creature or other permanent becomes a token. */
+  *copySpell(s, p) {
+    const uid = `m${++this.nid}`, o = this.objs[uid] = { uid, id: 'token', tok: this.copyDef(s.o), owner: p, ctrl: p, zone: 'stack', inc: 0, counters: {}, damage: 0, atts: [], on: null, x: s.x, k: s.k };
+    const n = { ...s, o, p, copy: true, exile: false }, c = { o, p, x: s.x }; this.log(`${this.P[p].name} copies ${this.name(o)}.`);
+    const re = function* (g, tgs, ch) { if (!ch?.flat().length || !g.canTarget(c, tgs) || !(yield* g.yn(p, `New targets for the copy of ${g.short(o)}?`, o))) return ch; return (yield* g.chooseTargets(c, tgs)) || ch; };
+    this.stack.push(n);
+    if (s.modes) { n.modes = []; for (const m of s.modes) n.modes.push({ ...m, ch: m.tgs ? yield* re(this, m.tgs, m.ch) : null }); } else if (s.tgs) n.ch = yield* re(this, s.tgs, s.ch);
+    this.fx({ k: 'cast', uid, p, id: s.o.id, name: this.name(o), to: [], copy: true }); yield* this.ward(n);
+  }
+  /** Cascade: exile cards until a nonland one that costs less; you may cast it for free. */
+  *cascade(p, mv, src) {
+    const P = this.P[p], ex = []; let hit = null;
+    while (P.library.length) { const o = this.objs[P.library[0]]; this.exile([o]); ex.push(o); if (!this.is(o, 'Land') && this.mv(o) < mv) { hit = o; break; } }
+    this.log(`Cascade: ${P.name} exiles ${ex.length} card${ex.length > 1 ? 's' : ''}${hit ? ` and finds ${this.name(hit)}` : ''}.`); if (hit) this.fx({ k: 'show', p, uids: [hit.uid] });
+    if (hit && this.freeOk(p, hit) && (yield* this.yn(p, `Cascade: cast ${this.name(hit)} for free?`, hit))) yield* this.cast(p, hit, 'exile', { free: true });
+    this.moveAll(this.shuffle(ex.filter(o => o.zone === 'exile')), 'library', { bottom: true });
+  }
+  freeOk(p, o) { const sc = this.sc(o), c = { o, p }; return !this.is(o, 'Land') && (sc.modes ? sc.modes.some(m => this.canTarget(c, m.tg)) : this.canTarget(c, sc.tg)) && (!sc.addCost || !sc.addCost.can || sc.addCost.can(this, p, o)); }
   /** Players may respond, then the top of the stack resolves, until it is empty. */
   *resolveAll() {
     yield* this.settle();
     while (this.stack.length) {
       let acted = false;
       const top = this.stack[this.stack.length - 1];
-      for (const p of [this.turn, 1 - this.turn]) { if (p === top.p) continue; if (yield* this.react(p, 'stack', top)) { acted = true; break; } }
+      for (const p of [this.turn, 1 - this.turn]) { if (p === top.p && !(top.kind === 'spell' && this.P[p].hand.some(u => this.sc(this.objs[u]).own && this.castable(p, this.objs[u], 'hand')))) continue; if (yield* this.react(p, 'stack', top)) { acted = true; break; } }
       if (acted) { yield* this.settle(); continue; }
       yield* this.resolve(this.stack[this.stack.length - 1]); yield* this.settle();
     }
   }
   *resolve(s) {
-    const at = this.stack.indexOf(s); if (at < 0) return;
-    const c = { o: s.o, p: s.p, e: s.e, s: s.e?.s, x: s.x, s2: s, inc: s.inc };
+    const at = this.stack.indexOf(s); if (at < 0) return; this.batch++;
+    const c = { o: s.o, p: s.p, e: s.e, s: s.e?.s, x: s.x, k: s.k, s2: s, inc: s.inc };
     if (s.kind === 'spell') {
       const sc = this.sc(s.o); let fizz = false, runs = [];
       for (const m of s.modes || [{ tgs: s.tgs, ch: s.ch, fn: sc.fn }]) { const L = m.ch ? this.live(c, m.tgs, m.ch) : { t: [], fizz: false }; runs.push([m, L]); }
@@ -387,9 +465,9 @@ export class MtgGame {
       if (fizz) { this.log(`${this.name(s.o)} has no legal target left and does nothing.`); this.stack.splice(at, 1); s.o.zone = 'stack'; this.offStack(s, 'graveyard'); return; }
       const y = this.ty(s.o).t;
       if (y.some(t => ['Artifact', 'Creature', 'Enchantment', 'Land'].includes(t))) {
-        this.stack.splice(at, 1); s.o.castBy = s.p;
+        this.stack.splice(at, 1); s.o.castBy = s.p; s.o.x = s.x || 0; s.o.k = s.k || 0;
         const on = this.sub(s.o, 'Aura') ? runs[0][1].t[0][0] : null;
-        yield* this.enter([s.o], s.p, { cast: true, from: s.from, on }); return;
+        yield* this.enter([s.o], s.p, { cast: !s.copy, from: s.from, on }); return;
       }
       for (const [m, L] of runs) if (!L.fizz) { c.t = L.t; if (m.fn) yield* m.fn(this, c); }
       const k = this.stack.indexOf(s); if (k >= 0) this.stack.splice(k, 1);
@@ -402,22 +480,26 @@ export class MtgGame {
     if (L.fizz) { this.log(`${this.name(s.o)}: no legal target left.`); return; }
     c.t = L.t; c.same = s.o.inc === s.inc; yield* s.fn(this, c);
   }
-  offStack(s, z) { const o = s.o; o.zone = 'limbo'; o.inc++; o.ctrl = o.owner; o.castBy = null; o.zone = z; o.entered = this.turnN; if (z === 'library') this.P[o.owner][z].unshift(o.uid); else this.P[o.owner][z].push(o.uid); }
+  offStack(s, z) { const o = s.o; o.x = 0; o.k = 0; o.plus = 0; o.playBy = null; if (o.tok) { o.zone = 'gone'; o.used = true; return; } o.zone = 'limbo'; o.inc++; o.ctrl = o.owner; o.castBy = null; o.zone = z; o.entered = this.turnN; if (z === 'library') this.P[o.owner][z].unshift(o.uid); else this.P[o.owner][z].push(o.uid); }
   *counterSpell(o) { const s = this.stack.find(x => x.kind === 'spell' && x.o === o); if (!s) return; this.stack.splice(this.stack.indexOf(s), 1); this.offStack(s, s.exile ? 'exile' : 'graveyard'); this.log(`${this.name(o)} is countered.`); this.fx({ k: 'countered', uid: o.uid, id: o.id, name: this.name(o) }); }
 
   /** State-based actions (704). Returns true if something happened. */
   *sba() {
+    for (const o of this.list()) {
+      if (o.betrayed) { o.betrayed = false; this.control(o, 1 - o.ctrl); return true; }
+      if (o.held) { const h = this.objs[o.held.uid]; if (h.zone !== 'bf' || h.inc !== o.held.inc) { const b = o.held.back; o.held = null; this.control(o, b); return true; } }
+    }
     for (const P of this.P) {
-      if (P.life <= 0) this.lose(P.i, 'is at 0 life');
-      if (P.empty) this.lose(P.i, 'has no cards left to draw');
-      for (const u in P.cmdDmg) if (P.cmdDmg[u] >= 21) this.lose(P.i, `took 21 commander damage from ${this.name(this.objs[u])}`);
+      if (P.life <= 0) { this.lose(P.i, 'is at 0 life'); return true; }
+      if (P.empty) { this.lose(P.i, 'has no cards left to draw'); return true; }
+      for (const u in P.cmdDmg) if (P.cmdDmg[u] >= 21 && !(P.saved ||= {})[u]) { if (this.have(P.i, 'The Golden Throne').length) P.saved[u] = 0; this.lose(P.i, `took 21 commander damage from ${this.name(this.objs[u])}`); return true; }
     }
     const dead = [], go = [];
     for (const o of this.list()) if (this.is(o, 'Creature')) { const [, t] = this.pt(o); if (t <= 0) go.push(o); else if ((o.damage >= t || (o.dt && o.damage > 0)) && !this.has(o, 'indestructible')) dead.push(o); }
     if (go.length + dead.length) { const L = this.moveAll([...go, ...dead], 'graveyard'); this.log(`${L.map(s => s.name).join(', ')} die${L.length === 1 ? 's' : ''}.`); return true; }
     for (const o of this.list()) {
-      if (this.sub(o, 'Aura') && (!o.on || !this.is(this.objs[o.on], 'Creature'))) { this.move(o, 'graveyard'); return true; }
-      if (o.on && this.sub(o, 'Equipment') && (!this.is(this.objs[o.on], 'Creature') || this.objs[o.on].zone !== 'bf')) { const h = this.objs[o.on]; h.atts = h.atts.filter(u => u !== o.uid); o.on = null; }
+      if (this.sub(o, 'Aura') && (!o.on || !(this.sc(o).enchant ? this.is(this.objs[o.on], this.sc(o).enchant) : this.is(this.objs[o.on], 'Creature')) || this.prot(this.objs[o.on], o))) { this.move(o, 'graveyard'); return true; }
+      if (o.on && this.sub(o, 'Equipment') && (!this.is(this.objs[o.on], 'Creature') || this.objs[o.on].zone !== 'bf' || this.prot(this.objs[o.on], o))) { const h = this.objs[o.on]; h.atts = h.atts.filter(u => u !== o.uid); o.on = null; }
       const sg = this.sc(o).saga; if (sg && (o.counters.lore || 0) >= sg.length && !this.stack.some(s => s.o === o) && !this.pending.some(s => s.o === o)) { this.sacrifice([o]); return true; }
       if (this.legendary(o)) { const same = this.list(o.ctrl, x => this.legendary(x) && this.name(x) === this.name(o)); if (same.length > 1) { const [k] = yield* this.pick(o.ctrl, { from: same.map(x => x.uid), q: `You can only keep one ${this.name(o)}`, kind: 'keep' }); this.moveAll(same.filter(x => x.uid !== k), 'graveyard'); return true; } }
     }
@@ -428,10 +510,12 @@ export class MtgGame {
   // ───────── what a player can do ─────────
   sorceryTime(p) { return p === this.turn && !this.stack.length && (this.phase === 'main1' || this.phase === 'main2'); }
   spellCost(p, o, from) {
-    const c = cost(this.def(o).mc); if (from === 'command') c.n += 2 * this.P[p].casts;
+    const c = cost(from === 'flashback' ? this.fb(p, o)?.mana ?? this.def(o).mc : this.def(o).mc); if (from === 'command') c.n += 2 * this.P[p].casts;
+    if (from === 'ruin') { c.n = total(c); for (const k of COLS) c[k] = 0; }
     let less = this.sc(o).less?.(this, p) || 0;
     if (this.is(o, 'Creature')) less += this.have(p, 'Herald\'s Horn').filter(h => this.sub(o, h.chosen)).length;
     if (this.hero(o)) less += this.have(p, 'Director Nick Fury').length;
+    for (const s of this.list(p)) less += this.sc(s).cheaper?.(this, s, o) || 0;
     c.n = Math.max(0, c.n - less); return c;
   }
   instantOk(p, o) {
@@ -439,19 +523,24 @@ export class MtgGame {
     if (this.have(p, 'Quicksilver, Speedster').some(q => q.tapped)) return true;
     return this.P[1 - p].cast > 0 && this.have(p, 'Captain Mar-Vell, Space-Born').length > 0;
   }
+  /** Flashback a card in your graveyard has: its own, or given by Past in Flames. */
+  fb(p, o) { return this.sc(o).flashback || (this.P[p].flash?.has(o.uid + ':' + o.inc) ? { mana: this.def(o).mc } : null); }
   castable(p, o, from) {
     if (this.is(o, 'Land')) return false;
     if (!this.sorceryTime(p) && !this.instantOk(p, o)) return false;
     const sc = this.sc(o), c = { o, p };
     if (sc.modes ? !sc.modes.some(m => this.canTarget(c, m.tg)) : !this.canTarget(c, sc.tg)) return false;
-    if (from === 'flashback') return sc.flashback.can(this, p);
-    return this.canPay(p, this.spellCost(p, o, from), { spell: o });
+    if (sc.addCost?.can && !sc.addCost.can(this, p, o, from)) return false;
+    if (from === 'flashback' && !this.fb(p, o).mana) return sc.flashback.can(this, p);
+    const b = this.spellCost(p, o, from); if (sc.reduce) b.n = Math.max(0, b.n - sc.reduce.each * sc.reduce.max(this, p));
+    return this.canPay(p, b, { spell: o });
   }
   castOptions(p) {
     const P = this.P[p], r = [];
     const add = (u, from) => { const o = this.objs[u]; if (this.castable(p, o, from)) r.push({ k: 'cast', uid: u, from }); };
     P.hand.forEach(u => add(u, 'hand')); P.command.forEach(u => add(u, 'command'));
-    for (const u of P.graveyard) { const s = this.sc(this.objs[u]); if (s.fromGy) add(u, 'graveyard'); if (s.flashback) add(u, 'flashback'); }
+    for (const u of P.graveyard) { const s = this.sc(this.objs[u]); if (s.fromGy) add(u, 'graveyard'); if (this.fb(p, this.objs[u])) add(u, 'flashback'); }
+    if (P.warp === this.turnN) for (const Q of this.P) for (const u of Q.exile) if (this.objs[u].playBy === p + ':' + this.turnN) add(u, 'ruin');
     if (P.library.length && this.have(p, 'Mystic Forge').length) { const o = this.objs[P.library[0]]; if (this.is(o, 'Artifact') || !this.colors(o).length) add(o.uid, 'library'); }
     return r;
   }
@@ -459,10 +548,11 @@ export class MtgGame {
   abilities(o) {
     const sc = this.sc(o), L = []; const push = (ab, via) => L.push({ ab, via });
     if (o.zone === 'bf') {
+      if (this.is(o, 'Land') && this.list().some(x => this.sc(x).allLands)) return L;
       for (const ab of sc.acts || []) push(ab);
       for (const m of this.manaAbs(o)) if (m.ab.manual) push({ text: m.ab.text, mana: true, tap: m.ab.tap !== false, can: m.ab.can, fn: m.ab.fn, quiet: true }, m.via);
       if (sc.gyAbilities) for (const u of this.P[o.ctrl].graveyard) { const x = this.objs[u]; if (this.is(x, 'Artifact')) for (const ab of this.sc(x).acts || []) if (!ab.own) push(ab, x); }
-    } else if (o.zone === 'hand' && sc.cycle) push({ text: `Cycle ${sc.cycle}`, mana: sc.cycle, cycle: true, quiet: true, fn: function* (g, c) { yield* g.draw(c.p, 1); } });
+    } else if (o.zone === 'hand' && sc.cycle) push({ text: sc.cycleText || `Cycle ${sc.cycle}`, mana: sc.cycle, cycle: true, quiet: true, fn: sc.cycleFn || function* (g, c) { yield* g.draw(c.p, 1); } });
     else if (o.zone === 'graveyard') { const un = sc.unearth || (this.ark?.[o.owner] === this.turnN && this.is(o, 'Artifact') && this.is(o, 'Creature') && this.arked?.includes(o.uid + o.inc) ? '{3}' : null); if (un) push({ text: `Unearth ${un}`, mana: un, unearth: true, sorcery: true }); }
     return L;
   }
@@ -486,18 +576,20 @@ export class MtgGame {
   }
   mainOptions(p) {
     const P = this.P[p], r = [];
-    if (!P.lands) for (const u of P.hand) if (this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u });
+    if (P.lands <= P.more) { for (const u of P.hand) if (this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u }); if (P.warp === this.turnN) for (const Q of this.P) for (const u of Q.exile) if (this.objs[u].playBy === p + ':' + this.turnN && this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u }); }
     r.push(...this.castOptions(p), ...this.actOptions(p));
-    for (const o of this.list(p)) for (const { ab, mi, via } of this.manaAbs(o)) if (!ab.manual && !ab.only && this.usable(o, ab)) r.push({ k: 'mana', uid: o.uid, mi, via: via?.uid });
-    if (this.phase === 'main1' && this.attackers(p).length) r.push({ k: 'attack' });
-    r.push({ k: 'end' });
+    for (const o of this.list(p)) for (const { ab, mi, via } of this.manaAbs(o)) if (!ab.manual && !ab.only && this.usable(o, ab) && (this.v < 2 || ab.make(this, o).length) && (!ab.fee || this.canPay(p, { ...cost(''), n: ab.fee }, {}, { ban: new Set([o.uid]) }))) r.push({ k: 'mana', uid: o.uid, mi, via: via?.uid });
+    const at = this.phase === 'main1' ? this.attackers(p) : []; if (at.length) r.push({ k: 'attack' });
+    if (!at.length || !this.mustAttack(p, at).length) r.push({ k: 'end' });
     return r;
   }
   /** Is it worth stopping for this option at this moment? */
   loud(p, x, win, top) {
+    if (top && top.p === p) return x.k === 'cast' && !!this.sc(this.objs[x.uid]).own && top.kind === 'spell' && (this.is(top.o, 'Instant') || this.is(top.o, 'Sorcery'));
     if (x.k === 'act') return x.quiet ? win === 'end' && !/Crew/.test(x.text) : (x.win || ['att', 'blk', 'end']).includes(win) || (win === 'stack' && this.hits(p, top));
     const o = this.objs[x.uid], sc = this.sc(o);
-    if (sc.counter) return win === 'stack';
+    if (sc.quiet) return false;
+    if (sc.counter) return win === 'stack' && !(sc.noCr && top.kind === 'spell' && this.is(top.o, 'Creature')) && (sc.counter !== 'any' || top.kind === 'spell' || this.hits(p, top));
     if (this.is(o, 'Instant')) return win === 'stack' ? this.hits(p, top) : sc.when ? sc.when.includes(win) : ['att', 'blk', 'end'].includes(win);
     return ['end', 'att'].includes(win) && p !== this.turn;
   }
@@ -517,30 +609,44 @@ export class MtgGame {
     else if (x.k === 'cast') yield* this.cast(p, o, x.from);
     else if (x.k === 'act') yield* this.activate(p, o, this.abilities(o)[x.ai]);
     else if (x.k === 'mana') {
-      const m = this.manaAbs(o).find(y => y.mi === x.mi), ch = m.ab.make(this, o), i = yield* this.opt(p, `${this.short(o)}: which mana?`, ch.map(([c, n]) => `{${c}}`.repeat(n)), o), [c, n] = ch[i], b = this.landBonus(o, c);
-      yield* this.tapMana(o, m.ab); if (m.ab.pain) this.damagePlayer(o, p, m.ab.pain); this.P[p].pool[c] += n + b;
+      const m = this.manaAbs(o).find(y => y.mi === x.mi), ch = m.ab.make(this, o); if (!ch.length) return; if (m.ab.fee) yield* this.pay(p, { ...cost(''), n: m.ab.fee }, {}, { ban: new Set([o.uid]) }); const ex = { ...(this.extraMana(o) || {}) }, i = yield* this.opt(p, `${this.short(o)}: which mana?`, ch.map(([c, n]) => `{${c}}`.repeat(n)), o), [c, n] = ch[i], b = this.landBonus(o, c);
+      yield* this.tapMana(o, m.ab); if (m.ab.pain) this.damagePlayer(o, p, m.ab.pain); this.P[p].pool[c] += n + b; Object.assign(ex, m.ab.plus?.(c) || {}); for (const e in ex) this.P[p].pool[e] += ex[e];
     }
   }
   /** Cast a spell. free: no mana cost; life: pay this much life instead. */
-  *cast(p, o, from, { free = false, lifeCost = 0 } = {}) {
-    const P = this.P[p], sc = this.sc(o), base = this.spellCost(p, o, from), c = { o, p }, was = o.zone;
+  *cast(p, o, from, { free = false, lifeCost = 0, alt } = {}) {
+    const P = this.P[p], sc = this.sc(o), base = alt ? cost(alt) : this.spellCost(p, o, from), c = { o, p }, was = o.zone, fb = from === 'flashback' ? this.fb(p, o) : null;
     const s = { kind: 'spell', o, p, from: was, id: o.id, exile: from === 'flashback' };
     const A = this.zoneArr(o); if (A) A.splice(A.indexOf(o.uid), 1);
     o.zone = 'stack'; o.inc++; o.ctrl = p; this.stack.push(s);
     if (was === 'graveyard' && this.is(o, 'Artifact')) this.emit('artsLeftGy', { p: o.owner });
-    if (base.x && !free && !lifeCost) { let m = 0; while (m < 60 && this.canPay(p, { ...base, n: base.n + (m + 1) * base.x }, { spell: o })) m++; s.x = yield* this.num(p, `${this.short(o)}: how much for X?`, 0, m, o); base.n += s.x * base.x; } else s.x = 0;
-    c.x = s.x;
+    if (base.x && !free && !lifeCost) { let m = 0; while (m < 60 && this.canPay(p, { ...base, n: base.n + (m + 1) * base.x }, { spell: o })) m++;
+      if (sc.tgX) m = Math.min(m, 40); s.x = yield* this.num(p, `${this.short(o)}: how much for X?`, 0, m, o); base.n += s.x * base.x; } else s.x = 0;
+    c.x = o.x = s.x;
+    if (sc.reduce && !free) { let min = 0; while (!this.canPay(p, { ...base, n: Math.max(0, base.n - sc.reduce.each * min) }, { spell: o }) && min < 60) min++; const mx = Math.min(sc.reduce.max(this, p), Math.ceil(base.n / sc.reduce.each)), n = yield* this.num(p, sc.reduce.q, Math.min(min, mx), mx, o); base.n = Math.max(0, base.n - sc.reduce.each * n); yield* sc.reduce.pay(this, c, n); }
+    if (sc.multi) { const m1 = cost(sc.multi).n; let m = 0; while (m < 30 && this.canPay(p, { ...(free ? cost('') : base), n: (free ? 0 : base.n) + (m + 1) * m1 }, { spell: o })) m++; s.k = yield* this.num(p, `${this.short(o)}: ${sc.multiText || 'pay'} ${sc.multi} how many times?`, 0, m, o); if (free) { if (s.k) yield* this.pay(p, { ...cost(''), n: s.k * m1 }, { spell: o }); } else base.n += s.k * m1; }
+    if (sc.strive && !free) { let m = 0; while (m < 30 && this.canPay(p, { ...base, n: base.n + (m + 1) * sc.strive }, { spell: o })) m++; c.most = m + 1; }
     if (sc.modes) {
-      const okm = sc.modes.map((m, i) => i).filter(i => this.canTarget(c, sc.modes[i].tg)), [mn, mx] = sc.pickModes || [1, 1];
+      const okm = sc.modes.map((m, i) => i).filter(i => this.canTarget(c, sc.modes[i].tg)), [mn, mx] = typeof sc.pickModes === 'function' ? sc.pickModes(this, p) : sc.pickModes || [1, 1];
       const ch = okm.length === 1 ? okm : (yield* this.pick(p, { from: okm.map(i => '#' + i), min: mn, max: mx, q: `${this.short(o)}: choose ${mn === mx ? (mn === 1 ? 'one' : mn) : 'one or more'}`, src: o, kind: 'mode', labels: okm.map(i => sc.modes[i].text) })).map(k => +k.slice(1)).sort((a, b) => a - b);
       s.modes = []; for (const i of ch) { const m = sc.modes[i]; s.modes.push({ fn: m.fn, tgs: m.tg, text: m.text, ch: m.tg ? yield* this.chooseTargets(c, m.tg) : null }); }
-    } else if (sc.tg) { s.tgs = sc.tg; s.ch = yield* this.chooseTargets(c, sc.tg); }
-    if (from === 'flashback') yield* sc.flashback.pay(this, p, o); else if (lifeCost) this.life(p, -lifeCost); else if (!free) yield* this.pay(p, base, { spell: o });
+    } else if (sc.tg) { s.tgs = c.most ? sc.tg.map(t => ({ ...t, max: Math.min(t.max, c.most) })) : sc.tg; s.ch = yield* this.chooseTargets(c, s.tgs); if (c.most) base.n += Math.max(0, s.ch.flat().length - 1) * sc.strive; }
+    if (sc.addCost) yield* sc.addCost.pay(this, c, s);
+    if (fb && !fb.mana) yield* fb.pay(this, p, o); else if (lifeCost) this.life(p, -lifeCost); else if (!free) yield* this.pay(p, base, { spell: o });
     if (from === 'command') P.casts++;
-    P.cast++; const tn = [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => (x.k[0] === 'p' ? this.P[+x.k.slice(1)].name : this.name(this.objs[x.k])));
+    P.cast++; if (this.is(o, 'Creature')) P.castC++; else P.castN++; const tn = [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => (x.k[0] === 'p' ? this.P[+x.k.slice(1)].name : this.name(this.objs[x.k])));
     this.log(`${P.name} casts ${this.name(o)}${s.x ? ` (X = ${s.x})` : ''}${tn.length ? ` → ${tn.join(', ')}` : ''}.`);
     this.fx({ k: 'cast', uid: o.uid, p, id: o.id, name: this.name(o), to: [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => x.k) });
-    this.emit('cast', { p, o });
+    const hand = was === 'hand', mv = this.mv(o);
+    this.emit('cast', { p, o, hand, from: was });
+    if (from === 'ruin') this.life(o.owner, -mv);
+    let cas = sc.cascade ? 1 : 0; for (const x of this.list(p)) cas += this.sc(x).cascades?.(this, x, o, hand, mv) || 0;
+    P.next = P.next.filter(f => { if (f.t === 'cascade creature' ? this.is(o, 'Creature') : f.t === 'cascade other' ? !this.is(o, 'Creature') : false) { cas++; return false; } return true; });
+    for (let i = 0; i < cas; i++) this.pending.push({ o, inc: o.inc, p, e: {}, t: { text: 'Cascade', fn: function* (g) { yield* g.cascade(p, mv, o); } } });
+    const again = (P.copyX && cost(this.def(o).mc).x ? P.copyX : 0); if (again) P.copyX = 0;
+    let cp = 0; if (this.is(o, 'Instant') || this.is(o, 'Sorcery')) { cp = P.next.filter(f => f.t === 'copy').length; P.next = P.next.filter(f => f.t !== 'copy'); }
+    yield* this.ward(s);
+    for (let i = 0; i < again + cp; i++) if (this.stack.includes(s)) yield* this.copySpell(s, p);
   }
   *activate(p, o, { ab, via }) {
     const c = { o, p, inc: o.inc, via };
@@ -553,13 +659,14 @@ export class MtgGame {
     let x; if (ab.x) { x = c.x = yield* this.num(p, `${this.short(o)}: how much for X?`, ab.x.min || 0, ab.x.max(this, o, p), o); }
     let ch = null; if (ab.tg) { ch = yield* this.chooseTargets(c, ab.tg); if (!ch) return; }
     if (ab.tap) yield* this.tap(o);
-    const m = this.actCost(p, o, ab, via); if (ab.x) m.n += x; if (total(m)) yield* this.pay(p, m, { ability: o }, { keepArts: ab.x ? 1 : 0 });
+    const m = this.actCost(p, o, ab, via); if (ab.x && !ab.freeX && !ab.freeMana) m.n += x; if (total(m)) yield* this.pay(p, m, { ability: o }, { keepArts: ab.x ? 1 : 0 });
     if (ab.cost) c.paid = yield* ab.cost(this, c);
     if (ab.cycle) this.move(o, 'graveyard');
     if (ab.sac) this.sacrifice([o]);
     if (ab.exileSelf) this.exile([o]);
     this.log(`${this.P[p].name}: ${this.name(o)}, ${ab.text}.`); this.fx({ k: 'act', uid: o.uid, p, id: o.copy || o.id, name: this.name(o), text: ab.text });
     this.stack.push({ kind: 'ability', o, inc: o.inc, p, tgs: ab.tg, ch, x, id: o.copy || o.id, text: ab.text, fn: function* (g, k) { k.paid = c.paid; k.x = x; yield* ab.fn(g, k); } });
+    if (ch) yield* this.ward(this.stack[this.stack.length - 1]);
     if (ab.cycle && this.sc(o).onCycle) this.stack.push({ kind: 'trigger', o, inc: o.inc, p, id: o.id, text: 'When you cycle this', fn: this.sc(o).onCycle });
   }
   *mayPay(p, mana, q, src) { const c = cost(mana); if (!this.canPay(p, c, { ability: src })) return false; if (!(yield* this.yn(p, q, src))) return false; return yield* this.pay(p, c, { ability: src }); }
@@ -582,18 +689,19 @@ export class MtgGame {
   emptyPools() { for (const P of this.P) P.pool = this.noMana(); }
   *doTurn() {
     const T = this.turn, P = this.P[T]; this.turnN++; P.start = this.turnN; this.log(`— Turn ${this.turnN}: ${P.name} —`); this.fx({ k: 'turn', p: T });
-    for (const Q of this.P) { Q.drawn = 0; Q.cast = 0; Q.lands = 0; }
+    for (const Q of this.P) { Q.drawn = 0; Q.cast = 0; Q.lands = 0; Q.gain = 0; Q.lost = 0; Q.castC = 0; Q.castN = 0; Q.more = 0; Q.next = []; Q.copyX = 0; Q.flash = null; Q.warp = 0; } this.extra = 0;
     this.phase = 'untap'; for (const o of this.bf.map(u => this.objs[u])) if (o.ctrl === T) { if (o.phased) o.phased = false; o.tapped = false; for (const u of o.atts) this.objs[u].phased = false; }
     this.phase = 'upkeep'; this.emit('upkeep', { p: T }); yield* this.step('upkeep'); yield* this.resolveAll(); this.emptyPools();
     this.phase = 'draw'; if (this.turnN > 1) yield* this.draw(T, 1); yield* this.resolveAll(); this.emptyPools();
     this.phase = 'main1'; for (const o of this.list(T)) if (this.sc(o).saga && o.since !== this.turnN) this.counters(o, 'lore', 1, T);
-    yield* this.resolveAll();
+    this.emit('main', { p: T }); yield* this.resolveAll();
     const how = yield* this.main(T);
-    if (how === 'attack') { yield* this.doCombat(T); this.emptyPools(); this.phase = 'main2'; yield* this.resolveAll(); yield* this.main(T); }
+    if (how === 'attack') { yield* this.doCombat(T); while (this.extra > 0) { this.extra--; this.log('Another combat phase.'); yield* this.doCombat(T); } this.emptyPools(); this.phase = 'main2'; yield* this.resolveAll(); yield* this.main(T); }
     this.emptyPools(); this.phase = 'end'; this.emit('end', { p: T }); yield* this.step('end'); yield* this.resolveAll(); yield* this.window('end'); yield* this.resolveAll();
-    this.phase = 'cleanup'; const over = P.hand.length - 7; if (over > 0 && !this.list(T, o => this.sc(o).noMax).length) yield* this.discard(T, over);
+    this.phase = 'cleanup'; P.seek = false; const over = P.hand.length - 7; if (over > 0 && !this.list(T, o => this.sc(o).noMax).length) yield* this.discard(T, over);
     for (const o of this.bf.map(u => this.objs[u])) { o.damage = 0; o.dt = false; o.hurtBy = null; }
-    this.mods = this.mods.filter(m => m.until === 'stay' && this.objs[m.uid].inc === m.inc); this.watch = []; for (const Q of this.P) { Q.keep = this.noMana(); Q.skip = -1; }
+    this.mods = this.mods.filter(m => m.until === 'stay' && this.objs[m.uid].inc === m.inc); for (const o of this.bf.map(u => this.objs[u])) if (o.lent != null) { const b = o.lent; o.lent = null; this.control(o, b); }
+    this.watch = this.watch.filter(w => w.stay && !w.done); for (const Q of this.P) { Q.keep = this.noMana(); Q.skip = -1; }
     this.emptyPools(); yield* this.resolveAll(); this.turn = 1 - T;
   }
   *main(p) {
@@ -603,11 +711,14 @@ export class MtgGame {
       yield* this.perform(p, x); yield* this.resolveAll();
     }
   }
-  attackers(p) { return this.crs(p).filter(o => !o.tapped && !this.sick(o)); }
-  blockers(p) { return this.crs(p).filter(o => !o.tapped); }
+  attackers(p) { return this.crs(p).filter(o => !o.tapped && !this.sick(o) && !this.has(o, 'defender') && !(this.sc(o).once && o.attT === this.turnN) && !(o.lent != null)); }
+  blockers(p) { return this.crs(p).filter(o => !o.tapped && !this.has(o, "can't block")); }
+  /** Creatures that have to attack now ('any' = at least one of them must). */
+  mustAttack(p, L = this.attackers(p)) { const m = L.filter(o => this.has(o, 'must attack')).map(o => o.uid); return m.length ? m : L.length && this.have(1 - p, 'Seeker of Slaanesh').length && !this.P[p].seek ? ['any'] : []; }
   canBlock(b, a) {
     const k = this.kw(a); if (k.has('unblockable')) return false;
     if (k.has('flying') && !this.has(b, 'flying') && !this.has(b, 'reach')) return false;
+    if (this.prot(a, b)) return false;
     const f = this.sc(a).evade; if (f && !f(this, a, b)) return false;
     if (this.mods.some(m => m.uid === a.uid && m.inc === a.inc && m.onlyHaste) && !this.has(b, 'haste')) return false;
     return true;
@@ -617,10 +728,12 @@ export class MtgGame {
     const D = 1 - T; this.phase = 'combat'; this.combat = { att: [], blk: {}, blocked: new Set(), p: T };
     this.emit('combat', { p: T }); yield* this.resolveAll(); yield* this.window('bc');
     const can = this.attackers(T).map(o => o.uid);
-    const L = can.length ? yield* this.pick(T, { from: can, min: 0, max: can.length, q: 'Who attacks?', kind: 'attack', auto: false }) : [];
+    const must = this.mustAttack(T); if (must[0] === 'any') this.P[T].seek = true;
+    const L = can.length ? yield* this.pick(T, { from: can, min: must.length, max: can.length, q: 'Who attacks?', kind: 'attack', auto: false, valid: must.length && must[0] !== 'any' ? u => (must.every(m => u.includes(m)) ? '' : `${must.filter(m => !u.includes(m)).map(m => this.short(this.objs[m])).join(' and ')} must attack.`) : undefined }) : [];
     if (!L.length) { this.combat = null; return; }
     this.combat.att = L.slice(); this.P[D].attackedBy = this.turnN;
     this.log(`${this.P[T].name} attacks with ${L.map(u => this.name(this.objs[u])).join(', ')}.`); this.fx({ k: 'attack', p: T, uids: L.slice() });
+    for (const u of L) this.objs[u].attT = this.turnN;
     for (const u of L) if (!this.has(this.objs[u], 'vigilance')) yield* this.tap(this.objs[u]);
     for (const u of L) this.emit('attack', { o: this.objs[u], p: T }); this.emit('attacks', { p: T, list: L.map(u => this.objs[u]) });
     yield* this.resolveAll(); yield* this.window('att'); if (!this.combat.att.length) { this.combat = null; return; }
@@ -628,7 +741,7 @@ export class MtgGame {
     const atk = this.combat.att.slice(), B = this.blockers(D).filter(b => atk.some(a => this.canBlock(b, this.objs[a]))).map(o => o.uid);
     if (B.length) {
       const legal = B.map(b => atk.map((a, i) => (this.canBlock(this.objs[b], this.objs[a]) ? i : -1)).filter(i => i >= 0)), min = atk.map(a => this.minBlock(this.objs[a]));
-      const flat = yield { type: 'block', who: D, prompt: 'Block?', from: B, atk, legal, min };
+      const flat = yield { type: 'block', who: D, prompt: 'Block?', from: B, atk, legal, min, must: B.map((b, i) => i).filter(i => this.has(this.objs[B[i]], 'must block') && legal[i].some(a => min[a] < 2)), names: B.map(b => this.short(this.objs[b])) };
       const ans = pairs(flat); for (const [b, a] of ans) (this.combat.blk[atk[a]] ||= []).push(B[b]);
       if (ans.length) this.log(`${this.P[D].name} blocks: ${ans.map(([b, a]) => `${this.short(this.objs[B[b]])} → ${this.short(this.objs[atk[a]])}`).join(', ')}.`);
       for (const a in this.combat.blk) { this.combat.blocked.add(a); this.fx({ k: 'block', uid: a, by: this.combat.blk[a].slice() }); this.emit('blocked', { o: this.objs[a], n: this.combat.blk[a].length }); }
@@ -641,7 +754,7 @@ export class MtgGame {
     this.emit('combatEnd', { p: T }); yield* this.resolveAll(); this.combat = null;
   }
   *strike(D, who) {
-    const hits = [], C = this.combat;
+    const hits = [], C = this.combat; this.batch++;
     for (const u of C.att) {
       const a = this.objs[u], bl = (C.blk[u] || []).map(x => this.objs[x]).filter(b => b.zone === 'bf' && !b.phased);
       if (a.phased) continue;
@@ -676,6 +789,7 @@ function checkAnswer(a, ans) {
     ans = pairs(ans); if (ans.some(x => !a.legal[x[0]]?.includes(x[1]))) return 'That block isn\'t allowed.';
     if (new Set(ans.map(x => x[0])).size !== ans.length) return 'A creature can block only one attacker.';
     for (let i = 0; i < a.atk.length; i++) { const n = ans.filter(x => x[1] === i).length; if (n && n < a.min[i]) return `That attacker needs ${a.min[i]} or more blockers.`; }
+    for (const m of a.must || []) if (!ans.some(x => x[0] === m)) return `${a.names[m]} must block.`;
     return '';
   }
   return 'Unknown decision.';
