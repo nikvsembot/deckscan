@@ -6,7 +6,7 @@ _p=P['satori'][0]; _im=pieces.F('943178c1'); _m=pieces.poly(_im.shape,pieces.S['
 _a,_b=pieces.S['satori'][3],pieces.S['satori'][4]; P['satori']=(np.dstack([_im,G(_m,.8)])[180:510,410:995],(_a[0]-410,_a[1]-180),(_b[0]-410,_b[1]-180),None)
 Q={n:up(n) for n in P}
 def fl2(n,c,rad,lo):
-    im=pieces.F(pieces.S[n][0]); h,w=im.shape[:2]; v,u=np.mgrid[0:h,0:w].astype(np.float32); d=np.hypot(u-c[0],v-c[1]); ed=ss(0,150,1000-u)*ss(0,60,(790 if n=='overwatch' else 880)-v)*ss(0,90,u-90)*np.clip(ss(.03,.22,im[...,2]-im[...,0])+np.exp(-(d/90)**4),0,1); an=np.arctan2(v-c[1],u-c[0]); m=ss(lo,1.,im[...,2])*np.exp(-(d/rad)**2.2)*ed; core=np.exp(-(d/45)**2)*.8; return (G(m,.8)[...,None]*im+core[...,None]*V(.75,.95,1.))
+    im=pieces.F(pieces.S[n][0]); h,w=im.shape[:2]; v,u=np.mgrid[0:h,0:w].astype(np.float32); d=np.hypot(u-c[0],v-c[1]); ed=ss(0,150,1000-u)*ss(0,60,(790 if n=='overwatch' else 880)-v)*ss(0,90,u-90)*np.clip(ss(.03,.22,im[...,2]-im[...,0])+np.exp(-(d/90)**4),0,1); an=np.arctan2(v-c[1],u-c[0]); m=ss(lo,1.,im[...,2])*np.exp(-(d/rad)**2.2)*ed; core=np.exp(-(d/28)**2)*.55; return (G(m,.8)[...,None]*im+core[...,None]*V(.75,.95,1.))
 fit.FL={'overwatch':fl2('overwatch',(765,740),250,.72),'guts':fl2('guts',(465,725),210,.80)}
 X=lambda x,y:V(OX+x,OY+y); mirp=lambda q:(586-q[0],q[1])
 def glow(o,col,s=22,k=.7): return scr(o,(G(CA,s)*(1-CA))[...,None]*V(*col)*k)
