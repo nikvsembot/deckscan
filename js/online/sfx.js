@@ -64,6 +64,18 @@ const SFX = {
   swap: () => { noise({ t: 0.1, v: 0.08, f: 1800 }); tone({ f: 660, f2: 440, t: 0.14, type: 'triangle', v: 0.08 }); tone({ f: 440, f2: 660, t: 0.14, type: 'triangle', v: 0.08, at: 0.13 }); },
   undo: () => { noise({ t: 0.09, v: 0.06, f: 2600 }); tone({ f: 500, f2: 300, t: 0.12, type: 'sine', v: 0.08 }); },
   overtime: () => { for (let i = 0; i < 3; i++) { tone({ f: 440, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 }); tone({ f: 587, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 + 0.18 }); } },
+  // Magic (life counter): bells, drums and plucked strings instead of electronics
+  mturn: () => { for (const [f, v, t] of [[196, 0.12, 1.6], [392, 0.07, 1.3], [587, 0.04, 1], [784, 0.03, 0.8]]) tone({ f, t, type: 'sine', v }); },
+  hurt: () => { tone({ f: 130, f2: 55, t: 0.2, type: 'sine', v: 0.22 }); noise({ t: 0.08, v: 0.1, f: 500 }); },
+  hit: () => { tone({ f: 110, f2: 40, t: 0.4, type: 'sine', v: 0.3 }); noise({ t: 0.16, v: 0.16, f: 420 }); },
+  heal: () => [659, 880, 1109].forEach((f, i) => tone({ f, t: 0.35, type: 'sine', v: 0.07, at: i * 0.06 })),
+  sword: () => { noise({ t: 0.12, v: 0.1, f: 5200 }); for (const f of [2093, 3130, 4210]) tone({ f, t: 0.3, type: 'triangle', v: 0.025, at: 0.03 }); tone({ f: 120, f2: 60, t: 0.18, type: 'sine', v: 0.2, at: 0.03 }); },
+  poison: () => { tone({ f: 330, f2: 180, t: 0.16, type: 'sine', v: 0.12 }); tone({ f: 260, f2: 420, t: 0.12, type: 'sine', v: 0.08, at: 0.14 }); },
+  spell: () => [523, 784, 988, 1175].forEach((f, i) => tone({ f, t: 0.5, type: 'sine', v: 0.05, at: i * 0.05 })),
+  coin: () => { tone({ f: 1760, t: 0.08, type: 'triangle', v: 0.05 }); tone({ f: 2349, t: 0.2, type: 'triangle', v: 0.05, at: 0.06 }); },
+  crown: () => [392, 392, 523, 659].forEach((f, i) => { tone({ f, t: i === 3 ? 0.6 : 0.16, type: 'triangle', v: 0.1, at: [0, 0.14, 0.28, 0.42][i] }); tone({ f: f / 2, t: 0.2, type: 'triangle', v: 0.05, at: [0, 0.14, 0.28, 0.42][i] }); }),
+  out: () => { [220, 208, 165].forEach((f, i) => tone({ f, t: 0.7, type: 'triangle', v: 0.1, at: i * 0.22 })); tone({ f: 82, t: 1.4, type: 'sine', v: 0.18, at: 0.44 }); },
+  mwin: () => [392, 523, 659, 784, 1047].forEach((f, i) => { tone({ f, t: 0.7, type: 'triangle', v: 0.09, at: i * 0.13 }); tone({ f: f / 2, t: 0.8, type: 'sine', v: 0.07, at: i * 0.13 }); }),
   tick: () => tone({ f: 1400, t: 0.035, type: 'square', v: 0.035 }),
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ f, t: 0.4, type: 'triangle', v: 0.1, at: i * 0.11 })),
   lose: () => [440, 392, 330, 262].forEach((f, i) => tone({ f, t: 0.42, type: 'sine', v: 0.1, at: i * 0.16 })),
@@ -102,6 +114,9 @@ export function say(text, { urgent } = {}) {
 
 // ───────── background music: a generated synthwave loop, a different feel per table ─────────
 const SONGS = {
+  // Magic: a slow harp tune over strings and a soft drum, own composition
+  fantasy: { bpm: 76, root: 50, prog: [[0, 3, 7], [-2, 2, 5], [3, 7, 10], [-2, 2, 5], [0, 3, 7], [5, 9, 12], [-4, 0, 3], [-2, 2, 5]],
+    tune: [4, null, 3, 2, 1, null, null, 3, 4, null, 6, 4, 3, null, null, null, 7, null, 6, 4, 5, null, 3, null, 2, null, 4, 2, 1, null, null, null] },
   neon: { bpm: 100, root: 57, prog: [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]] },          // Am F C G
   arasaka: { bpm: 84, root: 50, prog: [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-5, -1, 2]] },        // Dm Bb Gm A
   rain: { bpm: 76, root: 52, prog: [[0, 3, 7, 10], [-4, 0, 3, 7], [-7, -3, 0, 3], [-2, 2, 5, 9]] },
@@ -128,10 +143,25 @@ export function startMusic(theme = 'neon') {
   const hat = (t, v) => { if (!noiseBuf) return; const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 7000; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + 0.06); };
   const kick = t => { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.18); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25); };
   noise({ t: 0.01, v: 0.0001 });   // makes the noise buffer
+  // fantasy: a plucked string (harp / lute) — bright at the start, dark as it rings out
+  const pluck = (f, t, v, len = 1.8) => { for (const [k, u, l] of [[1, 1, 1], [2, 0.35, 0.5], [3, 0.14, 0.3]]) {
+    const o = a.createOscillator(), g = a.createGain(); o.type = k === 1 ? 'triangle' : 'sine'; o.frequency.value = f * k;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * u, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len * l);
+    o.connect(g).connect(out); o.start(t); o.stop(t + len * l + 0.05); } };
+  const swell = (f, t, len, v) => { const o = a.createOscillator(), g = a.createGain(), fl = a.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = 700;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + len * 0.4); g.gain.linearRampToValueAtTime(0.0001, t + len); o.connect(fl).connect(g).connect(out); o.start(t); o.stop(t + len + 0.05); };
+  const fantasy = (bar, s16, t) => {
+    const ch = song.prog[bar % song.prog.length], r = song.root, scale = [0, 2, 3, 5, 7, 9, 10], play = Math.floor(bar / 4) % 3;   // dorian; the tune rests every third time round
+    if (s16 === 0) { for (const iv of ch) swell(hz(r + iv), t, step * 17, 0.028); swell(hz(r + ch[0] - 12), t, step * 17, 0.05); }
+    if (s16 % 2 === 0) pluck(hz(r + 12 + ch[[0, 1, 2, 1, 2, 1, 0, 2][s16 / 2]] + (s16 === 8 ? 12 : 0)), t, s16 === 0 ? 0.12 : 0.07);
+    if (play < 2) { const m = song.tune[(bar % 8) * 4 + s16 / 4]; if (s16 % 4 === 0 && m != null) pluck(hz(r + 24 + scale[m % 7] + 12 * Math.floor(m / 7)), t, 0.11, 2.4); }
+    if (play && (s16 === 0 || s16 === 10)) { const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(85, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.25); g.gain.setValueAtTime(s16 ? 0.16 : 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4); o.connect(g).connect(out); o.start(t); o.stop(t + 0.45); }
+  };
   let n = 0, next = a.currentTime + 0.1;
   const tickFn = () => {
     if (document.hidden) { next = a.currentTime + 0.1; return; }
     while (next < a.currentTime + 0.25) {
+      if (song.tune) { fantasy(Math.floor(n / 16), n % 16, next); next += step; n++; continue; }
       const bar = Math.floor(n / 16) % song.prog.length, s16 = n % 16, ch = song.prog[bar], r = song.root;
       if (s16 % 2 === 0) note(hz(r - 12 + ch[0]), next, step * 1.8, 'sawtooth', 0.11, 420);                         // bass, 8ths
       note(hz(r + 12 + ch[s16 % ch.length] + (s16 >= 8 ? 12 : 0)), next, step * 0.9, 'square', 0.025, 2600);        // arpeggio

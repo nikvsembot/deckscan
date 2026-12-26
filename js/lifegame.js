@@ -12,6 +12,7 @@
 import { html, useState, useEffect, useRef } from '../vendor/ui.mjs';
 import { store } from './store.js';
 import { GAME_COLORS, useWakeLock, GamePick, delPast, delAllPast } from './game.js';
+import { sfx, soundOn, setSound, musicOn, setMusic, startMusic, stopMusic, audioFor } from './online/sfx.js';
 import { MicButton, voiceOK, numberize, wordSim } from './voice.js';
 
 const KEY = 'deckscan.mtgGame', HIST = 'deckscan.mtgGames', SETUP = 'deckscan.mtgSetup';
@@ -46,12 +47,31 @@ function act(fn) {
   saved.undo.push(before);
   if (saved.undo.length > 200) saved.undo.shift();
   saved.g = g;
-  if (g.winner && !JSON.parse(before).winner) recordResult(g);
+  const b = JSON.parse(before);
+  if (g.winner && !b.winner) recordResult(g);
   emit();
+  soundFor(b, g);
+}
+/** The sound of a change; the most important one when several things changed at once. */
+function soundFor(b, g) {
+  const ps = g.players.map((_, p) => p), up = f => ps.some(p => f(g, p) > f(b, p));
+  if (g.winner && !b.winner) return sfx('mwin');
+  if (ps.some(p => outWhy(g, p) && !outWhy(b, p))) return sfx('out');
+  if (g.turns !== b.turns) return sfx('mturn');
+  if (up((x, p) => x.cmd[p].reduce((s, v) => s + v, 0))) return sfx('sword');
+  if (up((x, p) => x.poison[p]) || up((x, p) => count(x, p, 'rad'))) return sfx('poison');
+  if (Object.keys(MARKS).some(m => ps.some(p => has(g, p, m) && !has(b, p, m)))) return sfx('crown');
+  if (up((x, p) => count(x, p, 'treasure'))) return sfx('coin');
+  const low = Math.min(...ps.map(p => g.life[p] - b.life[p])), high = Math.max(...ps.map(p => g.life[p] - b.life[p]));
+  if (low < 0) return sfx(low <= -5 ? 'hit' : 'hurt');
+  if (high > 0) return sfx('heal');
+  if (g.day !== b.day || JSON.stringify(g.ctr) !== JSON.stringify(b.ctr) && ps.some(p => Object.keys(g.ctr?.[p] || {}).some(k => count(g, p, k) > count(b, p, k)))) return sfx('spell');
+  sfx('tick');
 }
 function undo() {
   if (!saved.undo.length) return;
   const wasWon = saved.g?.winner;
+  sfx('undo');
   saved.g = JSON.parse(saved.undo.pop());
   if (wasWon && !saved.g.winner) ls.set(HIST, pastGames().filter(x => x.id !== saved.g.id));
   emit();
@@ -423,9 +443,10 @@ function Stepper({ g, p, k, onBack, onClose }) {
 function Menu({ g, onClose, onNew }) {
   const [declare, setDeclare] = useState(false);
   const [rnd, setRnd] = useState('');
-  const roll = what => setRnd(what === 'coin' ? `🪙 ${Math.random() < 0.5 ? 'Heads' : 'Tails'}`
+  const [, redraw] = useState(0);
+  const roll = what => { sfx(what === 'coin' ? 'coin' : 'dice'); setRnd(what === 'coin' ? `🪙 ${Math.random() < 0.5 ? 'Heads' : 'Tails'}`
     : what === 'player' ? `👤 ${nm(g, Math.floor(Math.random() * g.players.length))}`
-    : `🎲 d${what}: ${1 + Math.floor(Math.random() * what)}`);
+    : `🎲 d${what}: ${1 + Math.floor(Math.random() * what)}`); };
   const withDeck = g.players.map((_, p) => p).filter(p => g.players[p].deck);
   return html`<div class="g-menu" onClick=${e => e.target === e.currentTarget && onClose()}><div class="g-menu-box">
     <div class="g-pick-head">Game<button class="g-x" aria-label="Close" onClick=${onClose}>✕</button></div>
@@ -438,6 +459,9 @@ function Menu({ g, onClose, onNew }) {
       <button class="btn g-deck-btn" style=${`--pc:${col(g.players[p])}`}
         onClick=${() => { onClose(); dispatchEvent(new CustomEvent('deckscan:peek', { detail: { deck: g.players[p].deck, player: nm(g, p), flip: (g.players[p].rot || 0) === 180 } })); }}>
         <span>📖 ${nm(g, p)}’s deck: <b>${g.players[p].deckName || 'deck'}</b></span><small>guide + cards</small></button>`)}</div>`}
+    <div class="g-audio">
+      <button class="btn" aria-pressed=${soundOn()} onClick=${() => { setSound(!soundOn()); if (soundOn()) { sfx('mturn'); if (!g.winner) startMusic('fantasy'); } else stopMusic(); redraw(n => n + 1); }}>Sounds: ${soundOn() ? 'on' : 'off'}</button>
+      <button class="btn" aria-pressed=${soundOn() && musicOn()} disabled=${!soundOn()} onClick=${() => { setMusic(!musicOn()); if (musicOn() && !g.winner) startMusic('fantasy'); else stopMusic(); redraw(n => n + 1); }}>Music: ${soundOn() && musicOn() ? 'on' : 'off'}</button></div>
     ${!g.winner && (declare
       ? html`<p class="small muted">Who wins?</p>
         <div class="g-pick-acts">${g.players.map((_, p) => html`<button class="btn small" onClick=${() => { act(x => { x.declared = p; }); onClose(); }}>${nm(g, p)}</button>`)}</div>`
@@ -540,17 +564,21 @@ export function LifeView() {
   const [voice, setVoice] = useState(null);   // { listening, heard } | { msg } | { err }
   useEffect(() => { if (!voice || voice.listening) return; const t = setTimeout(() => setVoice(null), voice.err ? 7000 : 4500); return () => clearTimeout(t); }, [voice]);
   useWakeLock(!!g && !g.winner && !setup);
+  // the same switches as the Cyberpunk Game tab; music only while a match is on the screen
+  const playing = !setup && !!g && !g.winner;
+  useEffect(() => { audioFor('game'); return () => audioFor('online'); }, []);
+  useEffect(() => { if (!playing) return; startMusic('fantasy'); return stopMusic; }, [playing]);
   useEffect(() => { setMenu(false); }, [g?.id, !!g?.winner]);
   const board = !setup && !!g;
   useEffect(() => { document.documentElement.classList.toggle('g-board', board); return () => document.documentElement.classList.remove('g-board'); }, [board]);
   if (setup || !g) {
-    return html`<${Setup} onStart=${opts => { saved = { g: newGame(opts), undo: [] }; emit(); setSetup(false); }}
+    return html`<${Setup} onStart=${opts => { saved = { g: newGame(opts), undo: [] }; emit(); setSetup(false); sfx('mturn'); }}
       onCancel=${g && !g.winner ? () => setSetup(false) : null} />`;
   }
   const n = g.players.length;
   const rematch = first => {
     const f = first ?? Math.floor(Math.random() * n);
-    saved = { g: newGame({ players: g.players.map(x => ({ ...x })), life: g.start, cmdOn: g.cmdOn, first: f, firstRandom: first == null }), undo: [] }; emit();
+    saved = { g: newGame({ players: g.players.map(x => ({ ...x })), life: g.start, cmdOn: g.cmdOn, first: f, firstRandom: first == null }), undo: [] }; emit(); sfx('mturn');
   };
   const tc = col(g.players[g.turn]);
   const heard = alts => {
