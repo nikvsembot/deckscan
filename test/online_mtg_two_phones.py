@@ -46,7 +46,7 @@ def act(pg, nm):
             pg.mouse.move(bb['x'] + 14, bb['y'] + 20); pg.mouse.down(); [pg.mouse.move(bb['x'] + 14 + (f['x'] + f['width'] / 2 - bb['x']) * k / 6, bb['y'] + 20 + (f['y'] + f['height'] / 2 - bb['y'] - 20) * k / 6) for k in range(1, 7)]; pg.mouse.up(); return 'drag'
         pool = [x for x in (some(pg, '.mg-h.can'), some(pg, '.mg-c.can'), some(pg, '.mg-cc.can')) if x[1]]
         if pool and r < .85:
-            l, n = R.choice(pool); click(l.nth(R.randrange(n))); g = pg.locator('.mg-sfoot button.go')
+            l, n = R.choice(pool); click(l.nth(R.randrange(n))); g = pg.locator('.mg-sfoot button.go' if R.random() < .6 else '.mg-sfoot button:not(.red)')
             if g.count(): click(g.nth(R.randrange(g.count()))); return 'sheet'
             click(pg.locator('.mg-shead button[aria-label=Close]')); return 'look'
         b2 = pg.locator('.mg-b2.red'); click(b2 if b2.count() and R.random() < .75 else pg.locator('.mg-next')); return 'button'
@@ -69,7 +69,7 @@ def act(pg, nm):
             if pg.locator('.mg-c.can.on').count() and at.count() and R.random() < .9: click(at.nth(R.randrange(at.count())))
         g = pg.locator('.mg-next'); click(g if g.is_enabled() else pg.locator('.mg-b2')); return 'block'
     if t == 'pick':
-        s = '.mg-c.can, .mg-att.can' if a['kind'] == 'attack' else '.mg-c.tgt, .mg-att.tgt, .mg-who.tgt, .mg-h.tgt'; c, n = some(pg, s); one = a['min'] == 1 and a['max'] == 1 and not pg.locator('.mg-h.tgt').count()
+        s = '.mg-c.can, .mg-att.can' if a['kind'] in ('attack', 'pay') else '.mg-c.tgt, .mg-att.tgt, .mg-who.tgt, .mg-h.tgt'; c, n = some(pg, s); one = a['min'] == 1 and a['max'] == 1 and not pg.locator('.mg-h.tgt').count()
         if a['kind'] == 'attack' and R.random() < .5: click(pg.locator('.mg-b2')); click(pg.locator('.mg-next')); return 'attack all'
         k = 1 if one else R.randint(max(a['min'], 1), max(1, min(a['max'], max(n, a['min']))))
         for i in range(k):

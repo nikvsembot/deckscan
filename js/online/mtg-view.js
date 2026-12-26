@@ -253,7 +253,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   useEffect(() => { const f = () => tellMissed(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
   useEffect(() => {
     const pf = prefer.current; prefer.current = null;
-    setSel(mine && pf && ask.type === 'pick' && ask.kind === 'attack' ? pf.map(k => ask.from.indexOf(k)).filter(i => i >= 0) : []); setBlk({}); setBsel(null); setOpen(true);
+    setSel(mine && pf && ask.type === 'pick' && ask.kind === 'attack' ? pf.map(k => ask.from.indexOf(k)).filter(i => i >= 0) : mine && ask.pre ? ask.pre.slice() : []); setBlk({}); setBsel(null); setOpen(true);
     if (!mine) { if (pf) prefer.current = pf; return; }
     // a target already chosen by dropping the card on it
     if (ask.type === 'pick' && ask.kind === 'target' && pf && ask.min === 1 && ask.max === 1) { const i = ask.from.indexOf(pf[0]); if (i >= 0 && !ask.valid?.([pf[0]])) push([i]); }
@@ -425,7 +425,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const attNow = mine && ask.type === 'main' && opts.some(x => x.k === 'attack') ? new Set(g.attackers(me).map(o => o.uid)) : new Set();
   const cls = us => {
     const u = us[0], o = g.objs[u], pk = boardPick && us.some(x => ask.from.includes(x));
-    return cx(pk && (ask.kind === 'attack' ? 'can' : 'tgt'), pk && us.some(x => sel.includes(ask.from.indexOf(x))) && 'on',
+    return cx(pk && (['attack', 'pay'].includes(ask.kind) ? 'can' : 'tgt'), pk && us.some(x => sel.includes(ask.from.indexOf(x))) && 'on',
       blocking && ask.from.includes(u) && 'can', blocking && (bsel != null && bsel === ask.from.indexOf(u) || blk[ask.from.indexOf(u)] != null) && 'on', blocking && ask.atk.includes(u) && (bsel == null || ask.legal[bsel].includes(ask.atk.indexOf(u))) && 'tgt',
       !pk && !blocking && us.some(x => optsFor(x).some(y => y.o.k === 'cast' || (y.o.k === 'act' && !y.o.quiet))) && 'can', us.some(x => attNow.has(x)) && 'ready',
       g.combat?.att.includes(u) && 'att', drag?.t === u && 'over', (picking || blocking) && !pk && !(blocking && (ask.from.includes(u) || ask.atk.includes(u))) && 'dim');
@@ -497,9 +497,9 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     big = { t: n ? `Block with ${n}` : 'No blocks', go: () => send(flatBlk()), done: n > 0, space: true, off: !!warn };
     if (n) second = { t: 'Clear', go: () => { setBlk({}); setBsel(null); } };
   } else if (direct) {
-    says = ask.prompt; const full = sel.length >= ask.min; warn = full && sel.length ? checkMtgAnswer(ask, sel) : null;
+    says = inl(ask.prompt); const full = sel.length >= ask.min; warn = full && sel.length ? checkMtgAnswer(ask, sel) : null;
     if (one && boardPick) big = { t: 'Pick one', s: 'on the table', off: true };
-    else big = { t: !sel.length && ask.min === 0 ? 'None' : `Confirm${ask.max > 1 ? ` ${sel.length}/${ask.max}` : ''}`, go: () => send(sel), done: true, off: !full || !!warn, space: true };
+    else big = { t: ask.kind === 'pay' ? `Pay with ${sel.length}` : !sel.length && ask.min === 0 ? 'None' : `Confirm${ask.max > 1 ? ` ${sel.length}/${ask.max}` : ''}`, go: () => send(sel), done: true, off: !full || !!warn, space: true };
     if (undoTo >= 0 && g.turn === me) second = { t: 'Cancel', go: undo };
   }
   live.current.space = big && !big.off && big.space ? big.go : null;
@@ -519,7 +519,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     <div class=${cx('mg-hand', mine && ask.type === 'main' && 'choosing', (says && !handPick) && 'away')}>${P.hand.map((u, i) => { const o = g.objs[u], can = optsFor(u).some(x => x.o.k === 'land' || x.o.k === 'cast'), alt = !can && optsFor(u).length > 0, hs = handPick && ask.from.includes(u);
       return html`<div class=${cx('mg-h', can && 'can', alt && 'alt', hs && 'tgt', hs && sel.includes(ask.from.indexOf(u)) && 'on', drag?.k === u && 'lift')} key=${u} data-k=${u} data-pv=${u} style=${{ '--r': i - (nh - 1) / 2 }} onClick=${() => tap(u)}
         onPointerDown=${e => { if (mine && !handPick && e.isPrimary) dragRef.current = { k: u, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${o.id} /><span class="mg-name">${g.short(o)}</span>${g.is(o, 'Land') ? '' : html`<${Pips} mc=${g.def(o).mc} cls="mg-hc" />`}</div>`; })}</div>
-    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${srcO.tok} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
+    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${srcO.tok} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
     <div class="mg-act"><div class="mg-tools">
         <button aria-label="Menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /><span>Menu</span></button>
         <button aria-label="Undo" disabled=${undoTo < 0} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : null} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
@@ -578,7 +578,9 @@ function CardText({ g, o }) {
 const Big = ({ g, o, cls }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div>`;
 const actLabel = (g, me, x, o) => {
   if (x.o.k === 'land') return 'Play this land';
+  if (x.o.man && x.o.k === 'act') return html`${inl(x.o.text)}: choose what to tap`;
   if (x.o.k === 'cast' && x.o.from === 'flashback' && g.fb(me, o)?.mana) return html`Cast from the graveyard (flashback) · ${costText(g.spellCost(me, o, 'flashback'))} mana`;
+  if (x.o.man) return 'Choose what to tap';
   if (x.o.k === 'cast') return html`${{ hand: 'Cast', command: 'Cast your commander', graveyard: 'Cast from the graveyard', flashback: 'Cast from the graveyard (flashback)', library: 'Cast from the top of your library', ruin: 'Cast it (any mana works)' }[x.o.from] || 'Cast'}${x.o.from !== 'flashback' ? ` · ${costText(g.spellCost(me, o, x.o.from))} mana` : ''}`;
   if (x.o.k === 'act') { const a = g.abilities(o)[x.o.ai]; return html`${inl(x.o.text)}${typeof a?.ab.mana === 'string' && a.ab.mana && !x.o.text.includes(a.ab.mana) ? html` <${Pips} mc=${a.ab.mana} />` : ''}${a?.ab.tap && typeof a.ab.mana !== 'boolean' ? html`<small> · taps</small>` : ''}`; }
   if (x.o.k === 'mana') return 'Tap for mana now';
@@ -589,7 +591,7 @@ function CardSheet({ g, me, o, opts, why, onGo, canAttack, attack, onClose }) {
   if (hid) return null;
   return html`<${Sheet} title=${g.name(o)} cls="card" onClose=${onClose} foot=${html`
       ${why && html`<p class="why">${why}</p>`}
-      ${opts.map(x => html`<button class=${x.o.k === 'mana' ? '' : 'go'} onClick=${() => onGo(x.i)}><span>${actLabel(g, me, x, o)}</span></button>`)}
+      ${opts.map(x => html`<button class=${x.o.k === 'mana' || x.o.man ? '' : 'go'} onClick=${() => onGo(x.i)}><span>${actLabel(g, me, x, o)}</span></button>`)}
       ${canAttack && html`<button class="red" onClick=${attack}>Attack with it</button>`}
       ${!opts.length && !canAttack && html`<button onClick=${onClose}>Close</button>`}`}>
     <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div></${Sheet}>`;

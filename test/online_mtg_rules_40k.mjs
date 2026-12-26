@@ -6,7 +6,7 @@ let pass = 0, fail = 0; const ok = (n, c, x = '') => { if (c) pass++; else { fai
 /** A game at the main phase of player 0's turn, both sides empty. */
 const G = (a = 'tyranid', b = 'necron') => {
   const cmd = Object.fromEntries(MTG_DECKS.map(d => [d.id, d.commander]));
-  const g = new MtgGame({ seed: 'x' + a + b, players: [a, b].map(k => ({ name: k, commander: cmd[k], main: D[k] })) }, { cards, scripts: SCRIPTS });
+  const g = new MtgGame({ v: 3, seed: 'x' + a + b, players: [a, b].map(k => ({ name: k, commander: cmd[k], main: D[k] })) }, { cards, scripts: SCRIPTS });
   for (const P of g.P) { for (const u of P.hand) { g.objs[u].zone = 'library'; P.library.push(u); } P.hand = []; }
   g.turn = 0; g.turnN = 5; g.phase = 'main1'; g.P[0].start = 5; g.P[1].start = 4; g.pending = []; return g;
 };
@@ -73,4 +73,10 @@ T(() => { const g = G('imperium'); const x = put(g, 0, 'Exterminatus', 'hand'), 
 T(() => { const g = G('imperium'); const c = put(g, 0, 'Celestine, the Living Saint'), x = put(g, 0, 'Space Marine Scout', 'graveyard'), y = put(g, 0, 'Sister Repentia', 'graveyard'); g.life(0, 3); g.emit('end', { p: 0 }); run(g, all(g, (function* () {})())); ok('Celestine: up to the life gained', x.zone === 'bf' && y.zone === 'graveyard'); });
 T(() => { const g = G('imperium'); const s = put(g, 0, 'Skullclamp'), c = put(g, 0, 'Space Marine Scout'), n = hand(g, 0); g.attach(s, c); run(g, g.resolveAll()); ok('Skullclamp kills a 2/1 and draws two', c.zone === 'graveyard' && hand(g, 0) === n + 2); });
 T(() => { const g = G('imperium', 'chaos'); put(g, 0, 'Company Commander'); put(g, 1, 'Seeker of Slaanesh'); ok('Seeker: someone has to attack', g.mustAttack(0)[0] === 'any' && !g.mainOptions(0).some(x => x.k === 'end')); });
+// ── paying (rules version 3)
+T(() => { const g = G('necron', 'chaos'); const m = put(g, 0, 'Polluted Mire'), s = put(g, 0, 'Swamp'); run(g, g.pay(0, cost('{B}'), {})); ok('Pay {B}: the plain Swamp, not Polluted Mire', s.tapped && !m.tapped); });
+T(() => { const g = G('necron', 'chaos'); g.v = 2; const m = put(g, 0, 'Polluted Mire'), s = put(g, 0, 'Swamp'); run(g, g.pay(0, cost('{B}'), {})); ok('… games already running keep the old way', m.tapped && !s.tapped); });
+T(() => { const g = G('imperium', 'chaos'); const t = put(g, 0, 'Command Tower'), i = put(g, 0, 'Island'), p = put(g, 0, 'Plains'), w = put(g, 0, 'Swords to Plowshares', 'hand'); put(g, 0, 'Reconnaissance Mission', 'hand'); run(g, g.pay(0, cost('{1}'), {})); ok('Pay {1}: keeps white for Swords', g.canPay(0, cost('{W}'), { spell: w }) && !t.tapped && i.tapped, [t, i, p].map(o => o.tapped).join()); });
+T(() => { const g = G('imperium', 'chaos'); const L = ['Plains', 'Plains', 'Swamp', 'Swamp', 'Sol Ring'].map(n => put(g, 0, n)), h = put(g, 0, 'Mortify', 'hand'); run(g, g.pay(0, cost('{2}'), {})); ok('Pay {2} with Sol Ring when Mortify still needs the colors', L[4].tapped && g.canPay(0, cost('{1}{W}{B}'), { spell: h })); });
+T(() => { const g = G('imperium', 'chaos'); const L = ['Plains', 'Plains', 'Swamp', 'Command Tower'].map(n => put(g, 0, n)), s = put(g, 0, 'Company Commander', 'hand'), c = put(g, 0, 'Swords to Plowshares', 'hand'); put(g, 1, 'Pink Horror'); const o = g.mainOptions(0).filter(x => x.uid === c.uid); ok('Two ways to cast: automatic or choose', o.length === 2 && !o[0].man && o[1].man); let q; run(g, all(g, g.perform(0, o[1])), a => { q = a; return [a.from.indexOf(L[3].uid)]; }); ok('… the picked land pays', q.kind === 'pay' && L[3].tapped && !L[0].tapped && c.zone === 'graveyard'); ok('… a wrong pick is explained', !!q.valid([L[2].uid]) && !q.valid([L[0].uid])); });
 console.log(JSON.stringify({ pass, fail }));

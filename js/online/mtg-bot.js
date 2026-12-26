@@ -37,6 +37,7 @@ export function botAnswer(g, rnd = null) {
   // pick
   const idx = a.from.map((u, i) => i), ob = i => O(a.from[i]);
   if (a.kind === 'attack') { const L = new Set([...attackers(g, me), ...g.mustAttack(me)]), r = idx.filter(i => L.has(a.from[i])); return r.length >= a.min ? r : idx.slice(0, a.min); }
+  if (a.kind === 'pay') return a.pre;
   const bad = ['discard', 'sac', 'bottom', 'tap', 'crew', 'counter'].includes(a.kind);
   if (a.kind === 'mode') return idx.slice(0, Math.max(a.min, 1));
   const src = a.src && O(a.src), helps = /\+1|\+2|protect|menace|hexproof|attach|enchant|counters to|takes all|hand/i.test(a.prompt);
@@ -55,6 +56,7 @@ function attackers(g, me) {
   return A.filter(o => { const [p, t] = g.pt(o); if (p <= 0) return false; const can = B.filter(b => g.canBlock(b, o)); if (can.length < g.minBlock(o)) return true; return !can.some(b => g.pw(b) >= t && !g.has(o, 'indestructible') && !(p >= g.pt(b)[1] && val(g, b) > val(g, o))); }).map(o => o.uid);
 }
 function useValue(g, me, x, a) {
+  if (x.man) return 0;   // the automatic payment is fine
   const o = g.objs[x.uid]; if (x.k === 'land') return g.sc(o).tapped ? 99 : 98; if (x.k === 'mana' || !o) return 0;
   const foes = g.crs(1 - me), mine = g.crs(me), S = L => L.reduce((s, c) => s + val(g, c), 0);
   if (x.k === 'cast') {

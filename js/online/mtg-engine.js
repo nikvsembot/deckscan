@@ -4,7 +4,8 @@
 // happened, combat damage among several blockers is dealt so that as many as possible die, and nobody is asked to
 // respond when they have nothing that matters at that moment.
 // 2 (26 Dec 2026): cards that can't make mana right now aren't offered for it. Games started with 1 keep 1.
-export const MTG_V = 2;
+// 3 (26 Dec 2026): paying keeps the mana you still need for your other cards, and you can choose what to tap yourself.
+export const MTG_V = 3;
 const END = Symbol('game over');
 const COLS = ['W', 'U', 'B', 'R', 'G'];
 const hash = s => { let h = 2166136261 >>> 0; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
@@ -114,11 +115,11 @@ export class MtgGame {
   cmdIn(p) { const c = this.objs[this.P[p].cmd]; return c.zone === 'bf' && c.ctrl === p ? c : null; }
 
   // ───────── decisions ─────────
-  *pick(who, { from, min = 1, max = 1, q, src, kind = 'pick', auto = true, valid, labels }) {
+  *pick(who, { from, min = 1, max = 1, q, src, kind = 'pick', auto = true, valid, labels, pre }) {
     max = Math.min(max, from.length); min = Math.min(min, max);
     if (!from.length || max === 0) return [];
     if (auto && min === max && min === from.length) return from.slice();
-    const a = yield { type: 'pick', who, from, min, max, prompt: q, src: src?.uid || src, kind, valid, labels };
+    const a = yield { type: 'pick', who, from, min, max, prompt: q, src: src?.uid || src, kind, valid, labels, ...(pre ? { pre } : {}) };
     return a.map(i => from[i]);
   }
   *yn(who, q, src) { return yield { type: 'yesno', who, prompt: q, src: src?.uid || src }; }
@@ -152,14 +153,15 @@ export class MtgGame {
       const ch = [], ex = o.atts.length && this.is(o, 'Land') ? this.extraMana(o) : null;
       for (const { ab, mi } of this.manaAbs(o)) if (!ab.manual && this.usable(o, ab) && (!ab.only || ab.only(this, o, use))) for (const [c, n] of ab.make(this, o)) if (!ch.some(x => x.c === c && x.n === n && !x.pain)) ch.push({ mi, ab, c, n: n + this.landBonus(o, c), pain: ab.pain || 0, ...(ab.fee ? { fee: ab.fee } : {}), ...(ab.plus || ex ? { ex: { ...(ab.plus?.(c) || {}), ...(ex || {}) } } : {}) });
       if (cv && !ch.length && !o.tapped && this.is(o, 'Creature')) for (const c of [...this.colors(o), 'C']) ch.push({ mi: 'cv', ab: { convoke: true }, c, n: 1, pain: 0 });
-      if (ch.length) r.push({ o, ch, flex: ch.some(x => x.ab.first?.(this, use)) ? -5 : new Set(ch.map(x => x.c)).size * 2 + (this.is(o, 'Creature') ? 5 : 0) + (ch[0].ab.convoke ? 20 : 0) });
+      if (ch.length) r.push({ o, ch, flex: ch.some(x => x.ab.first?.(this, use)) ? -5 : new Set(ch.map(x => x.c)).size * 2 + (this.is(o, 'Creature') ? 5 : 0) + (ch[0].ab.convoke ? 20 : 0) + (this.v >= 3 ? (this.basic(o) ? 0 : .5) + (this.sc(o).acts ? 1 : 0) : 0) });
     }
     return r;
   }
   /** Which permanents to tap for a cost: a list of [source, choice], or null if it can't be paid. */
-  solve(p, c, use, { keepArts = 0, ban } = {}) {
+  solve(p, c, use, { keepArts = 0, ban, only } = {}) {
     const P = this.P[p], pool = {}; for (const k in P.pool) pool[k] = P.pool[k] + P.keep[k];
     let S = this.sources(p, use).filter(s => !ban?.has(s.o.uid));
+    if (only) S = S.filter(s => only.has(s.o.uid));
     if (keepArts) S.forEach(s => { if (this.is(s.o, 'Artifact')) s.flex += 20; });
     S.sort((a, b) => a.flex - b.flex);
     const pips = COLS.flatMap(k => Array(c[k]).fill(k)).sort((a, b) => S.filter(s => s.ch.some(x => x.c === a)).length - S.filter(s => s.ch.some(x => x.c === b)).length);
@@ -197,8 +199,37 @@ export class MtgGame {
     return rec(0, [], pool);
   }
   canPay(p, c, use, o) { return !!this.solve(p, c, use, o); }
+  /** The best way to pay: tries other sources as long as that leaves more of your cards payable afterwards. */
+  best(p, c, use, opts = {}) {
+    let plan = this.solve(p, c, use, opts); if (!plan || !plan.length) return plan;
+    const ids = L => L.map(([s]) => s.o.uid), all = this.sources(p, use).filter(s => !opts.ban?.has(s.o.uid)); if (plan.length >= all.length) return plan;
+    const P = this.P[p], my = this.turn === p, rest = [];
+    for (const u of [...P.hand, ...P.command]) { const o = this.objs[u]; if (o === use?.spell || this.is(o, 'Land') || !(my || this.instantOk(p, o))) continue; rest.push([this.spellCost(p, o, o.zone), { spell: o }, 10 + this.mv(o) / 4]); }
+    for (const o of this.list(p)) for (const ab of this.sc(o).acts || []) if (typeof ab.mana === 'string' && ab.mana && (my || !ab.sorcery) && !(ab.tap && (o.tapped || this.sick(o)))) rest.push([cost(ab.mana), { ability: o }, 2, ab.tap ? o.uid : null]);
+    const score = L => {
+      const used = new Set([...(opts.ban || []), ...ids(L)]); let v = 0;
+      for (const [k, w, n, self] of rest) { if (self && used.has(self)) continue; if (this.solve(p, k, w, { ban: self ? new Set([...used, self]) : used })) v += n; }
+      for (const s of all) if (!used.has(s.o.uid)) v += .1 * new Set(s.ch.map(x => x.c)).size;
+      for (const [s, x] of L) v -= (this.is(s.o, 'Creature') ? 1.5 : 0) + (x.pain || 0) + (this.basic(s.o) ? 0 : .2) + (this.sc(s.o).acts ? .3 : 0) + .05 * x.n;
+      return v;
+    };
+    let v = score(plan);
+    for (let k = 0; k < 6; k++) {
+      let up = null;
+      for (const u of ids(plan)) { const q = this.solve(p, c, use, { ...opts, ban: new Set([...(opts.ban || []), ...(plan.no || []), u]) }); if (!q) continue; q.no = [...(plan.no || []), u]; const w = score(q); if (w > v + 1e-9) { v = w; up = q; } }
+      if (!up) break; plan = up;
+    }
+    return plan;
+  }
+  /** Could this be paid in more than one way? Then "choose what to tap" is offered. */
+  choice(p, c, use, opts) { const n = this.sources(p, use).filter(s => !opts?.ban?.has(s.o.uid)).length; return n > 1 && total(c) > 0 && (this.solve(p, c, use, opts)?.length || n) < n; }
   *pay(p, c, use, opts) {
-    const plan = this.solve(p, c, use, opts); if (!plan) return false;
+    let plan = this.v >= 3 ? this.best(p, c, use, opts) : this.solve(p, c, use, opts); if (!plan) return false;
+    if (opts?.man && plan.length) {
+      const S = this.sources(p, use).filter(s => !opts.ban?.has(s.o.uid)), from = S.map(s => s.o.uid), txt = `${c.n ? `{${c.n}}` : ''}${COLS.map(k => `{${k}}`.repeat(c[k])).join('')}`;
+      const L = yield* this.pick(p, { from, min: 1, max: from.length, q: `Tap what to pay ${txt}?`, src: use?.spell || use?.ability, kind: 'pay', auto: false, pre: plan.map(([s]) => from.indexOf(s.o.uid)), valid: u => (this.solve(p, c, use, { ...opts, only: new Set(u) }) ? '' : 'That doesn\'t pay for it yet.') });
+      plan = this.solve(p, c, use, { ...opts, only: new Set(L) });
+    }
     const P = this.P[p], need = { ...c }, notes = [];
     for (const [s, x] of plan) { yield* this.tapMana(s.o, x.ab); if (x.pain) this.damagePlayer(s.o, p, x.pain); P.pool[x.c] += x.n; if (x.ex) for (const e in x.ex) P.pool[e] += x.ex[e]; if (x.fee) need.n += x.fee; if (x.ab.note) notes.push([s.o, x.ab]); }
     const take = (k, n) => { for (const z of [P.pool, P.keep]) { const t = Math.min(n, z[k]); z[k] -= t; n -= t; } return n; };
@@ -579,6 +610,12 @@ export class MtgGame {
     if (P.lands <= P.more) { for (const u of P.hand) if (this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u }); if (P.warp === this.turnN) for (const Q of this.P) for (const u of Q.exile) if (this.objs[u].playBy === p + ':' + this.turnN && this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u }); }
     r.push(...this.castOptions(p), ...this.actOptions(p));
     for (const o of this.list(p)) for (const { ab, mi, via } of this.manaAbs(o)) if (!ab.manual && !ab.only && this.usable(o, ab) && (this.v < 2 || ab.make(this, o).length) && (!ab.fee || this.canPay(p, { ...cost(''), n: ab.fee }, {}, { ban: new Set([o.uid]) }))) r.push({ k: 'mana', uid: o.uid, mi, via: via?.uid });
+    // the same moves, but you pick what gets tapped
+    if (this.v >= 3) for (const x of r.slice()) {
+      const o = this.objs[x.uid];
+      if (x.k === 'cast') { if (x.from === 'flashback' && !this.fb(p, o).mana) continue; const c = this.spellCost(p, o, x.from); if (this.choice(p, c.x ? { ...c, n: c.n + 1 } : c, { spell: o })) r.push({ ...x, man: true }); }
+      else if (x.k === 'act' && !x.via) { const { ab, via } = this.abilities(o)[x.ai], c = this.actCost(p, o, ab, via); if (total(c) && ab.mana !== true && this.choice(p, c, { ability: o }, { ban: ab.tap ? new Set([o.uid]) : undefined })) r.push({ ...x, man: true }); }
+    }
     const at = this.phase === 'main1' ? this.attackers(p) : []; if (at.length) r.push({ k: 'attack' });
     if (!at.length || !this.mustAttack(p, at).length) r.push({ k: 'end' });
     return r;
@@ -606,15 +643,15 @@ export class MtgGame {
   *perform(p, x) {
     const o = this.objs[x.uid];
     if (x.k === 'land') { this.P[p].lands++; this.log(`${this.P[p].name} plays ${this.name(o)}.`); this.fx({ k: 'land', uid: o.uid, p, id: o.id }); yield* this.enter([o], p); }
-    else if (x.k === 'cast') yield* this.cast(p, o, x.from);
-    else if (x.k === 'act') yield* this.activate(p, o, this.abilities(o)[x.ai]);
+    else if (x.k === 'cast') yield* this.cast(p, o, x.from, { man: x.man });
+    else if (x.k === 'act') yield* this.activate(p, o, this.abilities(o)[x.ai], x.man);
     else if (x.k === 'mana') {
       const m = this.manaAbs(o).find(y => y.mi === x.mi), ch = m.ab.make(this, o); if (!ch.length) return; if (m.ab.fee) yield* this.pay(p, { ...cost(''), n: m.ab.fee }, {}, { ban: new Set([o.uid]) }); const ex = { ...(this.extraMana(o) || {}) }, i = yield* this.opt(p, `${this.short(o)}: which mana?`, ch.map(([c, n]) => `{${c}}`.repeat(n)), o), [c, n] = ch[i], b = this.landBonus(o, c);
       yield* this.tapMana(o, m.ab); if (m.ab.pain) this.damagePlayer(o, p, m.ab.pain); this.P[p].pool[c] += n + b; Object.assign(ex, m.ab.plus?.(c) || {}); for (const e in ex) this.P[p].pool[e] += ex[e];
     }
   }
   /** Cast a spell. free: no mana cost; life: pay this much life instead. */
-  *cast(p, o, from, { free = false, lifeCost = 0, alt } = {}) {
+  *cast(p, o, from, { free = false, lifeCost = 0, alt, man } = {}) {
     const P = this.P[p], sc = this.sc(o), base = alt ? cost(alt) : this.spellCost(p, o, from), c = { o, p }, was = o.zone, fb = from === 'flashback' ? this.fb(p, o) : null;
     const s = { kind: 'spell', o, p, from: was, id: o.id, exile: from === 'flashback' };
     const A = this.zoneArr(o); if (A) A.splice(A.indexOf(o.uid), 1);
@@ -632,7 +669,7 @@ export class MtgGame {
       s.modes = []; for (const i of ch) { const m = sc.modes[i]; s.modes.push({ fn: m.fn, tgs: m.tg, text: m.text, ch: m.tg ? yield* this.chooseTargets(c, m.tg) : null }); }
     } else if (sc.tg) { s.tgs = c.most ? sc.tg.map(t => ({ ...t, max: Math.min(t.max, c.most) })) : sc.tg; s.ch = yield* this.chooseTargets(c, s.tgs); if (c.most) base.n += Math.max(0, s.ch.flat().length - 1) * sc.strive; }
     if (sc.addCost) yield* sc.addCost.pay(this, c, s);
-    if (fb && !fb.mana) yield* fb.pay(this, p, o); else if (lifeCost) this.life(p, -lifeCost); else if (!free) yield* this.pay(p, base, { spell: o });
+    if (fb && !fb.mana) yield* fb.pay(this, p, o); else if (lifeCost) this.life(p, -lifeCost); else if (!free) yield* this.pay(p, base, { spell: o }, { man });
     if (from === 'command') P.casts++;
     P.cast++; if (this.is(o, 'Creature')) P.castC++; else P.castN++; const tn = [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => (x.k[0] === 'p' ? this.P[+x.k.slice(1)].name : this.name(this.objs[x.k])));
     this.log(`${P.name} casts ${this.name(o)}${s.x ? ` (X = ${s.x})` : ''}${tn.length ? ` → ${tn.join(', ')}` : ''}.`);
@@ -648,10 +685,10 @@ export class MtgGame {
     yield* this.ward(s);
     for (let i = 0; i < again + cp; i++) if (this.stack.includes(s)) yield* this.copySpell(s, p);
   }
-  *activate(p, o, { ab, via }) {
+  *activate(p, o, { ab, via }, man) {
     const c = { o, p, inc: o.inc, via };
     if (ab.unearth) {
-      yield* this.pay(p, this.actCost(p, o, ab), { ability: o }); this.log(`${this.P[p].name} unearths ${this.name(o)}.`);
+      yield* this.pay(p, this.actCost(p, o, ab), { ability: o }, { man }); this.log(`${this.P[p].name} unearths ${this.name(o)}.`);
       const inc = o.inc; this.fx({ k: 'act', uid: o.uid, p, id: o.id, name: this.name(o), text: 'Unearth' });
       this.stack.push({ kind: 'ability', o, inc, p, id: o.id, text: 'Unearth', fn: function* (g, k) { if (o.zone === 'graveyard' && o.inc === inc) { yield* g.enter([o], p, { haste: true, unearthed: true }); const i2 = o.inc; g.delayed.push({ when: 'end', p, src: o, fn: function* (h) { if (o.zone === 'bf' && o.inc === i2) h.exile([o]); } }); } } }); return;
     }
@@ -659,7 +696,7 @@ export class MtgGame {
     let x; if (ab.x) { x = c.x = yield* this.num(p, `${this.short(o)}: how much for X?`, ab.x.min || 0, ab.x.max(this, o, p), o); }
     let ch = null; if (ab.tg) { ch = yield* this.chooseTargets(c, ab.tg); if (!ch) return; }
     if (ab.tap) yield* this.tap(o);
-    const m = this.actCost(p, o, ab, via); if (ab.x && !ab.freeX && !ab.freeMana) m.n += x; if (total(m)) yield* this.pay(p, m, { ability: o }, { keepArts: ab.x ? 1 : 0 });
+    const m = this.actCost(p, o, ab, via); if (ab.x && !ab.freeX && !ab.freeMana) m.n += x; if (total(m)) yield* this.pay(p, m, { ability: o }, { keepArts: ab.x ? 1 : 0, man });
     if (ab.cost) c.paid = yield* ab.cost(this, c);
     if (ab.cycle) this.move(o, 'graveyard');
     if (ab.sac) this.sacrifice([o]);
