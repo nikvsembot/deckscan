@@ -1,0 +1,12 @@
+name: Temp card pictures for the gear work
+on: { push: { branches: [tmp-cardpics] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: .cache, key: none, restore-keys: deckscan-cache- }
+      - run: ls .cache/img | head -5; ls .cache/img | wc -l; du -sh .cache/img
+      - uses: actions/upload-artifact@v4
+        with: { name: pics, path: .cache/img, retention-days: 1, include-hidden-files: true }
