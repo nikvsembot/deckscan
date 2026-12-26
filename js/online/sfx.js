@@ -65,6 +65,8 @@ const SFX = {
   undo: () => { noise({ t: 0.09, v: 0.06, f: 2600 }); tone({ f: 500, f2: 300, t: 0.12, type: 'sine', v: 0.08 }); },
   overtime: () => { for (let i = 0; i < 3; i++) { tone({ f: 440, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 }); tone({ f: 587, t: 0.16, type: 'square', v: 0.07, at: i * 0.36 + 0.18 }); } },
   // Magic (life counter): bells, drums and plucked strings instead of electronics
+  tap: () => tone({ f: 620, t: 0.05, type: 'triangle', v: 0.05 }),
+  ready: () => { tone({ f: 523, t: 0.35, type: 'sine', v: 0.07 }); tone({ f: 784, t: 0.4, type: 'sine', v: 0.06, at: 0.09 }); },
   mturn: () => { for (const [f, v, t] of [[196, 0.12, 1.6], [392, 0.07, 1.3], [587, 0.04, 1], [784, 0.03, 0.8]]) tone({ f, t, type: 'sine', v }); },
   hurt: () => { tone({ f: 130, f2: 55, t: 0.2, type: 'sine', v: 0.22 }); noise({ t: 0.08, v: 0.1, f: 500 }); },
   hit: () => { tone({ f: 110, f2: 40, t: 0.4, type: 'sine', v: 0.3 }); noise({ t: 0.16, v: 0.16, f: 420 }); },

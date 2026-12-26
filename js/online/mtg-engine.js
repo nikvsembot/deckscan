@@ -1,0 +1,683 @@
+// Magic (Commander, 2 players) rules engine for online play. Same idea as engine.js: deterministic, one generator that
+// yields decisions; both phones replay the same answers. The cards are in mtg-cards.js (by name). Rule numbers refer to
+// the Magic Comprehensive Rules. Kept simple on purpose: triggers of one player go on the stack in the order they
+// happened, combat damage among several blockers is dealt so that as many as possible die, and nobody is asked to
+// respond when they have nothing that matters at that moment.
+export const MTG_V = 1;
+const END = Symbol('game over');
+const COLS = ['W', 'U', 'B', 'R', 'G'];
+const hash = s => { let h = 2166136261 >>> 0; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
+const mulberry = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+/** '{2}{B}{B}' → { n: 2, W, U, B, R, G, x } */
+export const cost = s => { const c = { n: 0, x: 0, W: 0, U: 0, B: 0, R: 0, G: 0 }; for (const [, t] of String(s || '').matchAll(/\{([^}]+)\}/g)) { if (/^\d+$/.test(t)) c.n += +t; else if (t === 'X') c.x++; else if (t in c) c[t]++; } return c; };
+const total = c => c.n + COLS.reduce((s, k) => s + c[k], 0);
+const typeCache = new Map();
+const parseType = tl => { let r = typeCache.get(tl); if (!r) { const [a, b = ''] = tl.split(' — '); r = { t: a.split(' ').filter(x => !['Legendary', 'Basic', 'Token'].includes(x)), sup: a.split(' ').filter(x => ['Legendary', 'Basic', 'Token'].includes(x)), sub: b.split(' ').filter(Boolean) }; typeCache.set(tl, r); } return r; };
+const BASIC = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
+
+export class MtgGame {
+  /** @param setup { seed, players: [{ name, commander: cardId, main: { cardId: n } }] }  @param lib { cards: Map, scripts: { name: script } } */
+  constructor(setup, lib) {
+    this.v = setup.v || MTG_V; this.C = lib.cards; this.S = lib.scripts; this.rand = mulberry(hash(setup.seed));
+    this.objs = {}; this.nid = 0; this.bf = []; this.stack = []; this.pending = []; this.mods = []; this.delayed = []; this.watch = [];
+    this.logs = []; this.seq = 0; this.fxs = []; this.turn = 0; this.turnN = 0; this.phase = 'setup'; this.winner = null; this.reason = ''; this.combat = null; this.flags = {};
+    this.P = setup.players.map((p, i) => ({ i, name: p.name || `Player ${i + 1}`, life: 40, library: [], hand: [], graveyard: [], exile: [], command: [], pool: this.noMana(), keep: this.noMana(), cmd: null, casts: 0, cmdDmg: {}, lands: 0, drawn: 0, cast: 0, skip: -1, start: 0, attackedBy: -9 }));
+    setup.players.forEach((p, i) => {
+      for (const id of Object.keys(p.main).sort()) for (let k = 0; k < p.main[id] - (id === p.commander ? 1 : 0); k++) this.P[i].library.push(this.make(id, i, 'library').uid);
+      const c = this.make(p.commander, i, 'command'); c.isCmd = true; this.P[i].cmd = c.uid; this.P[i].command.push(c.uid);
+      this.shuffle(this.P[i].library);
+    });
+    this.ask = null; this.answers = []; this.co = this.run(); this.next(undefined);
+  }
+  noMana() { return { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }; }
+  next(input) { const r = this.co.next(input); this.ask = r.done ? null : r.value; if (this.ask) this.ask.n = this.answers.length; }
+  act(who, ans) {
+    const a = this.ask; if (!a) return 'The game is over.'; if (who !== a.who) return 'Not your decision.';
+    const bad = checkAnswer(a, ans); if (bad) return bad;
+    this.answers.push({ who, ans }); this.next(ans); return '';
+  }
+  concede(who) { if (this.winner != null) return; this.winner = 1 - who; this.reason = `${this.P[who].name} conceded`; this.log(`${this.P[who].name} concedes.`); this.ask = null; this.phase = 'over'; }
+  *run() { try { yield* this.setup(); for (;;) yield* this.doTurn(); } catch (e) { if (e !== END) throw e; this.phase = 'over'; } }
+  stateHash() {
+    const id = u => { const o = this.objs[u]; return o ? (o.tok ? o.tok.n : o.id.slice(4, 12)) + (o.tapped ? '*' : '') + (o.counters['+1/+1'] || '') + (o.damage || '') : String(u); };
+    const a = this.ask;
+    return hash([this.P.map(P => [P.life, P.library, P.hand, P.graveyard, P.exile, P.command].map(z => (Array.isArray(z) ? z.map(id).join() : z)).join('|')).join('#'), this.bf.map(u => id(u) + this.objs[u].ctrl).join(), this.stack.length, this.turnN, this.phase,
+      a ? `${a.who}:${a.type}:${(a.options || []).map(o => `${o.k}:${o.uid || ''}:${o.ai ?? ''}`).join()}:${(a.from || []).join()}` : ''].join('§')).toString(36);
+  }
+  log(t) { this.logs.push({ n: ++this.seq, turn: this.turnN, t }); }
+  fx(e) { this.fxs.push({ n: this.fxs.length + 1, log: this.seq, turn: this.turnN, ...e }); }
+  shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  rival(p) { return 1 - p; }
+
+  // ───────── cards and what they are right now ─────────
+  make(id, owner, zone) { const uid = `m${++this.nid}`; return this.objs[uid] = { uid, id, owner, ctrl: owner, zone, inc: 0, tapped: false, since: 0, counters: {}, damage: 0, atts: [], on: null }; }
+  def(o) { return o.tok || o.copyTok || this.C.get(o.copy || o.id) || { n: '?', tl: 'Artifact', mc: '' }; }
+  name(o) { return this.def(o).n; }
+  short(o) { return this.name(o).split(', ')[0]; }
+  sc(o) { return (o.tok && o.tok.script) || this.S[this.def(o).n] || {}; }
+  mv(o) { const c = cost(this.def(o).mc); return total(c); }
+  list(p, f) { const r = []; for (const u of this.bf) { const o = this.objs[u]; if (!o.phased && (p == null || o.ctrl === p) && (!f || f(o))) r.push(o); } return r; }
+  have(p, n) { return this.list(p, o => this.name(o) === n); }
+  is(o, t) { return this.ty(o).t.includes(t); }
+  sub(o, s) { return this.ty(o).sub.includes(s); }
+  legendary(o) { return this.ty(o).sup.includes('Legendary'); }
+  basic(o) { return this.ty(o).sup.includes('Basic'); }
+  hero(o) { return this.sub(o, 'Hero'); }
+  ty(o) {
+    const b = parseType(this.def(o).tl); let t = b.t, sub = b.sub;
+    const add = x => { if (!t.includes(x)) t = [...t, x]; };
+    if (o.zone === 'bf') {
+      if (o.crewed === this.turnN) { add('Artifact'); add('Creature'); }
+      if (o.counters.necrodermis) add('Artifact');
+      if (o.chosen && this.name(o) === 'Metallic Mimic' && !sub.includes(o.chosen)) sub = [...sub, o.chosen];
+    }
+    if (t.includes('Creature') && !t.includes('Artifact')) { const p = o.zone === 'bf' || o.zone === 'stack' ? o.ctrl : o.owner; if (this.bf.some(u => { const x = this.objs[u]; return x.ctrl === p && !x.phased && this.def(x).n === 'Biotransference'; })) add('Artifact'); }
+    return { t, sub, sup: b.sup };
+  }
+  colors(o) { const d = this.def(o); if (d.col) return d.col; const c = cost(d.mc); return COLS.filter(k => c[k]); }
+  kw(o) {
+    const r = new Set(this.sc(o).kw || []);
+    if (o.zone !== 'bf') return r;
+    for (const m of this.mods) if (m.uid === o.uid && m.inc === o.inc && m.kw) for (const k of m.kw) r.add(k);
+    for (const s of this.list()) { const st = this.sc(s).static; if (st?.kw) for (const k of st.kw(this, s, o) || []) r.add(k); }
+    return r;
+  }
+  has(o, k) { return this.kw(o).has(k); }
+  pt(o) {
+    const d = this.def(o); let p = +d.pw || 0, t = +d.tough || 0;
+    if (o.zone !== 'bf') return [p, t];
+    const L = this.list();
+    for (const s of L) { const b = this.sc(s).static?.base?.(this, s, o); if (b) [p, t] = b; }
+    p += (o.counters['+1/+1'] || 0); t += (o.counters['+1/+1'] || 0);
+    for (const s of L) { const b = this.sc(s).static?.pt?.(this, s, o); if (b) { p += b[0]; t += b[1]; } }
+    for (const m of this.mods) if (m.uid === o.uid && m.inc === o.inc && m.pt) { p += m.pt[0]; t += m.pt[1]; }
+    return [p, t];
+  }
+  pw(o) { return this.pt(o)[0]; }
+  modified(o) { return Object.values(o.counters).some(n => n > 0) || o.atts.some(u => { const a = this.objs[u]; return this.sub(a, 'Equipment') || (this.sub(a, 'Aura') && a.ctrl === o.ctrl); }); }
+  sick(o) { return this.is(o, 'Creature') && o.since >= this.P[o.ctrl].start && !this.has(o, 'haste'); }
+  arts(p) { return this.list(p, o => this.is(o, 'Artifact')); }
+  crs(p) { return this.list(p, o => this.is(o, 'Creature')); }
+  swamps(p) { return this.list(p, o => this.sub(o, 'Swamp')).length; }
+  threeSame(p) { const m = {}; for (const o of this.list(p, x => this.is(x, 'Land'))) { const n = this.name(o); m[n] = (m[n] || 0) + 1; } return Object.values(m).some(n => n >= 3); }
+  mod(o, m) { this.mods.push({ uid: o.uid, inc: o.inc, ...m }); }
+  cmdIn(p) { const c = this.objs[this.P[p].cmd]; return c.zone === 'bf' && c.ctrl === p ? c : null; }
+
+  // ───────── decisions ─────────
+  *pick(who, { from, min = 1, max = 1, q, src, kind = 'pick', auto = true, valid, labels }) {
+    max = Math.min(max, from.length); min = Math.min(min, max);
+    if (!from.length || max === 0) return [];
+    if (auto && min === max && min === from.length) return from.slice();
+    const a = yield { type: 'pick', who, from, min, max, prompt: q, src: src?.uid || src, kind, valid, labels };
+    return a.map(i => from[i]);
+  }
+  *yn(who, q, src) { return yield { type: 'yesno', who, prompt: q, src: src?.uid || src }; }
+  *opt(who, q, options, src) { if (options.length === 1) return 0; return yield { type: 'option', who, prompt: q, options, src: src?.uid || src }; }
+  *num(who, q, min, max, src) { if (min >= max) return min; return yield { type: 'number', who, prompt: q, min, max, src: src?.uid || src }; }
+  *creatureType(p, src) {
+    const m = {}; const P = this.P[p];
+    for (const u of [...P.library, ...P.hand, ...P.graveyard, ...P.command, ...this.list(p).map(o => o.uid)]) { const o = this.objs[u], y = this.ty(o); if (y.t.includes('Creature')) for (const s of y.sub) m[s] = (m[s] || 0) + 1; }
+    const L = Object.keys(m).sort((a, b) => m[b] - m[a] || (a < b ? -1 : 1)).slice(0, 14);
+    return L.length ? L[yield* this.opt(p, `${this.short(src)}: choose a creature type`, L, src)] : 'Human';
+  }
+
+  // ───────── mana ─────────
+  /** Mana abilities of a permanent right now: [{ mi, ab, src }] (Trazyn has those of artifact cards in your graveyard). */
+  manaAbs(o) {
+    const L = (this.sc(o).mana || []).map((ab, mi) => ({ ab, mi, src: o })), y = this.ty(o);
+    if (y.t.includes('Land') && !this.sc(o).mana) L.push({ mi: 0, src: o, ab: { make: () => y.sub.filter(s => BASIC[s]).map(s => [BASIC[s], 1]) } });
+    if (this.sc(o).gyAbilities) for (const u of this.P[o.ctrl].graveyard) { const x = this.objs[u]; if (this.is(x, 'Artifact')) (this.sc(x).mana || []).forEach((ab, mi) => L.push({ ab, mi: `${u}/${mi}`, src: o, via: x })); }
+    return L;
+  }
+  usable(o, ab) { return !(ab.tap !== false && (o.tapped || this.sick(o))) && (!ab.can || ab.can(this, o)); }
+  landBonus(o, c) { return this.is(o, 'Land') ? this.have(o.ctrl, 'Caged Sun').filter(s => s.chosen === c).length : 0; }
+  sources(p, use) {
+    const r = [];
+    for (const o of this.list(p)) {
+      const ch = [];
+      for (const { ab, mi } of this.manaAbs(o)) if (!ab.manual && this.usable(o, ab) && (!ab.only || ab.only(this, o, use))) for (const [c, n] of ab.make(this, o)) if (!ch.some(x => x.c === c && x.n === n && !x.pain)) ch.push({ mi, ab, c, n: n + this.landBonus(o, c), pain: ab.pain || 0 });
+      if (ch.length) r.push({ o, ch, flex: new Set(ch.map(x => x.c)).size * 2 + (this.is(o, 'Creature') ? 5 : 0) });
+    }
+    return r;
+  }
+  /** Which permanents to tap for a cost: a list of [source, choice], or null if it can't be paid. */
+  solve(p, c, use, { keepArts = 0, ban } = {}) {
+    const P = this.P[p], pool = {}; for (const k in P.pool) pool[k] = P.pool[k] + P.keep[k];
+    let S = this.sources(p, use).filter(s => !ban?.has(s.o.uid));
+    if (keepArts) S.forEach(s => { if (this.is(s.o, 'Artifact')) s.flex += 20; });
+    S.sort((a, b) => a.flex - b.flex);
+    const pips = COLS.flatMap(k => Array(c[k]).fill(k)).sort((a, b) => S.filter(s => s.ch.some(x => x.c === a)).length - S.filter(s => s.ch.some(x => x.c === b)).length);
+    let steps = 0;
+    const rec = (i, used, pl) => {
+      if (++steps > 4000) return null;
+      if (i === pips.length) {
+        let need = c.n; const left = { ...pl }; for (const k of ['C', ...COLS]) { const t = Math.min(need, left[k]); need -= t; left[k] -= t; }
+        const out = used.slice();
+        const rest = S.filter(s => !used.some(u => u[0] === s)).map(s => [s, s.ch.reduce((a, b) => (b.pain - a.pain || a.n - b.n) < 0 || (a.pain === b.pain && b.n > a.n) ? b : a)]);
+        while (need > 0) {
+          if (!rest.length) return null;
+          let bi = rest.findIndex(([s, x]) => x.n <= need && x.n > 1); if (bi < 0) bi = rest.findIndex(([, x]) => x.n <= need); if (bi < 0) bi = 0;
+          const [e] = rest.splice(bi, 1); out.push(e); need -= e[1].n;
+        }
+        return out;
+      }
+      const k = pips[i];
+      if (pl[k] > 0) { const r = rec(i + 1, used, { ...pl, [k]: pl[k] - 1 }); if (r) return r; }
+      const seen = new Set();
+      for (const s of S) {
+        if (used.some(u => u[0] === s)) continue;
+        for (const x of s.ch) if (x.c === k) {
+          const sig = s.ch.map(y => y.c + y.n).join() + '/' + x.n + x.pain; if (seen.has(sig)) continue; seen.add(sig);
+          const r = rec(i + 1, [...used, [s, x]], { ...pl, [k]: pl[k] + x.n - 1 }); if (r) return r;
+        }
+      }
+      return null;
+    };
+    return rec(0, [], pool);
+  }
+  canPay(p, c, use, o) { return !!this.solve(p, c, use, o); }
+  *pay(p, c, use, opts) {
+    const plan = this.solve(p, c, use, opts); if (!plan) return false;
+    const P = this.P[p], need = { ...c }, notes = [];
+    for (const [s, x] of plan) { yield* this.tapMana(s.o, x.ab); if (x.pain) this.damagePlayer(s.o, p, x.pain); P.pool[x.c] += x.n; if (x.ab.note) notes.push([s.o, x.ab]); }
+    const take = (k, n) => { for (const z of [P.pool, P.keep]) { const t = Math.min(n, z[k]); z[k] -= t; n -= t; } return n; };
+    for (const k of COLS) take(k, need[k]);
+    let n = need.n; for (const k of ['C', ...COLS]) n = take(k, n);
+    for (const [o, ab] of notes) ab.note(this, o, use, p);
+    return true;
+  }
+  *tapMana(o, ab) { if (ab.tap !== false) yield* this.tap(o); }
+
+  // ───────── moving cards ─────────
+  zoneArr(o) { return o.zone === 'bf' ? this.bf : o.zone === 'stack' || o.zone === 'gone' ? null : this.P[o.owner][o.zone]; }
+  snap(o) { const [p, t] = this.pt(o); return { uid: o.uid, inc: o.inc, o, ctrl: o.ctrl, owner: o.owner, pw: p, tough: t, ...this.ty(o), name: this.name(o), counters: { ...o.counters }, atts: o.atts.slice(), token: !!o.tok, hurtBy: o.hurtBy || {}, colors: this.colors(o), def: this.def(o) }; }
+  /** Move cards together (so that things leaving at the same time see each other leave). Returns the snapshots of permanents that left. */
+  moveAll(list, zone, { bottom = false, watchers } = {}) {
+    const seen = watchers || this.list(), left = [];
+    const gyArt = {};
+    for (const o of list) {
+      if (o.zone === 'gone') continue;
+      let z = zone; const from = o.zone;
+      if (from === 'bf' && o.unearthed) z = 'exile';
+      if (from === 'graveyard' && this.is(o, 'Artifact') && !o.tok) gyArt[o.owner] = (gyArt[o.owner] || 0) + 1;
+      const s = from === 'bf' ? this.snap(o) : null;
+      const arr = this.zoneArr(o); if (arr) { const i = arr.indexOf(o.uid); if (i >= 0) arr.splice(i, 1); }
+      if (s) {
+        for (const u of o.atts) this.objs[u].on = null;
+        if (o.on) { const h = this.objs[o.on]; h.atts = h.atts.filter(u => u !== o.uid); }
+        if (this.combat) { this.combat.att = this.combat.att.filter(u => u !== o.uid); for (const k in this.combat.blk) this.combat.blk[k] = this.combat.blk[k].filter(u => u !== o.uid); }
+        s.to = z; left.push(s);
+      }
+      o.inc++; o.ctrl = o.owner; o.tapped = false; o.counters = {}; o.damage = 0; o.dt = false; o.atts = []; o.on = null; o.copy = null; o.copyTok = null; o.chosen = null; o.unearthed = false; o.crewed = null; o.hurtBy = null; o.hurtT = null; o.phased = false; o.by = null; o.castBy = null; o.known = false;
+      if (o.tok) { o.zone = 'gone'; continue; }
+      o.zone = z; o.entered = this.turnN; const A = this.P[o.owner][z]; if (bottom) A.push(o.uid); else if (z === 'library') A.unshift(o.uid); else A.push(o.uid);
+    }
+    for (const p in gyArt) this.emit('artsLeftGy', { p: +p }, seen);
+    if (left.length) for (const s of left) { this.emit('leave', { s, to: s.to }, seen); if (s.to === 'graveyard' && s.t.includes('Creature')) { this.flags['died' + this.turnN] = (this.flags['died' + this.turnN] || 0) + 1; this.fx({ k: 'die', uid: s.uid, p: s.ctrl, id: s.o.id, name: s.name }); this.emit('die', { s }, seen); } }
+    return left;
+  }
+  move(o, zone, opt) { return this.moveAll([o], zone, opt)[0]; }
+  /** Put a card (or a new token) onto the battlefield. */
+  *enter(list, p, { tapped = false, extra, haste = false, from, attacking = false, cast = false, unearthed = false, on, after } = {}) {
+    const inn = [];
+    const seen0 = this.list();
+    for (const o of list) {
+      const was = o.zone;
+      if (was === 'gone' && o.tok && o.used) continue;
+      if (was !== 'stack' && !o.tok) { if (was === 'graveyard' && this.is(o, 'Artifact')) this.gyMoved = { ...(this.gyMoved || {}), [o.owner]: 1 }; const A = this.zoneArr(o); if (A) A.splice(A.indexOf(o.uid), 1); }
+      const castBy = o.castBy;
+      o.used = true; o.inc++; o.zone = 'limbo'; o.ctrl = p; o.tapped = tapped; o.since = this.turnN; o.counters = {}; o.damage = 0; o.atts = []; o.on = null; o.unearthed = unearthed; o.chosen = null; o.copy = null; o.copyTok = null; o.phased = false; o.castBy = castBy;
+      const as = this.sc(o).as; if (as) yield* as(this, o, p);
+      const T = this.sc(o).tapped; if (T === true || (typeof T === 'function' && T(this, o, p))) o.tapped = true;
+      inn.push({ o, from: from || was, cast });
+    }
+    for (const e of inn) {
+      const o = e.o; o.zone = 'bf'; this.bf.push(o.uid); if (haste) this.mod(o, { kw: ['haste'], until: 'stay' });
+      if (on && !on.phased && on.zone === 'bf') this.attach(o, on);
+      this.fx({ k: 'enter', uid: o.uid, p, id: o.id, name: this.name(o), token: !!o.tok, from: e.from });
+      const w = this.sc(o).withCounters?.(this, o); if (w) this.counters(o, w[0], w[1], p);
+      if (this.is(o, 'Creature')) for (const m of this.list(p)) if (this.name(m) === 'Metallic Mimic' && m !== o && m.chosen && this.sub(o, m.chosen) && !inn.some(x => x.o === m)) this.counters(o, '+1/+1', 1, p);
+      if (extra) { const x = extra(o); if (x) this.counters(o, '+1/+1', x, p); }
+      if (attacking && this.combat) { o.tapped = true; this.combat.att.push(o.uid); }
+      if (this.sc(o).saga) this.counters(o, 'lore', 1, p);
+    }
+    if (this.gyMoved) { const m = this.gyMoved; this.gyMoved = null; for (const q in m) this.emit('artsLeftGy', { p: +q }, seen0); }
+    for (const e of inn) this.emit('enter', e);
+    if (after) after(inn.map(e => e.o));
+    return inn.map(e => e.o);
+  }
+  *token(p, d, n = 1, opt = {}) {
+    if (n <= 0) return []; const L = [];
+    for (let i = 0; i < n; i++) { const uid = `m${++this.nid}`; L.push(this.objs[uid] = { uid, id: 'token', tok: d, owner: p, ctrl: p, zone: 'gone', inc: 0, counters: {}, damage: 0, atts: [], on: null }); }
+    this.log(`${this.P[p].name} creates ${n} ${d.n}${n > 1 ? 's' : ''}.`);
+    return yield* this.enter(L, p, { ...opt, from: 'token' });
+  }
+  attach(a, o) { if (a.on) { const h = this.objs[a.on]; h.atts = h.atts.filter(u => u !== a.uid); } a.on = o.uid; if (!o.atts.includes(a.uid)) o.atts.push(a.uid); this.fx({ k: 'attach', uid: a.uid, to: o.uid }); }
+  counters(o, kind, n, by) {
+    if (n <= 0 || o.zone !== 'bf') return; const b = o.counters[kind] || 0; o.counters[kind] = b + n;
+    this.fx({ k: 'counter', uid: o.uid, kind, d: n });
+    this.emit('counters', { o, kind, n, by, before: b, after: b + n });
+  }
+  *tap(o) { if (o.tapped) return; o.tapped = true; if (this.is(o, 'Creature')) { const first = o.tapT !== this.turnN; o.tapT = this.turnN; this.emit('tapped', { o, first }); } }
+  untap(o) { o.tapped = false; }
+  destroy(list) { const L = list.filter(o => o.zone === 'bf' && !this.has(o, 'indestructible')); return this.moveAll(L, 'graveyard'); }
+  sacrifice(list) { return this.moveAll(list.filter(o => o.zone === 'bf'), 'graveyard'); }
+  exile(list) { return this.moveAll(list, 'exile'); }
+  *mill(p, n) {
+    const L = this.P[p].library.slice(0, n).map(u => this.objs[u]); this.moveAll(L, 'graveyard');
+    if (L.length) { this.fx({ k: 'mill', p, uids: L.map(o => o.uid) }); this.log(`${this.P[p].name} mills ${L.map(o => this.name(o)).join(', ')}.`); }
+    return L;
+  }
+  *draw(p, n = 1) {
+    const P = this.P[p]; let got = 0;
+    for (let i = 0; i < n; i++) {
+      if (!P.library.length) {
+        if (this.have(p, 'Out of the Tombs').length) {
+          const c = P.graveyard.filter(u => this.is(this.objs[u], 'Creature')); if (!c.length) this.lose(p, 'has no cards left');
+          const [u] = yield* this.pick(p, { from: c, q: 'Out of the Tombs: return a creature instead of drawing', kind: 'gy' }); this.log(`${P.name} returns ${this.name(this.objs[u])} instead of drawing.`); yield* this.enter([this.objs[u]], p); continue;
+        }
+        P.empty = true; continue;
+      }
+      const o = this.objs[P.library.shift()]; o.zone = 'hand'; o.inc++; P.hand.push(o.uid); P.drawn++; got++; this.emit('draw', { p, nth: P.drawn, o });
+    }
+    if (got) { this.fx({ k: 'draw', p, n: got }); this.log(`${P.name} draws ${got === 1 ? 'a card' : got + ' cards'}.`); }
+  }
+  life(p, d, src) { if (!d) return; this.P[p].life += d; this.fx({ k: 'life', p, d }); this.log(`${this.P[p].name} ${d > 0 ? 'gains' : 'loses'} ${Math.abs(d)} life (${this.P[p].life}).`); }
+  lose(p, why) { this.winner = 1 - p; this.reason = `${this.P[p].name} ${why}`; this.log(`${this.reason}. ${this.P[1 - p].name} wins!`); this.fx({ k: 'win', p: 1 - p }); throw END; }
+  *discard(p, n, q) { const L = yield* this.pick(p, { from: this.P[p].hand.slice(), min: n, max: n, q: q || `Discard ${n} card${n > 1 ? 's' : ''}`, kind: 'discard' }); this.moveAll(L.map(u => this.objs[u]), 'graveyard'); if (L.length) this.log(`${this.P[p].name} discards ${L.map(u => this.name(this.objs[u])).join(', ')}.`); }
+  /** Search your library for basic lands. */
+  *searchLand(p, max, src, { ok = o => this.basic(o), to = 'bf', same = false } = {}) {
+    const names = new Set(), from = []; const lib = this.P[p].library.map(u => this.objs[u]).filter(ok);
+    for (const o of lib) { const n = lib.filter(x => this.name(x) === this.name(o) && from.includes(x.uid)).length; if (n < max) from.push(o.uid); names.add(this.name(o)); }
+    const ch = yield* this.pick(p, { from, min: 0, max, q: `${this.short(src)}: search for ${max > 1 ? `up to ${max} basic lands${same ? ' of one kind' : ''}` : 'a basic land'}`, kind: 'search', auto: false, valid: same ? L => (new Set(L.map(u => this.name(this.objs[u]))).size > 1 ? 'They must be the same kind of land.' : '') : undefined });
+    const L = ch.map(u => this.objs[u]);
+    if (to === 'bf') yield* this.enter(L, p, { tapped: true }); else { this.moveAll(L, to); }
+    this.shuffle(this.P[p].library); this.log(`${this.P[p].name} finds ${L.map(o => this.name(o)).join(' and ') || 'nothing'}.`);
+    return L;
+  }
+
+  // ───────── damage ─────────
+  redirect(p, o) { const r = this.shield?.[p]; if (!r || r.turn !== this.turnN) return null; const x = this.objs[r.uid]; return x.zone === 'bf' && x.inc === r.inc && !x.phased && x !== o ? x : null; }
+  bonus(src, p) { return p !== src.ctrl ? this.have(src.ctrl, 'Thor, Asgard\'s Avenger').filter(t => t !== src).length : 0; }
+  damagePlayer(src, p, n, combat = false) {
+    if (n <= 0 || (combat && this.noCombat === this.turnN)) return 0;
+    n += this.bonus(src, p);
+    const x = this.redirect(p); if (x) return this.damageCreature(src, x, n, combat, true);
+    const P = this.P[p]; P.life -= n; this.fx({ k: 'dmg', p, d: n, src: src.uid, combat }); this.log(`${this.name(src)} deals ${n} to ${P.name} (${P.life}).`);
+    if (combat && src.isCmd) P.cmdDmg[src.uid] = (P.cmdDmg[src.uid] || 0) + n;
+    this.dealt(src, n); this.emit('dmgPlayer', { src, p, n, combat }); return n;
+  }
+  damageCreature(src, o, n, combat = false, moved = false) {
+    if (n <= 0 || o.zone !== 'bf' || (combat && this.noCombat === this.turnN)) return 0;
+    if (!moved) { n += this.bonus(src, o.ctrl); const x = this.redirect(o.ctrl, o); if (x) return this.damageCreature(src, x, n, combat, true); }
+    o.damage += n; if (this.has(src, 'deathtouch')) o.dt = true; (o.hurtBy ||= {})[src.uid] = this.turnN;
+    this.fx({ k: 'dmg', uid: o.uid, d: n, src: src.uid, combat }); const first = o.hurtT !== this.turnN; o.hurtT = this.turnN;
+    this.dealt(src, n); this.emit('dmgCreature', { src, o, n, combat, first }); return n;
+  }
+  dealt(src, n) { if (this.has(src, 'lifelink')) this.life(src.ctrl, n); }
+
+  // ───────── events, triggers, the stack ─────────
+  emit(ev, e, watchers) {
+    const seen = new Set();
+    const chk = (o, zone, ctrl) => { if (seen.has(o.uid)) return; seen.add(o.uid); for (const t of (this.sc(o).on || [])) if (t.ev === ev && (t.zone || 'bf') === zone && (!t.if || t.if(this, { o, p: ctrl, e }))) this.pending.push({ o, inc: o.inc, p: ctrl, t, e }); };
+    if (watchers) for (const o of watchers) if (!o.phased) { const s = e.s && e.s.uid === o.uid ? e.s : null; chkDef(this, o, s, chk); }
+    for (const o of this.list()) chk(o, 'bf', o.ctrl);
+    for (const P of this.P) for (const u of P.graveyard) { const o = this.objs[u]; if ((this.sc(o).on || []).some(t => t.zone === 'gy')) chk(o, 'gy', P.i); }
+    for (const w of this.watch) if (w.ev === ev && w.turn === this.turnN && !w.done && w.if(e)) { w.done = true; this.pending.push({ o: w.src, inc: w.src.inc, p: w.p, t: w, e }); }
+    function chkDef(g, o, s, f) { f(o, 'bf', s ? s.ctrl : o.zone === 'bf' ? o.ctrl : (o.lastCtrl ?? o.owner)); }
+  }
+  /** Legal choices for one target. */
+  targets(c, tg) {
+    const p = c.p, L = [];
+    const ok = o => !(o.ctrl !== p && o.zone === 'bf' && this.has(o, 'hexproof')) && (!tg.f || tg.f(this, o, c));
+    if (tg.z === 'bf' || tg.z === 'any') for (const o of this.list()) if ((tg.z === 'bf' || this.is(o, 'Creature')) && ok(o)) L.push(o.uid);
+    if (tg.z === 'gy') for (const P of this.P) for (const u of P.graveyard) if (ok(this.objs[u])) L.push(u);
+    if (tg.z === 'pl' || tg.z === 'any') for (const P of this.P) if (!tg.pf || tg.pf(P.i, p)) L.push('p' + P.i);
+    if (tg.z === 'stack') for (const s of this.stack) if (s.kind === 'spell' && s.o !== c.o && (!tg.f || tg.f(this, s.o, c))) L.push(s.o.uid);
+    return L;
+  }
+  canTarget(c, tgs) { return (tgs || []).every(tg => (tg.min ?? 1) === 0 || this.targets(c, tg).length >= (tg.min ?? 1)); }
+  *chooseTargets(c, tgs) {
+    const out = [];
+    for (const tg of tgs || []) {
+      const from = this.targets(c, tg).filter(u => !(tg.other && out.flat().some(x => x.k === u)));
+      if (from.length < (tg.min ?? 1)) return null;
+      const ch = yield* this.pick(c.p, { from, min: tg.min ?? 1, max: tg.max ?? 1, q: `${this.short(c.o)}: ${tg.q || 'choose a target'}`, src: c.o, kind: 'target', auto: tg.z === 'pl' || !tg.opt, valid: tg.valid });
+      out.push(ch.map(u => ({ k: u, inc: this.objs[u]?.inc })));
+    }
+    return out;
+  }
+  live(c, tgs, chosen) {
+    let any = false, had = false;
+    const t = (chosen || []).map((L, i) => { const legal = new Set(this.targets(c, tgs[i])); return L.filter(x => { had = true; const o = this.objs[x.k]; const ok = legal.has(x.k) && (!o || o.inc === x.inc); if (ok) any = true; return ok; }).map(x => (x.k[0] === 'p' ? +x.k.slice(1) : this.objs[x.k])); });
+    return { t, fizz: had && !any };
+  }
+  *settle() {
+    for (;;) {
+      if (yield* this.sba()) continue;
+      if (!this.pending.length) return;
+      const L = this.pending; this.pending = []; const T = this.turn;
+      for (const x of [...L.filter(x => x.p === T), ...L.filter(x => x.p !== T)]) {
+        const c = { o: x.o, p: x.p, e: x.e, s: x.e?.s }; let tg = x.t.tg; if (typeof tg === 'function') tg = tg(this, c);
+        let ch = null; if (tg) { ch = yield* this.chooseTargets(c, tg); if (!ch) continue; }
+        this.stack.push({ kind: 'trigger', o: x.o, inc: x.inc, p: x.p, tgs: tg, ch, fn: x.t.fn, e: x.e, text: x.t.text, id: x.o.copy || x.o.id });
+        this.fx({ k: 'trigger', uid: x.o.uid, p: x.p, id: x.o.copy || x.o.id, name: this.name(x.o), text: x.t.text });
+      }
+    }
+  }
+  /** Players may respond, then the top of the stack resolves, until it is empty. */
+  *resolveAll() {
+    yield* this.settle();
+    while (this.stack.length) {
+      let acted = false;
+      const top = this.stack[this.stack.length - 1];
+      for (const p of [this.turn, 1 - this.turn]) { if (p === top.p) continue; if (yield* this.react(p, 'stack', top)) { acted = true; break; } }
+      if (acted) { yield* this.settle(); continue; }
+      yield* this.resolve(this.stack[this.stack.length - 1]); yield* this.settle();
+    }
+  }
+  *resolve(s) {
+    const at = this.stack.indexOf(s); if (at < 0) return;
+    const c = { o: s.o, p: s.p, e: s.e, s: s.e?.s, x: s.x, s2: s, inc: s.inc };
+    if (s.kind === 'spell') {
+      const sc = this.sc(s.o); let fizz = false, runs = [];
+      for (const m of s.modes || [{ tgs: s.tgs, ch: s.ch, fn: sc.fn }]) { const L = m.ch ? this.live(c, m.tgs, m.ch) : { t: [], fizz: false }; runs.push([m, L]); }
+      if (runs.some(r => r[0].ch?.flat().length) && runs.every(r => r[1].fizz || !r[0].ch?.flat().length && false)) fizz = true;
+      this.fx({ k: 'resolve', uid: s.o.uid, p: s.p, id: s.o.id, name: this.name(s.o) });
+      if (fizz) { this.log(`${this.name(s.o)} has no legal target left and does nothing.`); this.stack.splice(at, 1); s.o.zone = 'stack'; this.offStack(s, 'graveyard'); return; }
+      const y = this.ty(s.o).t;
+      if (y.some(t => ['Artifact', 'Creature', 'Enchantment', 'Land'].includes(t))) {
+        this.stack.splice(at, 1); s.o.castBy = s.p;
+        const on = this.sub(s.o, 'Aura') ? runs[0][1].t[0][0] : null;
+        yield* this.enter([s.o], s.p, { cast: true, from: s.from, on }); return;
+      }
+      for (const [m, L] of runs) if (!L.fizz) { c.t = L.t; if (m.fn) yield* m.fn(this, c); }
+      const k = this.stack.indexOf(s); if (k >= 0) this.stack.splice(k, 1);
+      if (s.o.zone === 'stack') this.offStack(s, s.exile || sc.after === 'exile' ? 'exile' : sc.after === 'library' ? 'library' : 'graveyard');
+      if (sc.after === 'library') this.shuffle(this.P[s.o.owner].library);
+      return;
+    }
+    const L = s.ch ? this.live(c, s.tgs, s.ch) : { t: [], fizz: false };
+    this.stack.splice(at, 1);
+    if (L.fizz) { this.log(`${this.name(s.o)}: no legal target left.`); return; }
+    c.t = L.t; c.same = s.o.inc === s.inc; yield* s.fn(this, c);
+  }
+  offStack(s, z) { const o = s.o; o.zone = 'limbo'; o.inc++; o.ctrl = o.owner; o.castBy = null; o.zone = z; o.entered = this.turnN; if (z === 'library') this.P[o.owner][z].unshift(o.uid); else this.P[o.owner][z].push(o.uid); }
+  *counterSpell(o) { const s = this.stack.find(x => x.kind === 'spell' && x.o === o); if (!s) return; this.stack.splice(this.stack.indexOf(s), 1); this.offStack(s, s.exile ? 'exile' : 'graveyard'); this.log(`${this.name(o)} is countered.`); this.fx({ k: 'countered', uid: o.uid, id: o.id, name: this.name(o) }); }
+
+  /** State-based actions (704). Returns true if something happened. */
+  *sba() {
+    for (const P of this.P) {
+      if (P.life <= 0) this.lose(P.i, 'is at 0 life');
+      if (P.empty) this.lose(P.i, 'has no cards left to draw');
+      for (const u in P.cmdDmg) if (P.cmdDmg[u] >= 21) this.lose(P.i, `took 21 commander damage from ${this.name(this.objs[u])}`);
+    }
+    const dead = [], go = [];
+    for (const o of this.list()) if (this.is(o, 'Creature')) { const [, t] = this.pt(o); if (t <= 0) go.push(o); else if ((o.damage >= t || (o.dt && o.damage > 0)) && !this.has(o, 'indestructible')) dead.push(o); }
+    if (go.length + dead.length) { const L = this.moveAll([...go, ...dead], 'graveyard'); this.log(`${L.map(s => s.name).join(', ')} die${L.length === 1 ? 's' : ''}.`); return true; }
+    for (const o of this.list()) {
+      if (this.sub(o, 'Aura') && (!o.on || !this.is(this.objs[o.on], 'Creature'))) { this.move(o, 'graveyard'); return true; }
+      if (o.on && this.sub(o, 'Equipment') && (!this.is(this.objs[o.on], 'Creature') || this.objs[o.on].zone !== 'bf')) { const h = this.objs[o.on]; h.atts = h.atts.filter(u => u !== o.uid); o.on = null; }
+      const sg = this.sc(o).saga; if (sg && (o.counters.lore || 0) >= sg.length && !this.stack.some(s => s.o === o) && !this.pending.some(s => s.o === o)) { this.sacrifice([o]); return true; }
+      if (this.legendary(o)) { const same = this.list(o.ctrl, x => this.legendary(x) && this.name(x) === this.name(o)); if (same.length > 1) { const [k] = yield* this.pick(o.ctrl, { from: same.map(x => x.uid), q: `You can only keep one ${this.name(o)}`, kind: 'keep' }); this.moveAll(same.filter(x => x.uid !== k), 'graveyard'); return true; } }
+    }
+    for (const P of this.P) { const c = this.objs[P.cmd]; if ((c.zone === 'graveyard' || c.zone === 'exile') && c.asked !== c.inc) { c.asked = c.inc; if (yield* this.yn(P.i, `Put ${this.short(c)} back in the command zone?`, c)) { this.move(c, 'command'); c.asked = c.inc; return true; } } }
+    return false;
+  }
+
+  // ───────── what a player can do ─────────
+  sorceryTime(p) { return p === this.turn && !this.stack.length && (this.phase === 'main1' || this.phase === 'main2'); }
+  spellCost(p, o, from) {
+    const c = cost(this.def(o).mc); if (from === 'command') c.n += 2 * this.P[p].casts;
+    let less = this.sc(o).less?.(this, p) || 0;
+    if (this.is(o, 'Creature')) less += this.have(p, 'Herald\'s Horn').filter(h => this.sub(o, h.chosen)).length;
+    if (this.hero(o)) less += this.have(p, 'Director Nick Fury').length;
+    c.n = Math.max(0, c.n - less); return c;
+  }
+  instantOk(p, o) {
+    if (this.is(o, 'Instant') || this.has(o, 'flash')) return true;
+    if (this.have(p, 'Quicksilver, Speedster').some(q => q.tapped)) return true;
+    return this.P[1 - p].cast > 0 && this.have(p, 'Captain Mar-Vell, Space-Born').length > 0;
+  }
+  castable(p, o, from) {
+    if (this.is(o, 'Land')) return false;
+    if (!this.sorceryTime(p) && !this.instantOk(p, o)) return false;
+    const sc = this.sc(o), c = { o, p };
+    if (sc.modes ? !sc.modes.some(m => this.canTarget(c, m.tg)) : !this.canTarget(c, sc.tg)) return false;
+    if (from === 'flashback') return sc.flashback.can(this, p);
+    return this.canPay(p, this.spellCost(p, o, from), { spell: o });
+  }
+  castOptions(p) {
+    const P = this.P[p], r = [];
+    const add = (u, from) => { const o = this.objs[u]; if (this.castable(p, o, from)) r.push({ k: 'cast', uid: u, from }); };
+    P.hand.forEach(u => add(u, 'hand')); P.command.forEach(u => add(u, 'command'));
+    for (const u of P.graveyard) { const s = this.sc(this.objs[u]); if (s.fromGy) add(u, 'graveyard'); if (s.flashback) add(u, 'flashback'); }
+    if (P.library.length && this.have(p, 'Mystic Forge').length) { const o = this.objs[P.library[0]]; if (this.is(o, 'Artifact') || !this.colors(o).length) add(o.uid, 'library'); }
+    return r;
+  }
+  /** Activated abilities usable now: { k: 'act', uid, ai } — ai is the index in abilities(o). */
+  abilities(o) {
+    const sc = this.sc(o), L = []; const push = (ab, via) => L.push({ ab, via });
+    if (o.zone === 'bf') {
+      for (const ab of sc.acts || []) push(ab);
+      for (const m of this.manaAbs(o)) if (m.ab.manual) push({ text: m.ab.text, mana: true, tap: m.ab.tap !== false, can: m.ab.can, fn: m.ab.fn, quiet: true }, m.via);
+      if (sc.gyAbilities) for (const u of this.P[o.ctrl].graveyard) { const x = this.objs[u]; if (this.is(x, 'Artifact')) for (const ab of this.sc(x).acts || []) if (!ab.own) push(ab, x); }
+    } else if (o.zone === 'hand' && sc.cycle) push({ text: `Cycle ${sc.cycle}`, mana: sc.cycle, cycle: true, quiet: true, fn: function* (g, c) { yield* g.draw(c.p, 1); } });
+    else if (o.zone === 'graveyard') { const un = sc.unearth || (this.ark?.[o.owner] === this.turnN && this.is(o, 'Artifact') && this.is(o, 'Creature') && this.arked?.includes(o.uid + o.inc) ? '{3}' : null); if (un) push({ text: `Unearth ${un}`, mana: un, unearth: true, sorcery: true }); }
+    return L;
+  }
+  actCost(p, o, ab, via) {
+    const c = cost(typeof ab.mana === 'string' ? ab.mana : '');
+    if (o.zone === 'graveyard' && this.cmdIn(p)) for (const _ of this.have(p, 'Convergence of Dominion')) { const m = Math.min(2, c.n); if (total(c) - m >= 1) c.n -= m; else c.n -= Math.max(0, total(c) - 1); }
+    return c;
+  }
+  canAct(p, o, { ab, via }) {
+    if (ab.sorcery && !this.sorceryTime(p)) return false;
+    if (ab.tap && (o.tapped || this.sick(o))) return false;
+    if (ab.can && !ab.can(this, o, p)) return false;
+    if (!this.canTarget({ o, p }, ab.tg)) return false;
+    const c = this.actCost(p, o, ab, via), ban = ab.tap ? new Set([o.uid]) : undefined;
+    return !total(c) || this.canPay(p, c, { ability: o }, { ban });
+  }
+  actOptions(p) {
+    const r = [], P = this.P[p];
+    for (const o of [...this.list(p), ...P.hand.map(u => this.objs[u]), ...P.graveyard.map(u => this.objs[u])]) this.abilities(o).forEach((a, ai) => { if (this.canAct(p, o, a)) r.push({ k: 'act', uid: o.uid, ai, text: a.ab.text, via: a.via?.uid, quiet: !!a.ab.quiet, win: a.ab.win }); });
+    return r;
+  }
+  mainOptions(p) {
+    const P = this.P[p], r = [];
+    if (!P.lands) for (const u of P.hand) if (this.is(this.objs[u], 'Land')) r.push({ k: 'land', uid: u });
+    r.push(...this.castOptions(p), ...this.actOptions(p));
+    for (const o of this.list(p)) for (const { ab, mi, via } of this.manaAbs(o)) if (!ab.manual && !ab.only && this.usable(o, ab)) r.push({ k: 'mana', uid: o.uid, mi, via: via?.uid });
+    if (this.phase === 'main1' && this.attackers(p).length) r.push({ k: 'attack' });
+    r.push({ k: 'end' });
+    return r;
+  }
+  /** Is it worth stopping for this option at this moment? */
+  loud(p, x, win, top) {
+    if (x.k === 'act') return x.quiet ? win === 'end' && !/Crew/.test(x.text) : (x.win || ['att', 'blk', 'end']).includes(win) || (win === 'stack' && this.hits(p, top));
+    const o = this.objs[x.uid], sc = this.sc(o);
+    if (sc.counter) return win === 'stack';
+    if (this.is(o, 'Instant')) return win === 'stack' ? this.hits(p, top) : sc.when ? sc.when.includes(win) : ['att', 'blk', 'end'].includes(win);
+    return ['end', 'att'].includes(win) && p !== this.turn;
+  }
+  hits(p, top) { return !!top && top.p !== p && ((top.ch || []).flat().concat((top.modes || []).flatMap(m => (m.ch || []).flat())).some(x => x.k === 'p' + p || this.objs[x.k]?.ctrl === p) || !!this.sc(top.o).mass); }
+  *react(p, win, top) {
+    const P = this.P[p]; if (P.skip === this.turnN) return false;
+    const L = [...this.castOptions(p), ...this.actOptions(p)]; if (!L.some(x => this.loud(p, x, win, top))) return false;
+    const o = [...L, { k: 'pass' }, { k: 'skip' }];
+    const i = yield { type: 'react', who: p, options: o, win, top: top ? { uid: top.o.uid, id: top.o.copy || top.o.id, name: this.name(top.o), text: top.text, kind: top.kind } : null, prompt: top ? `${this.P[top.p].name}: ${this.name(top.o)}. Respond?` : { bc: 'Combat begins. Anything first?', att: 'Attack declared. Respond?', blk: 'Blocks declared. Respond?', end: `End of ${this.P[this.turn].name}'s turn. Anything first?` }[win] };
+    const x = o[i]; if (x.k === 'skip') { P.skip = this.turnN; return false; } if (x.k === 'pass') return false;
+    yield* this.perform(p, x); return true;
+  }
+  *window(win) { for (const p of [this.turn, 1 - this.turn]) while (yield* this.react(p, win)) yield* this.resolveAll(); }
+  *perform(p, x) {
+    const o = this.objs[x.uid];
+    if (x.k === 'land') { this.P[p].lands++; this.log(`${this.P[p].name} plays ${this.name(o)}.`); this.fx({ k: 'land', uid: o.uid, p, id: o.id }); yield* this.enter([o], p); }
+    else if (x.k === 'cast') yield* this.cast(p, o, x.from);
+    else if (x.k === 'act') yield* this.activate(p, o, this.abilities(o)[x.ai]);
+    else if (x.k === 'mana') {
+      const m = this.manaAbs(o).find(y => y.mi === x.mi), ch = m.ab.make(this, o), i = yield* this.opt(p, `${this.short(o)}: which mana?`, ch.map(([c, n]) => `{${c}}`.repeat(n)), o), [c, n] = ch[i], b = this.landBonus(o, c);
+      yield* this.tapMana(o, m.ab); if (m.ab.pain) this.damagePlayer(o, p, m.ab.pain); this.P[p].pool[c] += n + b;
+    }
+  }
+  /** Cast a spell. free: no mana cost; life: pay this much life instead. */
+  *cast(p, o, from, { free = false, lifeCost = 0 } = {}) {
+    const P = this.P[p], sc = this.sc(o), base = this.spellCost(p, o, from), c = { o, p }, was = o.zone;
+    const s = { kind: 'spell', o, p, from: was, id: o.id, exile: from === 'flashback' };
+    const A = this.zoneArr(o); if (A) A.splice(A.indexOf(o.uid), 1);
+    o.zone = 'stack'; o.inc++; o.ctrl = p; this.stack.push(s);
+    if (was === 'graveyard' && this.is(o, 'Artifact')) this.emit('artsLeftGy', { p: o.owner });
+    if (base.x && !free && !lifeCost) { let m = 0; while (m < 60 && this.canPay(p, { ...base, n: base.n + (m + 1) * base.x }, { spell: o })) m++; s.x = yield* this.num(p, `${this.short(o)}: how much for X?`, 0, m, o); base.n += s.x * base.x; } else s.x = 0;
+    c.x = s.x;
+    if (sc.modes) {
+      const okm = sc.modes.map((m, i) => i).filter(i => this.canTarget(c, sc.modes[i].tg)), [mn, mx] = sc.pickModes || [1, 1];
+      const ch = okm.length === 1 ? okm : (yield* this.pick(p, { from: okm.map(i => '#' + i), min: mn, max: mx, q: `${this.short(o)}: choose ${mn === mx ? (mn === 1 ? 'one' : mn) : 'one or more'}`, src: o, kind: 'mode', labels: okm.map(i => sc.modes[i].text) })).map(k => +k.slice(1)).sort((a, b) => a - b);
+      s.modes = []; for (const i of ch) { const m = sc.modes[i]; s.modes.push({ fn: m.fn, tgs: m.tg, text: m.text, ch: m.tg ? yield* this.chooseTargets(c, m.tg) : null }); }
+    } else if (sc.tg) { s.tgs = sc.tg; s.ch = yield* this.chooseTargets(c, sc.tg); }
+    if (from === 'flashback') yield* sc.flashback.pay(this, p, o); else if (lifeCost) this.life(p, -lifeCost); else if (!free) yield* this.pay(p, base, { spell: o });
+    if (from === 'command') P.casts++;
+    P.cast++; const tn = [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => (x.k[0] === 'p' ? this.P[+x.k.slice(1)].name : this.name(this.objs[x.k])));
+    this.log(`${P.name} casts ${this.name(o)}${s.x ? ` (X = ${s.x})` : ''}${tn.length ? ` → ${tn.join(', ')}` : ''}.`);
+    this.fx({ k: 'cast', uid: o.uid, p, id: o.id, name: this.name(o), to: [...(s.ch || []).flat(), ...(s.modes || []).flatMap(m => (m.ch || []).flat())].map(x => x.k) });
+    this.emit('cast', { p, o });
+  }
+  *activate(p, o, { ab, via }) {
+    const c = { o, p, inc: o.inc, via };
+    if (ab.unearth) {
+      yield* this.pay(p, this.actCost(p, o, ab), { ability: o }); this.log(`${this.P[p].name} unearths ${this.name(o)}.`);
+      const inc = o.inc; this.fx({ k: 'act', uid: o.uid, p, id: o.id, name: this.name(o), text: 'Unearth' });
+      this.stack.push({ kind: 'ability', o, inc, p, id: o.id, text: 'Unearth', fn: function* (g, k) { if (o.zone === 'graveyard' && o.inc === inc) { yield* g.enter([o], p, { haste: true, unearthed: true }); const i2 = o.inc; g.delayed.push({ when: 'end', p, src: o, fn: function* (h) { if (o.zone === 'bf' && o.inc === i2) h.exile([o]); } }); } } }); return;
+    }
+    if (ab.mana === true) { if (ab.tap !== false) yield* this.tap(o); yield* ab.fn(this, c); return; }   // a mana ability doesn't use the stack
+    let x; if (ab.x) { x = c.x = yield* this.num(p, `${this.short(o)}: how much for X?`, ab.x.min || 0, ab.x.max(this, o, p), o); }
+    let ch = null; if (ab.tg) { ch = yield* this.chooseTargets(c, ab.tg); if (!ch) return; }
+    if (ab.tap) yield* this.tap(o);
+    const m = this.actCost(p, o, ab, via); if (ab.x) m.n += x; if (total(m)) yield* this.pay(p, m, { ability: o }, { keepArts: ab.x ? 1 : 0 });
+    if (ab.cost) c.paid = yield* ab.cost(this, c);
+    if (ab.cycle) this.move(o, 'graveyard');
+    if (ab.sac) this.sacrifice([o]);
+    if (ab.exileSelf) this.exile([o]);
+    this.log(`${this.P[p].name}: ${this.name(o)}, ${ab.text}.`); this.fx({ k: 'act', uid: o.uid, p, id: o.copy || o.id, name: this.name(o), text: ab.text });
+    this.stack.push({ kind: 'ability', o, inc: o.inc, p, tgs: ab.tg, ch, x, id: o.copy || o.id, text: ab.text, fn: function* (g, k) { k.paid = c.paid; k.x = x; yield* ab.fn(g, k); } });
+    if (ab.cycle && this.sc(o).onCycle) this.stack.push({ kind: 'trigger', o, inc: o.inc, p, id: o.id, text: 'When you cycle this', fn: this.sc(o).onCycle });
+  }
+  *mayPay(p, mana, q, src) { const c = cost(mana); if (!this.canPay(p, c, { ability: src })) return false; if (!(yield* this.yn(p, q, src))) return false; return yield* this.pay(p, c, { ability: src }); }
+
+  // ───────── the turn ─────────
+  *setup() {
+    this.turn = Math.floor(this.rand() * 2); this.first = this.turn; this.log(`${this.P[this.turn].name} goes first.`);
+    for (const p of [this.turn, 1 - this.turn]) {
+      const P = this.P[p]; let m = 0;
+      for (;;) {
+        for (const u of P.library.splice(0, 7)) { this.objs[u].zone = 'hand'; P.hand.push(u); }
+        if (m >= 5 || (yield { type: 'mulligan', who: p, n: m, prompt: m ? `Mulligan ${m}: keep these?${m > 1 ? ` You'll put ${m - 1} on the bottom.` : ''}` : 'Keep this hand? (the first mulligan is free)' })) break;
+        m++; for (const u of P.hand) this.objs[u].zone = 'library'; P.library.push(...P.hand); P.hand = []; this.shuffle(P.library); this.log(`${P.name} takes a mulligan.`);
+      }
+      if (m > 1) { const L = yield* this.pick(p, { from: P.hand.slice(), min: m - 1, max: m - 1, q: `Put ${m - 1} card${m > 2 ? 's' : ''} on the bottom of your library`, kind: 'bottom' }); this.moveAll(L.map(u => this.objs[u]), 'library', { bottom: true }); }
+      this.log(`${P.name} keeps ${P.hand.length} cards.`);
+    }
+  }
+  *step(when) { for (const d of this.delayed.filter(d => d.when === when && (d.notTurn == null || d.notTurn !== this.turnN))) { this.delayed.splice(this.delayed.indexOf(d), 1); this.stack.push({ kind: 'trigger', o: d.src, inc: d.src.inc, p: d.p, id: d.src.id, text: d.text || '', fn: d.fn }); } }
+  emptyPools() { for (const P of this.P) P.pool = this.noMana(); }
+  *doTurn() {
+    const T = this.turn, P = this.P[T]; this.turnN++; P.start = this.turnN; this.log(`— Turn ${this.turnN}: ${P.name} —`); this.fx({ k: 'turn', p: T });
+    for (const Q of this.P) { Q.drawn = 0; Q.cast = 0; Q.lands = 0; }
+    this.phase = 'untap'; for (const o of this.bf.map(u => this.objs[u])) if (o.ctrl === T) { if (o.phased) o.phased = false; o.tapped = false; for (const u of o.atts) this.objs[u].phased = false; }
+    this.phase = 'upkeep'; this.emit('upkeep', { p: T }); yield* this.step('upkeep'); yield* this.resolveAll(); this.emptyPools();
+    this.phase = 'draw'; if (this.turnN > 1) yield* this.draw(T, 1); yield* this.resolveAll(); this.emptyPools();
+    this.phase = 'main1'; for (const o of this.list(T)) if (this.sc(o).saga && o.since !== this.turnN) this.counters(o, 'lore', 1, T);
+    yield* this.resolveAll();
+    const how = yield* this.main(T);
+    if (how === 'attack') { yield* this.doCombat(T); this.emptyPools(); this.phase = 'main2'; yield* this.resolveAll(); yield* this.main(T); }
+    this.emptyPools(); this.phase = 'end'; this.emit('end', { p: T }); yield* this.step('end'); yield* this.resolveAll(); yield* this.window('end'); yield* this.resolveAll();
+    this.phase = 'cleanup'; const over = P.hand.length - 7; if (over > 0 && !this.list(T, o => this.sc(o).noMax).length) yield* this.discard(T, over);
+    for (const o of this.bf.map(u => this.objs[u])) { o.damage = 0; o.dt = false; o.hurtBy = null; }
+    this.mods = this.mods.filter(m => m.until === 'stay' && this.objs[m.uid].inc === m.inc); this.watch = []; for (const Q of this.P) { Q.keep = this.noMana(); Q.skip = -1; }
+    this.emptyPools(); yield* this.resolveAll(); this.turn = 1 - T;
+  }
+  *main(p) {
+    for (;;) {
+      const o = this.mainOptions(p), i = yield { type: 'main', who: p, options: o }, x = o[i];
+      if (x.k === 'end' || x.k === 'attack') return x.k;
+      yield* this.perform(p, x); yield* this.resolveAll();
+    }
+  }
+  attackers(p) { return this.crs(p).filter(o => !o.tapped && !this.sick(o)); }
+  blockers(p) { return this.crs(p).filter(o => !o.tapped); }
+  canBlock(b, a) {
+    const k = this.kw(a); if (k.has('unblockable')) return false;
+    if (k.has('flying') && !this.has(b, 'flying') && !this.has(b, 'reach')) return false;
+    const f = this.sc(a).evade; if (f && !f(this, a, b)) return false;
+    if (this.mods.some(m => m.uid === a.uid && m.inc === a.inc && m.onlyHaste) && !this.has(b, 'haste')) return false;
+    return true;
+  }
+  minBlock(a) { return this.sc(a).minBlock || (this.has(a, 'menace') ? 2 : 1); }
+  *doCombat(T) {
+    const D = 1 - T; this.phase = 'combat'; this.combat = { att: [], blk: {}, blocked: new Set(), p: T };
+    this.emit('combat', { p: T }); yield* this.resolveAll(); yield* this.window('bc');
+    const can = this.attackers(T).map(o => o.uid);
+    const L = can.length ? yield* this.pick(T, { from: can, min: 0, max: can.length, q: 'Who attacks?', kind: 'attack', auto: false }) : [];
+    if (!L.length) { this.combat = null; return; }
+    this.combat.att = L.slice(); this.P[D].attackedBy = this.turnN;
+    this.log(`${this.P[T].name} attacks with ${L.map(u => this.name(this.objs[u])).join(', ')}.`); this.fx({ k: 'attack', p: T, uids: L.slice() });
+    for (const u of L) if (!this.has(this.objs[u], 'vigilance')) yield* this.tap(this.objs[u]);
+    for (const u of L) this.emit('attack', { o: this.objs[u], p: T }); this.emit('attacks', { p: T, list: L.map(u => this.objs[u]) });
+    yield* this.resolveAll(); yield* this.window('att'); if (!this.combat.att.length) { this.combat = null; return; }
+    // blocks
+    const atk = this.combat.att.slice(), B = this.blockers(D).filter(b => atk.some(a => this.canBlock(b, this.objs[a]))).map(o => o.uid);
+    if (B.length) {
+      const legal = B.map(b => atk.map((a, i) => (this.canBlock(this.objs[b], this.objs[a]) ? i : -1)).filter(i => i >= 0)), min = atk.map(a => this.minBlock(this.objs[a]));
+      const flat = yield { type: 'block', who: D, prompt: 'Block?', from: B, atk, legal, min };
+      const ans = pairs(flat); for (const [b, a] of ans) (this.combat.blk[atk[a]] ||= []).push(B[b]);
+      if (ans.length) this.log(`${this.P[D].name} blocks: ${ans.map(([b, a]) => `${this.short(this.objs[B[b]])} → ${this.short(this.objs[atk[a]])}`).join(', ')}.`);
+      for (const a in this.combat.blk) { this.combat.blocked.add(a); this.fx({ k: 'block', uid: a, by: this.combat.blk[a].slice() }); this.emit('blocked', { o: this.objs[a], n: this.combat.blk[a].length }); }
+    }
+    yield* this.resolveAll(); yield* this.window('blk');
+    const FS = o => this.has(o, 'first strike') || this.has(o, 'double strike'), all = () => [...this.combat.att, ...Object.values(this.combat.blk).flat()].map(u => this.objs[u]);
+    const did = new Set();
+    if (all().some(FS)) { all().filter(FS).forEach(o => did.add(o.uid)); yield* this.strike(D, FS); }
+    if (this.combat) yield* this.strike(D, o => !did.has(o.uid) || this.has(o, 'double strike'));
+    this.emit('combatEnd', { p: T }); yield* this.resolveAll(); this.combat = null;
+  }
+  *strike(D, who) {
+    const hits = [], C = this.combat;
+    for (const u of C.att) {
+      const a = this.objs[u], bl = (C.blk[u] || []).map(x => this.objs[x]).filter(b => b.zone === 'bf' && !b.phased);
+      if (a.phased) continue;
+      if (who(a)) {
+        let n = Math.max(0, this.pw(a)); const T = this.has(a, 'trample'), dt = this.has(a, 'deathtouch');
+        if (!C.blocked.has(u)) hits.push([a, null, n]);
+        else {
+          const need = b => (dt ? 1 : Math.max(1, this.pt(b)[1] - b.damage)); const S = bl.slice().sort((x, y) => need(x) - need(y));
+          S.forEach((b, i) => { const last = i === S.length - 1 && !T, d = last ? n : Math.min(n, need(b)); if (d > 0) hits.push([a, b, d]); n -= d; });
+          if (T && n > 0) hits.push([a, null, n]);
+        }
+      }
+      for (const b of bl) if (who(b)) hits.push([b, a, Math.max(0, this.pw(b))]);
+    }
+    for (const [s, t, n] of hits) if (t) this.damageCreature(s, t, n, true); else this.damagePlayer(s, D, n, true);
+    yield* this.resolveAll();
+  }
+}
+
+const pairs = L => L.reduce((r, x, i) => (i % 2 ? (r[r.length - 1].push(x), r) : [...r, [x]]), []);
+function checkAnswer(a, ans) {
+  if (a.type === 'main' || a.type === 'react' || a.type === 'option') return Number.isInteger(ans) && ans >= 0 && ans < a.options.length ? '' : 'Pick one of the options.';
+  if (a.type === 'yesno' || a.type === 'mulligan') return typeof ans === 'boolean' ? '' : 'Yes or no.';
+  if (a.type === 'number') return Number.isInteger(ans) && ans >= a.min && ans <= a.max ? '' : `Pick ${a.min}–${a.max}.`;
+  if (a.type === 'pick') {
+    if (!Array.isArray(ans) || ans.length < a.min || ans.length > a.max) return a.min === a.max ? `Pick ${a.min}.` : `Pick ${a.min}–${a.max}.`;
+    if (new Set(ans).size !== ans.length || ans.some(i => !Number.isInteger(i) || i < 0 || i >= a.from.length)) return 'Invalid choice.';
+    return typeof a.valid === 'function' ? a.valid(ans.map(i => a.from[i])) || '' : '';
+  }
+  if (a.type === 'block') {
+    if (!Array.isArray(ans) || ans.length % 2 || ans.some(x => !Number.isInteger(x))) return 'That block isn\'t allowed.';
+    ans = pairs(ans); if (ans.some(x => !a.legal[x[0]]?.includes(x[1]))) return 'That block isn\'t allowed.';
+    if (new Set(ans.map(x => x[0])).size !== ans.length) return 'A creature can block only one attacker.';
+    for (let i = 0; i < a.atk.length; i++) { const n = ans.filter(x => x[1] === i).length; if (n && n < a.min[i]) return `That attacker needs ${a.min[i]} or more blockers.`; }
+    return '';
+  }
+  return 'Unknown decision.';
+}
+export { checkAnswer as checkMtgAnswer };

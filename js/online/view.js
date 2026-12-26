@@ -8,16 +8,17 @@ import { changed, removed, prefsChanged } from '../usersync.js';
 import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
+import { MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, MTG_DOC_V, savedSolo } from './mtg-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, flash, shake } from './sfx.js';
 
 const KEY = 'deckscan.online';
-const cx = (...a) => a.filter(Boolean).join(' ');
-const ls = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} } };
-const rid = n => { const a = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint32Array(n)); for (const x of r) s += a[x % a.length]; return s; };
+export const cx = (...a) => a.filter(Boolean).join(' ');
+export const ls = { get() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} } };
+export const rid = n => { const a = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const r = crypto.getRandomValues(new Uint32Array(n)); for (const x of r) s += a[x % a.length]; return s; };
 export const playLink = id => location.origin + location.pathname.replace(/index\.html$/, '') + '#play=' + id;
 export const parsePlay = hash => { const m = String(hash || '').match(/#play=([A-Za-z0-9]{12,40})/); return m ? m[1] : null; };
 const COL = { Red: '#ff4d5a', Blue: '#3d8bff', Green: '#35d07f', Yellow: '#f6e51c' };
-const recordResult = r => { const s = ls.get(); if ((s.results || []).some(x => x.id === r.id && x.res === r.res)) return; s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); changed('onlineResults', r.id); };
+export const recordResult = r => { const s = ls.get(); if ((s.results || []).some(x => x.id === r.id && x.res === r.res)) return; s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); changed('onlineResults', r.id); };
 const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
 const THEMES = [['neon', 'Your Look'], ['arasaka', 'Red'], ['rain', 'Blue'], ['badlands', 'Rust'], ['matrix', 'Green']];
 const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
@@ -56,7 +57,7 @@ const myTheme = () => ls.get().theme || 'neon';
 const myBack = () => ls.get().back || 'cp';
 let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
 const Back = ({ p, b }) => { const k = b || curBacks[p] || 'cp'; return html`<span class="ol-back" data-b=${k}><i>${GLYPH[k] || 'CP'}</i></span>`; };
-const remember = (id, patch) => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); s.games.unshift({ id, at: Date.now(), ...patch }); s.games = s.games.slice(0, 60); s.cur = id; ls.set(s); changed('onlineGames', id); };
+export const remember = (id, patch) => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); s.games.unshift({ id, at: Date.now(), ...patch }); s.games = s.games.slice(0, 60); s.cur = id; ls.set(s); changed('onlineGames', id); };
 
 function cardPid(cardId) {
   const prs = db.prByCard.get(cardId) || [];
@@ -99,31 +100,31 @@ const OIP = {
   full: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
   skip: 'M4 5l8 7-8 7zM13 5l8 7-8 7z',
 };
-const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${OIP[n]} /></svg>`;
+export const OI = ({ n, s = 20 }) => html`<svg class="ol-ic" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${OIP[n]} /></svg>`;
 /** Sideways (landscape) like Hearthstone: full screen + orientation lock, started from a tap (browsers need one).
  *  Phones only; on by default, switch in the game menu. */
-const coarse = () => matchMedia('(pointer: coarse)').matches;
-const sideOn = () => ls.get().side !== false;
+export const coarse = () => matchMedia('(pointer: coarse)').matches;
+export const sideOn = () => ls.get().side !== false;
 const landscape = () => matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
 /** PC (and big tablets held sideways): the sideways phone layout, scaled up to the whole window (23 Dec 2026;
  *  the user: "Love the phone version. Now pc"). */
 const desk = () => matchMedia('(orientation: landscape) and (min-width: 1000px) and (min-height: 600px)').matches;
-const fullOn = () => !!document.fullscreenElement;
-const toggleFull = () => { try { fullOn() ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {} };
-function goSideways(force) {
+export const fullOn = () => !!document.fullscreenElement;
+export const toggleFull = () => { try { fullOn() ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {} };
+export function goSideways(force) {
   if (!coarse() || (!force && !sideOn())) return;
   const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
 /** The turn button: sideways ⇄ upright. Locking needs full screen on Android, as for goSideways. */
-function turnScreen() {
+export function turnScreen() {
   const want = landscape() ? 'portrait' : 'landscape';
   const lock = () => screen.orientation?.lock?.(want).catch(() => {});
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
-function leaveSideways() { homeOrientation(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
+export function leaveSideways() { homeOrientation(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
 const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 /** Outside a game (23 Dec 2026; the user wanted the whole app sideways on tablets): the installed app may now turn
  *  (manifest "orientation": "any"). Tablets (shorter screen side 600+ px: Galaxy Tab, iPads) turn freely; phones
@@ -147,7 +148,7 @@ export function watchInvites() {
 const forget = id => { const s = ls.get(); s.games = (s.games || []).filter(x => x.id !== id); if (s.cur === id) delete s.cur; ls.set(s); removed('onlineGames', id); };
 /** Deletes a game for both players (moves and all). If the database won't (e.g. it's someone else's game), it's
  *  still taken off this phone's list. */
-async function deleteGame(api, id, running, after) {
+export async function deleteGame(api, id, running, after) {
   if (!confirm(running ? 'Delete this game? It ends the game for both of you and can\'t be undone.' : 'Delete this game? It can\'t be undone.')) return false;
   try { await api.deleteGame(id); } catch {}
   for (const p of api.people?.() || []) api.unInvite?.(p.uid, id).catch(() => {});
@@ -175,8 +176,9 @@ export function OnlineView() {
   if (sync.status === 'off' && !globalThis.__onlineFake) return html`<main class="page tab-online"><p class="muted">Online play needs the app's sync (Firebase), which isn't set up here.</p></main>`;
   if (!uid) return html`<main class="page tab-online"><h2>Play online</h2><p>Sign in with Google first (Settings → Sign in), so your friend's phone can find the game. They need to be signed in too.</p></main>`;
   if (gid) return html`<${GameRoom} key=${gid} api=${api} uid=${uid} gid=${gid} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} onLeave=${() => { setGid(null); history.replaceState(null, '', '#online'); }} />`;
+  if (solo?.mtg) return html`<${MtgSolo} key=${'m' + solo.n} deck=${solo.deck} resume=${solo.resume} onAgain=${d => setSolo(x => ({ mtg: true, deck: d, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
   if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} realApi=${api} onAgain=${() => setSolo(x => ({ ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
-  return html`<${Lobby} api=${api} uid=${uid} onSolo=${d => setSolo({ deck: d, n: 1 })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
+  return html`<${Lobby} api=${api} uid=${uid} onSolo=${(d, x) => setSolo({ deck: d, n: 1, ...x })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
 }
 
 /** Table look: your table (only you see it, on all your devices) and your card back (she sees it on your face-down cards). */
@@ -245,6 +247,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   // games, record or table settings arrived from another device
   useEffect(() => { const f = () => redraw(n => n + 1); addEventListener('deckscan:online-lists', f); return () => removeEventListener('deckscan:online-lists', f); }, []);
   const saved = ls.get().games || [];
+  const mtg = ls.get().lobby === 'mtg', setGame = k => { const v = ls.get(); v.lobby = k; ls.set(v); redraw(n => n + 1); }, soloGame = mtg && savedSolo();
   const delAllOver = async () => {
     const over = saved.filter(x => x.over); if (!over.length || !confirm(`Delete ${over.length} finished game${over.length > 1 ? 's' : ''}? It can't be undone.`)) return;
     for (const x of over) { try { await api.deleteGame(x.id); } catch {} forget(x.id); }
@@ -257,9 +260,9 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     setBusy(true); setPick(false);
     const id = rid(20);
     try {
-      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deckData(d)], timer: ls.get().timer || 0, backs: [myBack()] });
-      const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged();
-      remember(id, { deck: d.name, host: true }); onOpen(id);
+      await api.create(id, { ...(mtg ? { game: 'mtg' } : {}), v: mtg ? MTG_DOC_V : ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [mtg ? mtgDeckData(d) : deckData(d)], timer: ls.get().timer || 0, backs: [mtg ? myMtgBack() : myBack()] });
+      const v = ls.get(); if (!mtg) v.lastDeck = d.name; ls.set(v); prefsChanged();
+      remember(id, { deck: d.name, host: true, ...(mtg ? { game: 'mtg' } : {}) }); onOpen(id);
     } catch (e) { alert('Could not create the game: ' + e.message); }
     setBusy(false);
   };
@@ -267,31 +270,37 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     <h2>Play online</h2>
     ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
       <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
-    <p class="muted">Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.</p>
+    <div class="mg-which"><button class=${mtg ? '' : 'on'} onClick=${() => setGame('cp')}>Cyberpunk TCG</button><button class=${mtg ? 'on' : ''} onClick=${() => setGame('mtg')}>Magic</button></div>
+    <p class="muted">${mtg ? 'Magic (Commander, 40 life) for two, each on your own phone or PC. The app does all the rules. Two decks for now: Necron Dynasties and Avengers Assemble.' : 'Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.'}</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
     <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); prefsChanged(); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
-    <${Record} />
-    <${Look} api=${api} onChange=${() => redraw(n => n + 1)} />
-    <button class="btn" onClick=${() => setSpot(true)}>Cyberpunk music on Spotify</button>
+    ${mtg && html`${soloGame && html`<button class="btn" onClick=${() => { goSideways(); onSolo(null, { mtg: true, resume: true }); }}>Continue against the computer</button>`}
+      <button class="btn" onClick=${() => setSoloPick(true)}>Play against the computer</button>
+      <p class="small muted">Good for learning the decks. The game is kept on this device only.</p>`}
+    <${Record} game=${mtg ? 'mtg' : 'cp'} />
+    ${mtg ? html`<${MtgLook} onChange=${() => redraw(n => n + 1)} />` : html`<${Look} api=${api} onChange=${() => redraw(n => n + 1)} />
+    <button class="btn" onClick=${() => setSpot(true)}>Cyberpunk music on Spotify</button>`}
     ${spot && html`<${SpotifySheet} onClose=${() => setSpot(false)} />`}
-    <button class="btn" onClick=${() => setSoloPick(true)}>Solo deck test</button>
-    <p class="small muted">Play your deck alone against a practice dummy that just passes — for testing openings and combos. Nothing is saved.</p>
-    ${soloPick && html`<${DeckPick} title="Test which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d); }} onClose=${() => setSoloPick(false)} />`}
+    ${!mtg && html`<button class="btn" onClick=${() => setSoloPick(true)}>Solo deck test</button>
+    <p class="small muted">Play your deck alone against a practice dummy that just passes — for testing openings and combos. Nothing is saved.</p>`}
+    ${soloPick && mtg && html`<${MtgDeckPick} title="Play with which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d, { mtg: true }); }} onClose=${() => setSoloPick(false)} />`}
+    ${soloPick && !mtg && html`<${DeckPick} title="Test which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d); }} onClose=${() => setSoloPick(false)} />`}
     <h4>Got a link?</h4>
     <div class="row gap ol-code"><input class="grow" placeholder="Paste the game link or code" value=${code} onInput=${e => setCode(e.target.value)} onKeyDown=${e => e.key === 'Enter' && openCode(code)} />
       ${code ? html`<button class="btn primary" onClick=${() => openCode(code)}>Open</button>` : html`<button class="btn" onClick=${paste}>Paste</button>`}</div>
     ${saved.length > 0 && html`<div class="row"><h4 class="grow">Your online games</h4>${saved.some(x => x.over) && html`<button class="btn small" onClick=${delAllOver}>Delete finished</button>`}</div>
-      ${saved.map(s => html`<div class="ol-game"><button class="lib-row grow" onClick=${() => { if (!s.over) goSideways(); onOpen(s.id); }}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>
+      ${saved.map(s => html`<div class="ol-game"><button class="lib-row grow" onClick=${() => { if (!s.over) goSideways(); onOpen(s.id); }}><div class="grow left"><div class="name">${s.vs ? `vs ${s.vs}` : 'Waiting for a rival'}</div><div class="small muted">${s.game === 'mtg' ? 'Magic · ' : ''}${s.deck || ''} · ${new Date(s.at).toLocaleString()}</div></div><span class="small">${s.over ? 'Over' : 'Open ›'}</span></button>
         <button class="icon-btn" aria-label="Delete this game" onClick=${() => deleteGame(api, s.id, !s.over && !!s.vs).then(ok => ok && redraw(n => n + 1))}>Delete</button></div>`)}`}
-    ${pick && html`<${DeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
+    ${pick && mtg && html`<${MtgDeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
+    ${pick && !mtg && html`<${DeckPick} title="Play which deck?" onPick=${create} onClose=${() => setPick(false)} />`}
   </main>`;
 }
 
 /** Your online results (kept in your account, also after games are deleted): per rival, per deck, the latest few. */
-function Record() {
+function Record({ game = 'cp' }) {
   const [open, setOpen] = useState(false);
-  const res = ls.get().results || [];
+  const res = (ls.get().results || []).filter(r => (r.game || 'cp') === game);
   if (!res.length) return null;
   const tally = key => { const m = new Map(); for (const r of res) { const k = key(r); const t = m.get(k) || { W: 0, L: 0, T: 0 }; t[r.res]++; m.set(k, t); } return [...m]; };
   const wl = t => `${t.W}–${t.L}${t.T ? `–${t.T}` : ''}`;
@@ -339,26 +348,31 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
       <${InviteButtons} api=${api} uid=${uid} gid=${gid} doc=${doc} />
       <p>${api.people?.().length ? 'Or send' : 'Send'} this link. When they open it and pick a deck, the game starts here by itself.</p>
       <div class="ol-link">${playLink(gid)}</div>
-      <div class="row gap"><button class="btn primary" onClick=${() => navigator.share ? navigator.share({ text: `Play Cyberpunk TCG with me in Deckscan:\n${playLink(gid)}` }).catch(() => {}) : navigator.clipboard.writeText(playLink(gid))}>Send link</button>
+      <div class="row gap"><button class="btn primary" onClick=${() => navigator.share ? navigator.share({ text: `Play ${isMtgDoc(doc) ? 'Magic' : 'Cyberpunk TCG'} with me in Deckscan:\n${playLink(gid)}` }).catch(() => {}) : navigator.clipboard.writeText(playLink(gid))}>Send link</button>
       <button class="btn" onClick=${() => navigator.clipboard.writeText(playLink(gid))}>Copy link</button></div>
       <p class="small muted">Your deck: ${doc.decks[0]?.name}</p><button class="btn" onClick=${onLeave}>Back</button>
       <button class="btn bad" onClick=${() => deleteGame(api, gid, false, onLeave)}>Cancel this game</button></main>`;
     const join = async d => {
       goSideways();
       setJoinPick(false);
-      { const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged(); }
-      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], deckData(d)], status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0] }); api.dropInvite?.(gid).catch(() => {}); }
+      if (!isMtgDoc(doc)) { const v = ls.get(); v.lastDeck = d.name; ls.set(v); prefsChanged(); }
+      try { await api.update(gid, { uids: [doc.uids[0], uid], names: [doc.names[0], api.name()], decks: [doc.decks[0], isMtgDoc(doc) ? mtgDeckData(d) : deckData(d)], status: 'playing', started: Date.now(), backs: [doc.backs?.[0] || 'cp', isMtgDoc(doc) ? myMtgBack() : myBack()] }); remember(gid, { deck: d.name, vs: doc.names[0], ...(isMtgDoc(doc) ? { game: 'mtg' } : {}) }); api.dropInvite?.(gid).catch(() => {}); }
       catch (e) { alert('Could not join: ' + e.message); }
     };
     return html`<main class="page tab-online"><h2>${doc.names[0]} invites you to play</h2>
-      <p>Cyberpunk TCG, full rules, each on your own phone.${doc.timer ? ` Turn timer: ${TIMERS.find(t => t[0] === doc.timer)?.[1] || doc.timer + ' s'}.` : ''}</p>
+      <p>${isMtgDoc(doc) ? 'Magic (Commander)' : 'Cyberpunk TCG'}, full rules, each on your own phone.${doc.timer ? ` Turn timer: ${TIMERS.find(t => t[0] === doc.timer)?.[1] || doc.timer + ' s'}.` : ''}</p>
       ${!inApp() && html`<p class="small muted">Opened in the browser? You can play right here. In the Deckscan app it works too: Play online → paste the link.</p>`}
       <button class="btn primary big" onClick=${() => setJoinPick(true)}>Pick a deck and join</button>
       <button class="btn" onClick=${onLeave}>Not now</button>
-      ${joinPick && html`<${DeckPick} title="Join with which deck?" onPick=${join} onClose=${() => setJoinPick(false)} />`}</main>`;
+      ${joinPick && isMtgDoc(doc) && html`<${MtgDeckPick} title="Join with which deck?" onPick=${join} onClose=${() => setJoinPick(false)} />`}
+      ${joinPick && !isMtgDoc(doc) && html`<${DeckPick} title="Join with which deck?" onPick=${join} onClose=${() => setJoinPick(false)} />`}</main>`;
   }
   if (me < 0) { return html`<main class="page tab-online"><p>This game already started between ${doc.names.join(' and ')}.</p><button class="btn" onClick=${onLeave}>Back</button></main>`; }
-  if (doc.v !== ENGINE_V && doc.v !== 2) return html`<main class="page tab-online"><p>This game was made with a ${doc.v > ENGINE_V ? 'newer' : 'older'} version of the app. ${doc.v > ENGINE_V ? 'Close and reopen the app to update, then open it again.' : "It can't be continued."}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
+  if (isMtgDoc(doc) && doc.v === MTG_DOC_V) {
+    if (doc.decks.some(d => !d.commander)) return html`<main class="page tab-online"><p>${doc.names[1]} joined with an older version of the app, so there is no Magic deck. Ask them to close and reopen Deckscan, then start a new game.</p><button class="btn" onClick=${onLeave}>Back</button><button class="btn bad" onClick=${() => deleteGame(api, gid, false, onLeave)}>Delete this game</button></main>`;
+    return html`<${MtgTable} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} link=${link} onOpen=${onOpen} onLeave=${onLeave} />`;
+  }
+  if (isMtgDoc(doc) || (doc.v !== ENGINE_V && doc.v !== 2)) return html`<main class="page tab-online"><p>This game was made with a ${doc.v > (isMtgDoc(doc) ? MTG_DOC_V : ENGINE_V) ? 'newer' : 'older'} version of the app. ${doc.v > (isMtgDoc(doc) ? MTG_DOC_V : ENGINE_V) ? 'Close and reopen the app to update, then open it again.' : "It can't be continued."}</p><button class="btn" onClick=${onLeave}>Back</button></main>`;
   return html`<${Table} api=${api} uid=${uid} gid=${gid} doc=${doc} acts=${acts} me=${me} link=${link} onOpen=${onOpen} onLeave=${onLeave} />`;
 }
 
@@ -369,7 +383,7 @@ function InviteButtons({ api, uid, gid, doc }) {
   if (!people.length) return null;
   const send = async p => {
     setSent(x => ({ ...x, [p.uid]: 'sending' }));
-    try { await api.invite(p.uid, gid, { from: uid, name: doc.names[0], gid, deck: doc.decks[0]?.name || '', at: Date.now() }); setSent(x => ({ ...x, [p.uid]: 'ok' })); }
+    try { await api.invite(p.uid, gid, { from: uid, name: doc.names[0], gid, deck: (isMtgDoc(doc) ? 'Magic, ' : '') + (doc.decks[0]?.name || ''), at: Date.now() }); setSent(x => ({ ...x, [p.uid]: 'ok' })); }
     catch (e) { setSent(x => ({ ...x, [p.uid]: null })); alert('Could not send the invite: ' + e.message); }
   };
   return html`<div class="ol-invites">${people.map(p => html`<button class=${cx('btn big', sent[p.uid] === 'ok' ? '' : 'primary')} disabled=${!!sent[p.uid]} onClick=${() => send(p)}>${sent[p.uid] === 'ok' ? `Invited ${p.name}, it pops up in their app` : sent[p.uid] ? 'Sending…' : `Invite ${p.name}`}</button>`)}</div>`;
@@ -383,14 +397,14 @@ function InviteButtons({ api, uid, gid, doc }) {
  *  the game's seed, so doing the same thing again gives the same result. */
 const isUndo = a => a && a.ans && typeof a.ans === 'object' && !Array.isArray(a.ans) && a.ans.undo != null;
 function standing(list) { const out = []; for (const a of list) { if (isUndo(a)) out.length = Math.min(out.length, a.ans.undo); else out.push(a); } return out; }
-function useGame(doc, acts, me) {
+export function useGame(doc, acts, me, make) {
   const ref = useRef(null);
   const timer = useRef(null);
   const skipNow = useRef(false), stepRef = useRef(null);
   const [, bump] = useState(0);
   const lib = useMemo(() => ({ cards: db.cardById, scripts: SCRIPTS }), []);
   useEffect(() => {
-    const fresh = () => ({ g: new Game({ v: doc.v, seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) }, lib), n: 0, err: null, warm: false, kinds: [], marks: [] });
+    const fresh = () => ({ g: make ? make(doc) : new Game({ v: doc.v, seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) }, lib), n: 0, err: null, warm: false, kinds: [], marks: [] });
     // one standing move: check it, play it, remember what kind of move it was (for Undo) and when (for the log)
     const apply = (st, a, i) => {
       if (doc.uids[a.who ?? a.concede] !== a.by) return 'A move came from the wrong player.';
@@ -461,7 +475,7 @@ const fromKey = x => (typeof x === 'string' ? x : x && x.t === 'gigs' ? `gigs-${
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The board sits fixed under the app's top bar and fills the rest of the screen (no page scrolling). */
-function useBoardBox() {
+export function useBoardBox() {
   const [box, setBox] = useState(null);
   useEffect(() => {
     const f = () => {
@@ -1131,7 +1145,7 @@ function BigCard({ id }) {
 }
 
 /** Rematch: your deck again, the other player gets an invite; if they asked first, join theirs. */
-function Rematch({ api, uid, gid, doc, me, onOpen }) {
+export function Rematch({ api, uid, gid, doc, me, onOpen }) {
   const [inv, setInv] = useState(invites.list);
   useEffect(() => invites.on(setInv), []);
   const [busy, setBusy] = useState(false);
@@ -1142,8 +1156,8 @@ function Rematch({ api, uid, gid, doc, me, onOpen }) {
     goSideways(); setBusy(true);
     const id = rid(20), deck = doc.decks[me];
     try {
-      await api.create(id, { v: ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deck], timer: doc.timer || 0, rematchOf: gid, backs: [myBack()] });
-      remember(id, { deck: deck.name, host: true });
+      await api.create(id, { ...(isMtgDoc(doc) ? { game: 'mtg' } : {}), v: isMtgDoc(doc) ? MTG_DOC_V : ENGINE_V, seed: rid(16), created: Date.now(), status: 'open', uids: [uid], names: [api.name()], decks: [deck], timer: doc.timer || 0, rematchOf: gid, backs: [isMtgDoc(doc) ? myMtgBack() : myBack()] });
+      remember(id, { deck: deck.name, host: true, ...(isMtgDoc(doc) ? { game: 'mtg' } : {}) });
       await api.invite(doc.uids[rv], id, { from: uid, name: api.name(), gid: id, deck: deck.name, at: Date.now(), rematchOf: gid }).catch(() => {});
       onOpen(id);
     } catch (e) { alert('Could not start the rematch: ' + e.message); setBusy(false); }
