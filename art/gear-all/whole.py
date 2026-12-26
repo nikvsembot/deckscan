@@ -50,9 +50,9 @@ def pan(o,n,cx,cy,w,fl=False,own=.6,br=1.5):
 def rippler(n,o,c):
     o=one(glow(o,(.9,.9,.25),16,.5),'rippler',(575,640),(715,70),seed=3,own=.5,br=1.5); o=pan(o,'ripA',-128,210,235); o=pan(o,'ripC',-95,590,130); return over(pan(o,'ripB',-128,420,235),c)
 def berserk(n,o,c):
-    p,a,b,_=Q['berserk']; hp=int(p.shape[0]*.58); p=p[:hp].copy(); p[...,3]*=ss(hp,hp*.9,np.arange(hp))[:,None]; o=glow(o,(.95,.9,.4),24,.8)
+    p,a,b,_=Q['berserk']; hp=int(p.shape[0]*.74); p=p[:hp].copy(); g=p[...,:3].mean(2); ln=np.clip((g-G(g,16))*2.6,0,1); red=ss(.12,.35,p[...,2]-p[...,1])[...,None]; q=(np.clip(.13+.42*(g-.30)+ln*1.15,0,1))[...,None]*V(1.,.95,.62)*(1-red)+red*V(.15,.12,1.); p=np.dstack([q,p[...,3]*ss(hp,hp*.86,np.arange(hp))[:,None]]); o=glow(o,(.95,.9,.4),20,.7); sy=800/hp; sx=sy*.60
     for s in(0,1):
-        f=mirp if s else (lambda q:q); o=hol(o,p,simil(a,(b[0],hp),X(*f((-62,110))),X(*f((-66,730))),bool(s)),seed=3+s,own=.35,br=1.45)
+        cx=OX+(646 if s else -60); M=np.float32([[-sx if s else sx,0,cx+(a[0]*sx if s else -a[0]*sx)],[0,sy,OY+5]]); w=warp(p,M,(CW,CH)); al=w[...,3:]; k=(.82+.18*((YY%4)<2))[...,None]; e=np.clip(w[...,3]-cv2.erode(w[...,3],np.ones((4,4))),0,1); o=o*(1-al)+w[...,:3]*k*al*1.25; hi=ss(.45,.95,w[...,:3].max(2))*w[...,3]; o=scr(o,(e*.8)[...,None]*V(1.,.95,.6)+(G(e,5)*1.0+G(hi,7)*.6)[...,None]*V(1.,.88,.30))
     return over(o,c)
 def adren(n,o,c):
     f=c*CA[...,None]; b=cv2.blur(cv2.blur(f,(361,1)),(241,3)); w=cv2.blur(cv2.blur(CA,(361,1)),(241,3)); l=(b@V(.3,.4,.3)); rng=np.random.default_rng(4); st=G(np.repeat(rng.random((CH,1)).astype(np.float32),CW,1),1.6); st=ss(.42,.62,st); d=np.clip((np.abs(XX-CW/2)-250)/250,0,1); k=w*(.5+1.5*st)*(1-.35*d); o=scr(o,(k[...,None]*V(.10,.10,1.)*1.0+(l*st*1.1)[...,None]*V(.3,.5,1.))); o=glow(o,(.05,.12,1.),14,1.2); return over(glow(o,(.3,.6,1.),5,.7),c)
