@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Gear lab</title>
+<style>body{margin:0;background:#111;color:#ddd;font:12px system-ui}#g{display:flex;flex-wrap:wrap}.c{position:relative;width:var(--w)}.c img{width:100%;display:block}.c span{position:absolute;left:0;top:0;background:#000c;padding:1px 4px}</style><div id="g"></div>
+<script type="module">
+// Test page: shows card pictures side by side. ?t=Unit&from=0&n=12&w=200  or  ?ids=a,b
+const q=new URLSearchParams(location.search),D=(await (await fetch('data/cards.json')).json()).cards;
+const L=q.get('ids')?q.get('ids').split(',').map(i=>D.find(c=>c.id===i)):D.filter(c=>c.t===(q.get('t')||'Unit')).slice(+q.get('from')||0,(+q.get('from')||0)+(+q.get('n')||12));
+g.style.setProperty('--w',(q.get('w')||200)+'px');let ok=0,cors=0;
+await Promise.all(L.map(async(c,i)=>{const b=document.createElement('div');b.className='c';b.style.order=i;b.innerHTML='<img><span>'+c.id+'</span>';g.append(b);
+ try{const j=await(await fetch('https://api.netdeck.gg/api/cards/cyberpunk/'+encodeURIComponent(c.id))).json();const p=j.printings.find(p=>p.set.code==='welcometonightcityretail')||j.printings[0];const im=b.querySelector('img');if(q.get('nolabel'))b.querySelector('span').remove();im.src=p.image_url;await im.decode();ok++;
+ try{const k=new Image;k.crossOrigin='anonymous';k.src=p.image_url+'&x=1';await k.decode();const x=document.createElement('canvas');x.width=x.height=2;const t=x.getContext('2d');t.drawImage(k,0,0,2,2);t.getImageData(0,0,1,1);cors++}catch{}}catch(e){b.append(' '+e.message)}}));
+document.title=`done ${ok}/${L.length} cors ${cors}`;
+</script>
