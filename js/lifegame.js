@@ -126,11 +126,15 @@ function reminder(g) {
   if (has(g, p, 'monarch')) out.push('monarch: draw at end');
   return out.join(' · ');
 }
+/** Who's next: to the left, past players who are out. */
+function nextUp(g) {
+  const n = g.players.length; let q = g.turn;
+  for (let i = 0; i < n; i++) { q = (q + 1) % n; if (!outWhy(g, q)) break; }
+  return q;
+}
 function nextTurn() {
   act(g => {
-    const n = g.players.length, seat = p => (p - g.first + n) % n;
-    let q = g.turn;
-    for (let i = 0; i < n; i++) { q = (q + 1) % n; if (!outWhy(g, q)) break; }
+    const n = g.players.length, seat = p => (p - g.first + n) % n, q = nextUp(g);
     if (seat(q) <= seat(g.turn)) g.round++;
     g.turn = q; g.turns++;
   });
@@ -562,13 +566,13 @@ export function LifeView() {
         <button class="g-round-btn" aria-label="Game menu" onClick=${() => setMenu(true)}>≡</button>
         <div class="g-mid-text" aria-live="polite">${voice
           ? html`<div class=${'lg-voice' + (voice.err ? ' err' : '')}>${voice.listening ? `🎤 ${voice.heard || 'Listening… say e.g. “Anna minus 5”'}` : voice.msg || voice.err}</div>`
-          : html`<div class="g-round">Round ${g.round}${g.day ? html` · <${Ico} n=${g.day} />${g.day === 'day' ? 'Day' : 'Night'}` : ''} · <span style=${`color:${tc}`}>${nm(g, g.turn)}</span>’s turn</div>
-          <div class="g-hint">${g.turns === 1 && g.firstRandom ? `🎲 ${nm(g, g.turn)} goes first (random pick)` : reminder(g) ? reminder(g) : voiceOK() ? 'Hold − / + for 10 · 🎤 say “Anna minus 5”' : 'Hold − / + for 10 · ⏭ next turn'}</div>`}
+          : html`<div class="g-round">Round ${g.round}${g.day ? html` <span title=${g.day === 'day' ? 'Day' : 'Night'}><${Ico} n=${g.day} /></span>` : ''} <span class="lg-who" style=${`color:${tc}`}>${nm(g, g.turn)}’s turn</span></div>
+          <div class="g-hint">${g.turns === 1 && g.firstRandom ? `🎲 ${nm(g, g.turn)} goes first (random pick)` : reminder(g) ? reminder(g) : voiceOK() ? 'Hold − / + for 10' : 'Hold − / + for 10'}</div>`}
         </div>
         <${MicButton} cls="g-round-btn lg-mic" label="Say a life change, e.g. Anna minus 5" showHeard=${false}
           onState=${(on, t) => setVoice(on ? { listening: true, heard: t } : v => v)} onHeard=${heard} onError=${e => setVoice({ err: '🎤 ' + e })} />
-        <button class="g-round-btn" aria-label="Next turn" onClick=${nextTurn}>⏭</button>
         <button class="g-round-btn" aria-label="Undo" disabled=${!saved.undo.length} onClick=${undo}>↶</button>
+        <button class="lg-next" style=${`--nc:${tc}`} aria-label=${`Next turn: ${nm(g, nextUp(g))}`} onClick=${nextTurn}><b>Next turn</b><small>${nm(g, nextUp(g))} ›</small></button>
       </div>
     </div>
     ${g.winner && html`<${WinOverlay} g=${g} onRematch=${rematch} onNew=${() => setSetup(true)}

@@ -651,6 +651,11 @@ main.tab-scan .joined-bar { flex: none; }
 .lg-board.n4 { grid-template-columns: 1fr 1fr; grid-template-areas: "a d" "m m" "b c"; }
 .lg-mid { grid-area: m; padding: 0 4px; gap: 6px; }
 .lg-mid .g-round-btn { width: 44px; height: 44px; }
+.lg-who { display: inline-block; }
+/* the next turn button: solid, in the colour of the player whose turn it is */
+.lg-next { flex: none; width: 92px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 12px; background: var(--nc, var(--acc)); color: #0b0c0f; font: inherit; line-height: 1.15; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.lg-next b { font-size: 15px; font-weight: 900; white-space: nowrap; } .lg-next small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 700; } .lg-next:active { transform: scale(.96); }
+@media (min-width: 700px) { .lg-next { width: 150px; min-height: 58px; } .lg-next b { font-size: 19px; } .lg-next small { font-size: 14px; } }
 .lg-cell { position: relative; min-width: 0; min-height: 0; container-type: size; }
 .lg-p { position: absolute; left: 50%; top: 50%; width: 100cqw; height: 100cqh; transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
   container-type: size; border: 2px solid color-mix(in srgb, var(--pc) 40%, var(--line)); border-radius: 14px; overflow: hidden;
@@ -739,7 +744,7 @@ main.tab-scan .joined-bar { flex: none; }
 .cam-say.stuck .btn { background: #ffd23f; color: #1a1400; border-color: #ffd23f; font-weight: 800; min-height: 48px; font-size: 16px; }
 .lg-voice { font-weight: 800; font-size: 14px; line-height: 1.25; } .lg-voice.err { color: #ff8b8b; font-weight: 700; font-size: 12.5px; }
 .lg-mic.on { background: #ff6b6b; color: #1a0000; }
-@media (max-width: 360px) { .lg-mid .g-round-btn { width: 38px; height: 38px; font-size: 18px; } .lg-mid { gap: 4px; } }
+@media (max-width: 360px) { .lg-mid .g-round-btn { width: 38px; height: 38px; font-size: 18px; } .lg-mid { gap: 4px; } .lg-next { width: 80px; min-height: 46px; } .lg-next b { font-size: 13.5px; } }
 
 /* ---------------------------------------------------------------- where the copies are */
 .places .pl-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
