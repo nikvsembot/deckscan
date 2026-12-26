@@ -1,7 +1,8 @@
 import sys; sys.path.insert(0,'.')
 import fit
 from fit import *
-OX,OY=270,190; CW,CH=586+2*OX,818+OY+150
+import os as _os
+OX,OY,_B=(250,270,400) if _os.environ.get("KIT") else (270,190,150); CW,CH=586+2*OX,818+OY+_B
 fit.W,fit.H=CW,CH; fit.yy,fit.xx=np.mgrid[0:CH,0:CW].astype(np.float32); YY,XX=fit.yy,fit.xx
 A=np.zeros((818,586),np.float32); r=30
 cv2.rectangle(A,(r,3),(585-r,814),1,-1); cv2.rectangle(A,(3,r),(582,817-r),1,-1)
