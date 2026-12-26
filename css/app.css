@@ -1563,3 +1563,9 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 
 /* four icons (menu, Undo, turn, Refresh) beside End turn */
 .ol-board[data-land]:not([data-desk]) .ol-tools { flex-wrap: wrap; }
+
+/* stats per deck */
+.ol-stat-deck { border-top: 1px solid var(--line); padding: 10px 0; } .ol-stat-deck .row { gap: 8px; align-items: baseline; }
+.ol-stat-bar { height: 5px; background: color-mix(in srgb, var(--bad) 45%, var(--bg)); margin: 5px 0 6px; } .ol-stat-bar i { display: block; height: 100%; background: var(--acc); }
+.ol-stat-vs { padding: 2px 0; } .ol-stat-top { display: grid; align-items: start; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 8px; } .ol-stat-top button { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; } .ol-stat-top .ol-pic, .ol-stat-top .mg-pic { width: 100%; max-width: 92px; position: relative; margin-bottom: 4px; height: auto; aspect-ratio: 63 / 88; border-radius: 5px; overflow: hidden; }
+.ol-vsrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

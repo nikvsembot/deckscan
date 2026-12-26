@@ -11,7 +11,7 @@ import { SCRIPTS } from './mtg-cards-40k.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
-import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame } from './view.js';
+import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts } from './view.js';
 
 /** In the game's document: 100 + the engine's version, so an app from before Magic says "close and reopen to update". */
 export const MTG_DOC_V = 100 + MTG_V;
@@ -208,6 +208,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const mode = box?.desk ? 'W' : box?.land ? 'S' : 'P';
   useMoves(rootRef, g, g && box && sizes ? `${st.n}|${g.seq}|${g.fxs.length}|${mode}|${Math.round(sizes[0].w)}` : null);
   const over = g?.winner != null, sawEnd = useRef(null);
+  if (sawEnd.current === null && g) sawEnd.current = over;
   useEffect(() => { if (bg === 'own') loadOwn().then(u => (u ? setOwn(u) : setBg('split'))); }, [bg]);
   useEffect(() => { loadTexts('mtg').then(() => tick(n => n + 1)); loadExplain('mtg').then(() => tick(n => n + 1)); startMusic('fantasy'); return () => stopMusic(); }, []);
   useEffect(() => {
@@ -215,7 +216,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     if (sawEnd.current === null && g) sawEnd.current = over;
     if (!over || !g) return;
     const res = g.winner === me ? 'W' : 'L';
-    if (!solo) recordResult({ id: gid, game: 'mtg', at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN });
+    if (!solo || sawEnd.current === false) recordResult({ id: solo ? 'mtg-' + doc.seed : gid, ...(solo ? { ai: 1 } : {}), game: 'mtg', at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN, ...gameFacts(g, me) });
     if (!sawEnd.current) { sawEnd.current = true; stopMusic(); setTimeout(() => { sfx(res === 'W' ? 'mwin' : 'out'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); say(res === 'W' ? 'Victory!' : 'Defeat.', { urgent: true }); if (res === 'W') confetti(['#f1ead8', '#d5b968', '#88bd92', '#8fbfe0', '#e08f74']); }, 400); }
   }, [over]);
   useEffect(() => { if (!doc.timer) return; const t = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(t); }, [doc.timer]);

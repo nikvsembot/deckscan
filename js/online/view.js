@@ -8,7 +8,8 @@ import { changed, removed, prefsChanged } from '../usersync.js';
 import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
-import { MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, mtgDocOk, MTG_DOC_V, savedSolo } from './mtg-view.js';
+import { answerSoon } from './cp-bot.js';
+import { MPic, MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, mtgDocOk, MTG_DOC_V, savedSolo } from './mtg-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, flash, shake } from './sfx.js';
 
 const KEY = 'deckscan.online';
@@ -192,7 +193,7 @@ export function OnlineView() {
   if (!uid) return html`<main class="page tab-online"><h2>Play online</h2><p>Sign in with Google first (Settings → Sign in), so your friend's phone can find the game. They need to be signed in too.</p></main>`;
   if (gid) return html`<${GameRoom} key=${gid} api=${api} uid=${uid} gid=${gid} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} onLeave=${() => { setGid(null); history.replaceState(null, '', '#online'); }} />`;
   if (solo?.mtg) return html`<${MtgSolo} key=${'m' + solo.n} deck=${solo.deck} resume=${solo.resume} onAgain=${d => setSolo(x => ({ mtg: true, deck: d, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
-  if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} realApi=${api} onAgain=${() => setSolo(x => ({ ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
+  if (solo) return html`<${SoloRoom} key=${solo.n} deck=${solo.deck} foe=${solo.foe} resume=${solo.resume} realApi=${api} onAgain=${doc => setSolo(x => (doc.bot ? { deck: doc.decks[0], foe: doc.decks[1], n: x.n + 1 } : { ...x, n: x.n + 1 }))} onLeave=${() => { setSolo(null); leaveSideways(); }} />`;
   return html`<${Lobby} api=${api} uid=${uid} onSolo=${(d, x) => setSolo({ deck: d, n: 1, ...x })} onOpen=${id => { setGid(id); history.replaceState(null, '', '#online'); }} />`;
 }
 
@@ -228,24 +229,29 @@ function Look({ api, onChange }) {
 }
 
 /** Solo deck test: your deck against a practice dummy (same deck) that always passes. Runs on this phone only. */
-function SoloRoom({ deck, realApi, onAgain, onLeave }) {
-  const [acts, setActs] = useState([]);
-  const doc = useMemo(() => ({ v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Practice dummy'], decks: [deckData(deck), deckData(deck)], timer: 0, backs: [myBack(), 'cp'], solo: true }), []);
+const CP_SOLO = 'deckscan.cpSolo';
+const savedCp = () => { try { const x = JSON.parse(localStorage.getItem(CP_SOLO) || 'null'); return x?.doc?.v === ENGINE_V ? x : null; } catch { return null; } };
+function SoloRoom({ deck, foe, resume, realApi, onAgain, onLeave }) {
+  const kept = useMemo(() => (resume ? savedCp() : null), []);
+  const [acts, setActs] = useState(kept?.acts || []);
+  const doc = useMemo(() => kept?.doc || (foe ? { v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Computer'], decks: [deckData(deck), deckData(foe)], timer: 0, backs: [myBack(), 'arasaka'], solo: true, bot: true } : { v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Practice dummy'], decks: [deckData(deck), deckData(deck)], timer: 0, backs: [myBack(), 'cp'], solo: true }), []);
+  useEffect(() => { if (doc.bot) try { localStorage.setItem(CP_SOLO, JSON.stringify({ doc, acts })); } catch {} }, [acts.length]);
   const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], getMat: u => (u === 'solo-me' && realApi?.getMat ? loadMat(realApi, realApi.uid()) : Promise.resolve(null)), update: async () => {}, deleteGame: async () => {}, invite: async () => {},
     push: async (id, n, data) => setActs(a => (a.length === n ? [...a, { id: String(n).padStart(6, '0'), ...data }] : a)) }), []);
-  return html`<${Table} api=${api} uid="solo-me" gid="solo" doc=${doc} acts=${acts} me=${0} link="ok" onAgain=${onAgain} onOpen=${() => {}} onLeave=${onLeave} />`;
+  return html`<${Table} api=${api} uid="solo-me" gid="solo" doc=${doc} acts=${acts} me=${0} link="ok" onAgain=${() => onAgain(doc)} onOpen=${() => {}} onLeave=${() => { if (doc.bot && acts.some(a => a.concede != null)) localStorage.removeItem(CP_SOLO); onLeave(); }} />`;
 }
 
 function deckData(d) { return { name: d.name, legends: [...(d.legends || [])], main: { ...d.main } }; }
 function legalDecks() {
   return Object.values(store.state.decks).filter(d => d.game === 'cyberpunk').map(d => ({ d, ok: checkDeck(d).checks.every(c => c.ok || /tournament/i.test(c.text)) })).sort((a, b) => b.ok - a.ok || a.d.name.localeCompare(b.d.name));
 }
-function DeckPick({ title, onPick, onClose }) {
+function DeckPick({ title, onPick, onClose, extra }) {
   const last = ls.get().lastDeck;
   const list = legalDecks().sort((a, b) => (b.d.name === last) - (a.d.name === last));
   return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet">
     <div class="sheet-head"><b class="grow">${title}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
     ${!list.length && html`<p class="muted">You have no Cyberpunk decks yet. Make one in Decks first.</p>`}
+    ${extra && html`<button class="ol-deck" onClick=${extra.go}><b>${extra.t}</b><span class="small muted">${extra.s}</span></button>`}
     ${list.map(({ d, ok }) => html`<button class=${cx('ol-deck', !ok && 'bad')} disabled=${!ok} onClick=${() => onPick(d)}><b>${d.name}${d.name === last ? html` <span class="small ol-last">· last used</span>` : ''}</b><span class="small muted">${ok ? `${Object.values(d.main).reduce((a, b) => a + b, 0)} cards` : 'not a legal deck (needs 3 Legends + 40–50 cards)'}</span></button>`)}
   </div></div>`;
 }
@@ -254,6 +260,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   const [pick, setPick] = useState(false);
   const [soloPick, setSoloPick] = useState(false);
   const [spot, setSpot] = useState(false);
+  const [vsPick, setVsPick] = useState(null);   // against the computer: true = my deck, then { deck } = the computer's
   const [busy, setBusy] = useState(false);
   const [inv, setInv] = useState(invites.list);
   useEffect(() => invites.on(setInv), []);
@@ -262,7 +269,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   // games, record or table settings arrived from another device
   useEffect(() => { const f = () => redraw(n => n + 1); addEventListener('deckscan:online-lists', f); return () => removeEventListener('deckscan:online-lists', f); }, []);
   const saved = ls.get().games || [];
-  const mtg = ls.get().lobby === 'mtg', setGame = k => { const v = ls.get(); v.lobby = k; ls.set(v); redraw(n => n + 1); }, soloGame = mtg && savedSolo();
+  const mtg = ls.get().lobby === 'mtg', setGame = k => { const v = ls.get(); v.lobby = k; ls.set(v); redraw(n => n + 1); }, soloGame = mtg ? savedSolo() : savedCp();
   const delAllOver = async () => {
     const over = saved.filter(x => x.over); if (!over.length || !confirm(`Delete ${over.length} finished game${over.length > 1 ? 's' : ''}? It can't be undone.`)) return;
     for (const x of over) { try { await api.deleteGame(x.id); } catch {} forget(x.id); }
@@ -297,6 +304,11 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     ${mtg ? html`<${MtgLook} onChange=${() => redraw(n => n + 1)} />` : html`<${Look} api=${api} onChange=${() => redraw(n => n + 1)} />
     <button class="btn" onClick=${() => setSpot(true)}>Cyberpunk music on Spotify</button>`}
     ${spot && html`<${SpotifySheet} onClose=${() => setSpot(false)} />`}
+    ${!mtg && html`<div class="ol-vsrow">${soloGame && html`<button class="btn primary" onClick=${() => { goSideways(); onSolo(null, { resume: true }); }}>Continue against the computer</button>`}
+      <button class="btn" onClick=${() => setVsPick(true)}>Play against the computer</button></div>
+      <p class="small muted">It plays by itself and tries to win. You pick both decks. The game is kept on this device only.</p>
+      ${vsPick === true && html`<${DeckPick} title="Your deck" onPick=${d => setVsPick({ deck: d })} onClose=${() => setVsPick(null)} />`}
+      ${vsPick?.deck && html`<${DeckPick} title="The computer's deck" extra=${{ t: 'Surprise me', s: 'one of your other decks', go: () => { const L = legalDecks().filter(x => x.ok && x.d.name !== vsPick.deck.name), f = (L[Math.floor(Math.random() * L.length)] || { d: vsPick.deck }).d; setVsPick(null); goSideways(); onSolo(vsPick.deck, { foe: f }); } }} onPick=${f => { const d = vsPick.deck; setVsPick(null); goSideways(); onSolo(d, { foe: f }); }} onClose=${() => setVsPick(null)} />`}`}
     ${!mtg && html`<button class="btn" onClick=${() => setSoloPick(true)}>Solo deck test</button>
     <p class="small muted">Play your deck alone against a practice dummy that just passes — for testing openings and combos. Nothing is saved.</p>`}
     ${soloPick && mtg && html`<${MtgDeckPick} title="Play with which deck?" onPick=${d => { setSoloPick(false); goSideways(); onSolo(d, { mtg: true }); }} onClose=${() => setSoloPick(false)} />`}
@@ -312,20 +324,41 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   </main>`;
 }
 
+/** What the stats need from a finished game: who started, and the three cards that did the most.
+ *  Cyberpunk: Gigs stolen + fights won. Magic: damage to the rival. */
+export function gameFacts(g, me) {
+  const m = new Map(), add = (u, n) => { const o = g.objs[u]; if (o && !o.tok) m.set(o.id, (m.get(o.id) || 0) + n); };
+  for (const f of g.fxs) {
+    if (f.k === 'steal' && f.p === me) add(f.uid, 1);
+    else if (f.k === 'fight') { const w = f.aWins ? f.a : f.dWins ? f.d : null; if (w && g.objs[w].owner === me) add(w, 1); }
+    else if (f.k === 'dmg' && f.p === 1 - me && g.objs[f.src]?.owner === me) add(f.src, f.d);
+  }
+  return { first: g.fxs.find(f => f.k === 'turn')?.p === me ? 1 : 0, top: [...m].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => ({ id, n })) };
+}
 /** Your online results (kept in your account, also after games are deleted): per rival, per deck, the latest few. */
 function Record({ game = 'cp' }) {
   const [open, setOpen] = useState(false);
-  const res = (ls.get().results || []).filter(r => (r.game || 'cp') === game);
-  if (!res.length) return null;
-  const tally = key => { const m = new Map(); for (const r of res) { const k = key(r); const t = m.get(k) || { W: 0, L: 0, T: 0 }; t[r.res]++; m.set(k, t); } return [...m]; };
-  const wl = t => `${t.W}–${t.L}${t.T ? `–${t.T}` : ''}`;
+  const every = (ls.get().results || []).filter(r => (r.game || 'cp') === game), res = every.filter(r => !r.ai), ai = every.filter(r => r.ai);
+  if (!every.length) return null;
+  const sum = L => { const t = { W: 0, L: 0, T: 0 }; for (const r of L) t[r.res]++; return t; }, wl = L => { const t = sum(L); return `${t.W}–${t.L}${t.T ? `–${t.T}` : ''}`; }, pc = L => { const t = sum(L), n = t.W + t.L; return n ? Math.round(100 * t.W / n) : 0; };
+  const by = (L, k) => { const m = new Map(); for (const r of L) { const x = k(r) || '?'; m.has(x) ? m.get(x).push(r) : m.set(x, [r]); } return [...m].sort((a, b) => b[1].length - a[1].length); };
+  const rounds = L => { const x = L.filter(r => r.turns); return x.length ? Math.round(x.reduce((a, r) => a + r.turns, 0) / x.length / 2) : 0; };
+  const best = L => { const m = new Map(); for (const r of L) for (const t of r.top || []) m.set(t.id, (m.get(t.id) || 0) + t.n); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 3); };
+  const what = game === 'mtg' ? n => `${n} damage` : n => `${n} × stole a Gig or won a fight`;
+  const started = L => { const x = L.filter(r => r.first != null), a = x.filter(r => r.first), b = x.filter(r => !r.first); return x.length ? `Going first ${wl(a)}, second ${wl(b)}` : ''; };
+  const Deck = ([name, L]) => { const top = best(L), s = started(L); return html`<div class="ol-stat-deck"><div class="row"><b class="grow">${name}</b><b>${wl(L)}</b><span class="small muted">${pc(L)}%</span></div>
+    <div class="ol-stat-bar"><i style=${{ width: pc(L) + '%' }}></i></div>
+    ${by(L, r => r.theirDeck).map(([d, M]) => html`<div class="row small ol-stat-vs"><span class="grow">against ${d}</span><b>${wl(M)}</b></div>`)}
+    <div class="small muted">${[rounds(L) ? `${rounds(L)} rounds on average` : '', s].filter(Boolean).join(' · ')}</div>
+    ${top.length > 0 && html`<div class="ol-stat-top">${top.map(([id, n], i) => html`<button onClick=${() => peek(id)}>${game === 'mtg' ? html`<${MPic} id=${id} />` : html`<${Pic} id=${id} />`}<span class="small">${i === 0 ? html`<b>Best card</b><br />` : ''}${db.cardById.get(id)?.n || ''}<br /><span class="muted">${what(n)}</span></span></button>`)}</div>`}</div>`; };
   return html`<div class="ol-record">
-    <div class="row"><h4 class="grow">Your record</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Less' : 'More'}</button></div>
-    <div class="ol-rec-row">${tally(r => r.vs).map(([k, t]) => html`<span class="ol-rec">vs ${k.split(' ')[0]}: <b>${wl(t)}</b></span>`)}</div>
-    ${open && html`<div class="small muted">Your decks (wins–losses)</div>
-      <div class="ol-rec-row">${tally(r => r.myDeck).map(([k, t]) => html`<span class="ol-rec">${k}: <b>${wl(t)}</b></span>`)}</div>
-      <div class="small muted">Latest games</div>
-      ${res.slice(0, 12).map(r => html`<div class="ol-res small"><b class=${r.res === 'W' ? 'win' : r.res === 'L' ? 'loss' : ''}>${r.res === 'W' ? 'Won' : r.res === 'L' ? 'Lost' : 'Tie'}</b> vs ${r.vs} · ${r.myDeck} vs ${r.theirDeck} · ${r.turns ? `${Math.ceil(r.turns / 2)} rounds · ` : ''}${new Date(r.at).toLocaleDateString()}${r.reason ? html`<div class="muted">${r.reason}</div>` : ''}</div>`)}`}
+    <div class="row"><h4 class="grow">Your record</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Less' : 'Stats'}</button></div>
+    <div class="ol-rec-row">${by(res, r => r.vs).map(([k, L]) => html`<span class="ol-rec">vs ${k.split(' ')[0]}: <b>${wl(L)}</b></span>`)}${ai.length > 0 && html`<span class="ol-rec">vs the computer: <b>${wl(ai)}</b></span>`}</div>
+    ${open && html`${by(res, r => r.myDeck).map(Deck)}
+      ${ai.length > 0 && html`<h4>Against the computer</h4>${by(ai, r => r.myDeck).map(Deck)}`}
+      ${every.some(r => !r.top) && html`<p class="small muted">Best cards and who went first are counted from 26 December on.</p>`}
+      <h4>Latest games</h4>
+      ${every.slice(0, 12).map(r => html`<div class="ol-res small"><b class=${r.res === 'W' ? 'win' : r.res === 'L' ? 'loss' : ''}>${r.res === 'W' ? 'Won' : r.res === 'L' ? 'Lost' : 'Tie'}</b> vs ${r.vs} · ${r.myDeck} vs ${r.theirDeck} · ${r.turns ? `${Math.ceil(r.turns / 2)} rounds · ` : ''}${new Date(r.at).toLocaleDateString()}${r.reason ? html`<div class="muted">${r.reason}</div>` : ''}</div>`)}`}
   </div>`;
 }
 
@@ -619,12 +652,13 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const rv = 1 - me;
   const over = g?.winner != null;
   const sawEnd = useRef(null);
+  if (sawEnd.current === null && g) sawEnd.current = g.winner != null;
   useEffect(() => {
     if (!solo) remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over: g ? over : !!(ls.get().games || []).find(x => x.id === gid)?.over });
     if (sawEnd.current === null && g) sawEnd.current = over;   // already over when opened: no fanfare
     if (!over || !g) return;
     const res = g.winner === me ? 'W' : g.winner === 'tie' ? 'T' : 'L';
-    if (!solo) recordResult({ id: gid, at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN });
+    if (!solo || (doc.bot && sawEnd.current === false)) recordResult({ id: solo ? 'cp-' + doc.seed : gid, ...(solo ? { ai: 1 } : {}), at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN, ...gameFacts(g, me) });
     if (!sawEnd.current) { sawEnd.current = true; stopMusic(); setTimeout(() => { sfx(res === 'W' ? 'win' : 'lose'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); say(res === 'W' ? 'Victory!' : res === 'T' ? 'Draw.' : 'Defeat.', { urgent: true }); if (res === 'W') confetti(); }, 400); }
   }, [over]);
   useEffect(() => { startMusic(theme); }, [theme]);
@@ -839,6 +873,12 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   // solo test: the practice dummy always passes (keeps its hand, ends its turn, never reacts, picks the minimum)
   useEffect(() => {
     if (!solo || !g || !caughtUp || !ask || ask.who === me || over) return;
+    if (doc.bot) {   // the computer thinks on copies of the game, in small steps
+      let stop = false; const n = acts.length, h = g.stateHash(), at = Date.now(), who = ask.who;
+      answerSoon(g, { v: doc.v, seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], legends: d.legends, main: d.main })) }, { cards: db.cardById, scripts: SCRIPTS }, {}, () => stop)
+        .then(async ans => { const wait = (ask.type === 'main' ? 950 : 500) - (Date.now() - at); if (wait > 0) await new Promise(f => setTimeout(f, wait)); if (!stop && ans != null) api.push(gid, n, { by: 'solo-bot', who, ans, h, at: Date.now() }); });
+      return () => { stop = true; };
+    }
     const t = setTimeout(() => {
       const a = g.ask; if (!a || a.who === me) return;
       let ans;
@@ -991,9 +1031,9 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${!solo && html`<button class="btn" onClick=${() => { navigator.clipboard?.writeText(playLink(gid)); setSheet(null); }}><${OI} n="link" /> Copy this game's link</button>`}
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}><${OI} n="flag" /> Concede</button>`}
       <button class="btn" onClick=${onLeave}><${OI} n="leave" /> Back to online games</button>
-      ${solo ? html`<button class="btn" onClick=${onAgain}><${OI} n="again" /> Start the test again</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}><${OI} n="trash" /> Delete this game</button>`}</div></div>`}
+      ${solo ? html`<button class="btn" onClick=${onAgain}><${OI} n="again" /> ${doc.bot ? 'Start a new game' : 'Start the test again'}</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}><${OI} n="trash" /> Delete this game</button>`}</div></div>`}
     ${over && !spots.length && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? 'You win' : `${R.name} wins`}</h2><p>${g.reason}</p>
-      ${solo ? html`<button class="btn primary big" onClick=${onAgain}>Test again</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
+      ${solo ? html`<button class="btn primary big" onClick=${onAgain}>${doc.bot ? 'Play again' : 'Test again'}</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
   </div></main>`;
 }
 
