@@ -1560,3 +1560,6 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-board[data-desk] .ol-hand.choosing .ol-hcard:not(.playable):hover .ol-pic { filter: none; }
 .ol-board .ol-hand .ol-hcard.lifted { opacity: .25; }
 .ol-game > .icon-btn { width: auto; min-width: 44px; padding: 0 10px; font-size: 14px; flex: none; }
+
+/* four icons (menu, Undo, turn, Refresh) beside End turn */
+.ol-board[data-land]:not([data-desk]) .ol-tools { flex-wrap: wrap; }

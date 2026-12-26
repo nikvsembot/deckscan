@@ -106,6 +106,8 @@ try:
                     if r == 'wait' and k > 25: break
                 B.evaluate("window.__hid = false; document.dispatchEvent(new Event('visibilitychange'))"); B.bring_to_front(); t = time.time(); B.wait_for_timeout(400)
                 print('back after being away: same as A:', A.evaluate('__olHash()') == B.evaluate('__olHash()'), 'in', round(time.time() - t, 1), 's; note:', B.locator('.mg-notes').inner_text() if B.locator('.mg-notes').count() else '-')
+            if E('REFRESH') and step in (25, 60):
+                A.bring_to_front(); A.wait_for_timeout(900); h = B.evaluate('__olHash()'); A.locator('.mg-tools button[aria-label=Refresh]').click(); A.wait_for_timeout(400); A.wait_for_selector('.mg', timeout=20000); A.wait_for_timeout(1200); B.bring_to_front(); B.wait_for_timeout(1500); h = B.evaluate('__olHash()'); n = [q.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length") for q in (A, B)]; print('refresh: back in the same game', h == A.evaluate('__olHash()'), n, A.evaluate('__olG().answers.length'), B.evaluate('__olG().answers.length'), A.evaluate('location.hash').split('=')[0])
             sc = [pg.evaluate("document.querySelector('.mg').scrollTop + document.querySelector('.mg').scrollLeft") for pg in (A, B)]
             if any(sc): print('BOARD MOVED', step, sc)
             if step in (40, 120): A.screenshot(path=f'/tmp/mg-A-{SEED}-{step}.png'); B.screenshot(path=f'/tmp/mg-B-{SEED}-{step}.png')

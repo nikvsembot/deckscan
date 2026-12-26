@@ -11,7 +11,7 @@ import { SCRIPTS } from './mtg-cards-40k.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
-import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways } from './view.js';
+import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame } from './view.js';
 
 /** In the game's document: 100 + the engine's version, so an app from before Magic says "close and reopen to update". */
 export const MTG_DOC_V = 100 + MTG_V;
@@ -368,6 +368,8 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   if (!st || !box) return html`<main class="tab-online"><p class="muted">Setting up…</p></main>`;
   const opts = mine && (ask.type === 'main' || ask.type === 'react') ? ask.options : [];
   const optsFor = u => opts.map((o, i) => ({ o, i })).filter(x => x.o.uid === u);
+  /** An action worth lighting the card up for; 'alt' (thin dashed) = it would cost you the card, or it only makes mana. */
+  const hot = x => { if (x.k !== 'act') return null; if (!x.quiet) return 'can'; const ab = g.abilities(g.objs[x.uid])[x.ai]?.ab; return !ab || ab.sac || ab.exileSelf || ab.cycle || ab.mana === true ? 'alt' : 'can'; };
   const P = g.P[me], R = g.P[rv], rn = short(R.name);
 
   // ── choosing on the table
@@ -399,7 +401,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const tap = us => {
     const L = Array.isArray(us) ? us : [us];
     if (direct && tapPick(L)) return; if (blocking && tapBlock(L)) return;
-    if (g.objs[L[0]]) { sfx('tap'); setSheet({ uid: L.find(u => optsFor(u).some(x => x.o.k !== 'mana')) || L[0] }); }
+    if (g.objs[L[0]]) { sfx('tap'); setSheet({ uid: L.find(u => optsFor(u).some(x => hot(x.o) === 'can')) || L.find(u => optsFor(u).some(x => x.o.k !== 'mana')) || L[0] }); }
   };
   /** Why one of your cards can't be played or can't attack right now. */
   const why = o => {
@@ -427,7 +429,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     const u = us[0], o = g.objs[u], pk = boardPick && us.some(x => ask.from.includes(x));
     return cx(pk && (['attack', 'pay'].includes(ask.kind) ? 'can' : 'tgt'), pk && us.some(x => sel.includes(ask.from.indexOf(x))) && 'on',
       blocking && ask.from.includes(u) && 'can', blocking && (bsel != null && bsel === ask.from.indexOf(u) || blk[ask.from.indexOf(u)] != null) && 'on', blocking && ask.atk.includes(u) && (bsel == null || ask.legal[bsel].includes(ask.atk.indexOf(u))) && 'tgt',
-      !pk && !blocking && us.some(x => optsFor(x).some(y => y.o.k === 'cast' || (y.o.k === 'act' && !y.o.quiet))) && 'can', us.some(x => attNow.has(x)) && 'ready',
+      !pk && !blocking && us.some(x => optsFor(x).some(y => y.o.k === 'cast' || hot(y.o) === 'can')) ? 'can' : !pk && !blocking && us.some(x => optsFor(x).some(y => hot(y.o) === 'alt')) && 'alt', us.some(x => attNow.has(x)) && 'ready',
       g.combat?.att.includes(u) && 'att', drag?.t === u && 'over', (picking || blocking) && !pk && !(blocking && (ask.from.includes(u) || ask.atk.includes(u))) && 'dim');
   };
   const Perm = ({ x, w }) => {
@@ -476,7 +478,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
 
   // ── the big button
   const uniq = f => new Set(opts.filter(f).map(o => o.uid)).size;
-  const nLand = opts.some(o => o.k === 'land') ? 1 : 0, nPlay = uniq(o => o.k === 'cast'), nAct = uniq(o => o.k === 'act' && !o.quiet);
+  const nLand = opts.some(o => o.k === 'land') ? 1 : 0, nPlay = uniq(o => o.k === 'cast'), nAct = uniq(o => hot(o) === 'can');
   const leftText = [nLand && '1 land', nPlay && `${nPlay} to play`, attNow.size && `${attNow.size} can attack`, nAct && `${nAct} abilit${nAct > 1 ? 'ies' : 'y'}`].filter(Boolean).join(' · ');
   const iEnd = opts.findIndex(o => o.k === 'end'), iAtt = opts.findIndex(o => o.k === 'attack');
   const flatBlk = () => Object.entries(blk).flatMap(([b, a]) => [+b, a]);
@@ -520,14 +522,15 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       return html`<div class=${cx('mg-h', can && 'can', alt && 'alt', hs && 'tgt', hs && sel.includes(ask.from.indexOf(u)) && 'on', drag?.k === u && 'lift')} key=${u} data-k=${u} data-pv=${u} style=${{ '--r': i - (nh - 1) / 2 }} onClick=${() => tap(u)}
         onPointerDown=${e => { if (mine && !handPick && e.isPrimary) dragRef.current = { k: u, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${o.id} /><span class="mg-name">${g.short(o)}</span>${g.is(o, 'Land') ? '' : html`<${Pips} mc=${g.def(o).mc} cls="mg-hc" />`}</div>`; })}</div>
     ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${srcO.tok} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
-    <div class="mg-act"><div class="mg-tools">
+    <div class="mg-act"><div class=${cx('mg-tools', !solo && 'four')}>
         <button aria-label="Menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /><span>Menu</span></button>
         <button aria-label="Undo" disabled=${undoTo < 0} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : null} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
-        ${coarse() ? html`<button aria-label="Rotate" onClick=${turnScreen}><${OI} n="rotate" /><span>Rotate</span></button>` : html`<button aria-label="Full screen" onClick=${toggleFull}><${OI} n="full" /><span>Full screen</span></button>`}</div>
+        ${coarse() ? html`<button aria-label="Rotate" onClick=${turnScreen}><${OI} n="rotate" /><span>Rotate</span></button>` : html`<button aria-label="Full screen" onClick=${toggleFull}><${OI} n="full" /><span>Full screen</span></button>`}
+        ${!solo && html`<button aria-label="Refresh" title="Refresh: reconnect and get the newest moves" onClick=${() => refreshGame(gid)}><${OI} n="again" /><span>Refresh</span></button>`}</div>
       <div class="mg-btns">${second && html`<button class=${cx('mg-b2', second.red && 'red')} onClick=${second.go}>${second.t}</button>`}
         <button class=${cx('mg-next', big.done && 'done')} disabled=${big.off} onClick=${big.go}><b>${big.t}</b>${big.s && html`<small>${big.s}</small>`}${mode === 'W' && big.space && !big.off && !coarse() && html`<small class="key">Space</small>`}</button></div></div>
     ${lines.length > 0 && html`<svg class="mg-lines"><defs><marker id="mgah" markerWidth="7" markerHeight="7" refX="4" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#f1ead8" /></marker></defs>${lines.map(l => html`<line x1=${l[0]} y1=${l[1]} x2=${l[2]} y2=${l[3]} marker-end="url(#mgah)" />`)}</svg>`}
-    ${link === 'retry' && html`<div class="mg-warn">Reconnecting…</div>`}
+    ${link === 'retry' && html`<button class="mg-warn" onClick=${() => refreshGame(gid)}>Reconnecting… Tap to refresh.</button>`}
     ${st.err && html`<div class="mg-warn">${st.err} The two devices don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game.</div>`}
     ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${g.objs[b.u].tok} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
     ${panel && html`<${Panel} g=${g} me=${me} ask=${ask} send=${send} sel=${sel} togg=${togg} open=${open} setOpen=${setOpen} live=${live} undo=${undoTo >= 0 && g.turn === me ? undo : null} />`}
@@ -542,6 +545,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${sheet === 'bg' && html`<${Sheet} title="Background" onClose=${() => setSheet(null)}><${BgPick} bg=${bg} onPick=${(k, fresh) => { setPref('mtgBg', k); if (fresh) setOwn(ownUrl); setBg(k); }} /></${Sheet}>`}
     ${sheet === 'menu' && html`<${Sheet} title="Game" cls="menu" onClose=${() => setSheet(null)}>
       <button onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
+      ${!solo && html`<button onClick=${() => refreshGame(gid)}><${OI} n="again" /> Refresh the game</button>`}
       <button onClick=${() => setSheet('bg')}><${OI} n="table" /> Background: ${BGS.find(b => b[0] === bg)?.[1]}</button>
       ${coarse() && html`<button onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
       <button onClick=${() => { setSound(!soundOn()); tick(n => n + 1); if (soundOn()) { sfx('mturn'); startMusic('fantasy'); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> Sounds: ${soundOn() ? 'on' : 'off'}</button>

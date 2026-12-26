@@ -71,6 +71,7 @@
 .mg-c.cr.tap .mg-pt { transform: rotate(-90deg); right: 0; bottom: 1%; } .mg-c.cr.tap .mg-cnt { transform: rotate(-90deg); transform-origin: 0 100%; left: 24%; bottom: -1%; } .mg-c.cr.tap .mg-n { transform: rotate(-90deg); } .mg-c.cr.tap .mg-new { transform: rotate(-90deg); top: 20%; } .mg-c.cr.tap .mg-kws { display: none !important; }
 /* what the outlines mean: light = you can use it, red = a target, thick = chosen */
 .mg-c.can .mg-face, .mg-att.can, .mg-cc.can, .mg-pile.can > i, .mg-gc.can .mg-pic { outline: 2.5px solid var(--can); outline-offset: 2px; } .mg-c.ready:not(.can) .mg-face { outline: 2.5px solid #f1ead8; outline-offset: 2px; }
+.mg-c.alt:not(.ready) .mg-face, .mg-att.alt { outline: 1.5px dashed #f1ead8b0; outline-offset: 2px; }
 .mg-c.tgt .mg-face, .mg-att.tgt { outline: 3px solid var(--tgt); outline-offset: 2px; } .mg-who.tgt { outline: 3px solid var(--tgt); outline-offset: -2px; cursor: pointer; } .mg-c.on .mg-face, .mg-att.on, .mg-who.on { outline: 5px solid var(--bone); } .mg-c.on { transform: translateY(-7%); } .mg-c.over .mg-face, .mg-who.over { outline: 5px solid var(--tgt); } .mg-c.dim .mg-pic { filter: brightness(.6); } .mg-c.att .mg-face { outline: 3px solid #c8442f; outline-offset: 1px; }
 
 /* your hand */
@@ -91,6 +92,7 @@
 .W .mg-act { grid-template-rows: 40px 1fr; padding-bottom: 16px; } .W .mg-next b { font-size: 24px; } .W .mg-next small { font-size: 15px; } .W .mg-b2 { font-size: 19px; }
 .P .mg-act { grid-template-columns: minmax(0,.62fr) minmax(0,1fr); gap: 8px; } .P .mg-tools { gap: 6px; } .wide .mg-next b { font-size: 22px; } .wide .mg-next small { font-size: 15px; }
 
+.P:not(.wide) .mg-act:has(.four) { grid-template-columns: minmax(0,.86fr) minmax(0,1fr); } .P:not(.wide) .four { gap: 5px; } .S .four { gap: 3px; } .mg.S:has(.four) { grid-template-columns: 82px 54px minmax(0,1fr) 134px; } .wide .four span { display: none; }
 /* over the table */
 .mg-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 12; } .mg-lines line { stroke: var(--bone); stroke-width: 4; stroke-dasharray: 9 6; filter: drop-shadow(0 1px 2px #000); }
 .mg-dragc { position: absolute; width: calc(var(--hw) * 1.12); translate: -50% -62%; pointer-events: none; z-index: 45; filter: drop-shadow(0 14px 12px #000a); rotate: 2deg; }

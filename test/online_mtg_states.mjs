@@ -17,7 +17,7 @@ for (let s = 1; s <= +(process.argv[4] || 30); s++) {
       const onT = a.type === 'pick' && a.from.every(u => /^p\d$/.test(u) || g.objs[u]?.zone === 'bf');
       if (a.type === 'pick') save(`pick-${a.kind}-${a.labels ? 'labels' : onT ? 'table' : 'cards'}`, a.kind === 'attack' || a.kind === 'target' ? n * 2 + a.from.length : a.from.length);
       else if (a.type === 'block') save('block', a.from.length * a.atk.length); else if (a.type === 'react') save('react' + (a.top ? '-stack' : ''), a.options.length);
-      else if (a.type === 'main') { const big = Math.max(g.list(0).length, g.list(1).length); if (g.turnN < 4) save('main-early'); if (g.turnN > 9 && g.turnN < 13) save('main-mid', n); save('main-huge', big); if (g.list(0, o => o.atts.length).length) save('main-gear', g.list(0).reduce((x, o) => x + o.atts.length, 0)); }
+      else if (a.type === 'main') { const big = Math.max(g.list(0).length, g.list(1).length); if (g.turnN < 4) save('main-early'); { const L = a.options.filter(x => x.k === 'act' && !x.man); if (L.some(x => g.name(g.objs[x.uid]) === 'Endless Atlas')) save('main-atlas', L.length); } if (g.turnN > 9 && g.turnN < 13) save('main-mid', n); save('main-huge', big); if (g.list(0, o => o.atts.length).length) save('main-gear', g.list(0).reduce((x, o) => x + o.atts.length, 0)); }
       else save(a.type);
     }
     const ans = botAnswer(g); acts.push({ id: String(acts.length).padStart(6, '0'), by: doc.uids[a.who], who: a.who, ans, h: g.stateHash(), at: 1 }); const e = g.act(a.who, ans); if (e) throw new Error(e);

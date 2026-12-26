@@ -124,6 +124,21 @@ export function turnScreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
+/** Refresh (26 Dec 2026; the user: "instead of reentering after closing phone can just press it to update and go on"):
+ *  loads the app again and opens this same game, so the connection is new and every move is fetched. A move that was
+ *  still being sent is kept by the database. The screen goes back to sideways / full screen at the first tap. */
+export function refreshGame(gid) {
+  if (navigator.onLine === false) return alert('No internet right now. The game goes on by itself as soon as you are connected.');
+  try { sessionStorage.setItem('deckscan.back', JSON.stringify({ full: fullOn(), land: landscape() })); } catch {}
+  history.replaceState(null, '', location.pathname + location.search + '#play=' + gid); location.reload();
+}
+function afterRefresh() {
+  let b = null; try { b = JSON.parse(sessionStorage.getItem('deckscan.back') || 'null'); sessionStorage.removeItem('deckscan.back'); } catch {}
+  if (!b?.full || !coarse()) return;
+  const again = () => { removeEventListener('pointerup', again, true); const el = document.documentElement, lock = () => screen.orientation?.lock?.(b.land ? 'landscape' : 'portrait').catch(() => {}); if (!fullOn() && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock(); };
+  addEventListener('pointerup', again, true);
+}
+
 export function leaveSideways() { homeOrientation(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); }
 const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 /** Outside a game (23 Dec 2026; the user wanted the whole app sideways on tablets): the installed app may now turn
@@ -319,6 +334,7 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
   const [doc, setDoc] = useState(undefined);
   const [acts, setActs] = useState([]);
   useEffect(() => api.watchGame(gid, setDoc), [gid]);
+  useEffect(() => afterRefresh(), []);
   const isPlayer = !!doc?.uids?.includes(uid);
   const [link, setLink] = useState('ok');
   useEffect(() => {
@@ -449,7 +465,7 @@ export function useGame(doc, acts, me, make) {
         if (a.who !== me) budget--;
       }
       if (away && st.n - n0 >= 1) st.jump = { seq: (st.jump?.seq || 0) + 1, n: acts.slice(n0, st.n).filter(a => a.who !== me).length, hidden: document.hidden };
-      st.warm = true;
+      st.warm = acts.length > 0;   // the first batch after opening (or Refresh) is applied at once
       bump(x => x + 1);
       // one rival move every 0.75 s so you can follow it; faster when a lot piled up (phone asleep, bad internet)
       if (st.n < acts.length && !st.err) timer.current = setTimeout(step, acts.length - st.n > 4 ? 300 : 750);
@@ -935,6 +951,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
         ${undoTo >= 0 && html`<button class="btn ol-ib ol-undo" aria-label=${`Undo ${undoLabel(st.kinds[undoTo])}`} title=${`Undo ${undoLabel(st.kinds[undoTo])}`} onClick=${undo}><${OI} n="undo" /></button>`}
         ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn ol-ib" aria-label="Full screen" title="Full screen (F11 works too)" onClick=${toggleFull}><${OI} n="full" /></button>`}
         ${coarse() && html`<button class="btn ol-ib" aria-label=${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'} title=${box.land ? 'Turn upright' : 'Turn sideways'} onClick=${turnScreen}><${OI} n="rotate" /></button>`}
+        ${!solo && html`<button class="btn ol-ib" aria-label="Refresh the game" title="Refresh: reconnect and get the newest moves" onClick=${() => refreshGame(gid)}><${OI} n="again" /></button>`}
       </div>
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
       <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
@@ -960,6 +977,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet ol-menu"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
       ${undoTo >= 0 && html`<button class="btn" onClick=${undo}><${OI} n="undo" /> Undo ${undoLabel(st.kinds[undoTo])}</button>`}
       <button class="btn" onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
+      ${!solo && html`<button class="btn" onClick=${() => refreshGame(gid)}><${OI} n="again" /> Refresh the game</button>`}
       ${coarse() && html`<button class="btn" onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
       <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> ${soundOn() ? 'Sounds: on' : 'Sounds: off'}</button>
       <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}><${OI} n="music" /> ${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
