@@ -7,7 +7,7 @@ def night(o,s):
 g19.WP['night']=night
 def blades_short(o):
     p,a,b,hg=Q['mantis']
-    for s in(0,1): f=(lambda q:(586-q[0],q[1])) if s else (lambda q:q); o=hol(o,p,simil(hg,b,X(*f((-78,812))),X(*f((-66,205))),bool(s)),seed=5+s)
+    for s in(0,1): f=(lambda q:(586-q[0],q[1])) if s else (lambda q:q); o=hol(o,p,simil(hg,b,X(*f((-78,812))),X(*f((-66,235))),bool(s)),seed=5+s)
     return o
 _low=g19.blades_low
 def back(n,ws,mantis=False,sw=False): g19.blades_low=blades_short if 'night' in ws else _low; return g19.back(n,ws,mantis,sw)
