@@ -32,8 +32,8 @@ def ntex():
     l=NI@V(.3,.4,.3); red=np.clip((NI[...,2]-np.maximum(NI[...,0],NI[...,1]))*2.2,0,1); red=G(red,1.2)[...,None]; sh=np.clip((l-G(l,2.4))*5,-.25,1); r=(NI*V(1.35,.85,1.6)+V(.04,.0,.08)).clip(0,1); r=scr(r,np.clip(sh,0,1)[...,None]*V(.8,.7,1.)); u=np.clip(.05+(l-.30)*1.25+sh*1.5,0,1)[...,None]; st=V(.20,.13,.05)*(1-u)+V(1.,.98,.90)*u; st=scr(st.clip(0,1),np.clip(l-.62,0,1)[...,None]*V(.9,.8,.5)); return (r*red+st*(1-red)).clip(0,1).astype(np.float32)
 NT=ntex()
 def key(o,x=293,top=700,L=440,tilt=0.):
-    H,W=NA.shape; s=L/(H-80.); t=math.radians(tilt); R=s*np.array([[math.cos(t),-math.sin(t)],[math.sin(t),math.cos(t)]]); q=np.array(X(x,top),float); M=np.column_stack([R,q-R@np.array([W/2,40.])]).astype(np.float32); f=lambda i:cv2.warpAffine(i,M,(CW,CH),flags=cv2.INTER_AREA).clip(0,1); c,a=f(NT),f(NA); A=a[...,None]; o=o*(1-.95*A); o=scr(o,(c*(.88+.12*((YY%4)<2))[...,None]*A).clip(0,1)); e=np.clip(a-cv2.erode(a,np.ones((3,3))),0,1); o=scr(o,(e[...,None]*V(.95,.95,1.)).clip(0,1)); return scr(o,(G(a,16)*.75*(1-a))[...,None]*V(.45,.25,1.)),a
-SPOT=dict(x=110,top=205,L=352,tilt=90.)      # plugged into the left side, always the same place
+    H,W=NA.shape; s=L/(H-80.); t=math.radians(tilt); R=s*np.array([[math.cos(t),-math.sin(t)],[math.sin(t),math.cos(t)]]); q=np.array(X(x,top),float); M=np.column_stack([R,q-R@np.array([W/2,40.])]).astype(np.float32); f=lambda i:cv2.warpAffine(i,M,(CW,CH),flags=cv2.INTER_AREA).clip(0,1); c,a=f(NT),f(NA); A=a[...,None]; o=o*(1-.95*A); o=scr(o,(c*(.88+.12*((YY%4)<2))[...,None]*A).clip(0,1)); e=np.clip(a-cv2.erode(a,np.ones((3,3))),0,1); o=scr(o,(e[...,None]*V(.95,.95,1.)).clip(0,1)); return scr(o,(G(a,16)*.75*(1-a)*ss(0,34,XX.astype(np.float32)))[...,None]*V(.45,.25,1.)),a
+SPOT=dict(x=128,top=205,L=352,tilt=90.)      # plugged into the left side, always the same place
 def mixn(n,rel=0,wire_=0,mant=0,**k):
     "from back: glitch, code matrix, other gear, relic chip, key, wire, blades, card"
     e=table(); cc=card(n); g=e.copy()
