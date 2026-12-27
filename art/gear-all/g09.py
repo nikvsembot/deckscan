@@ -1,4 +1,4 @@
-"NetWatch Netdriver: the real shard is plugged into the card like a key; the game's code matrix opens behind the card"
+"NetWatch Netdriver: the real shard is plugged into the left side of the card like a key (the bottom belongs to the Relic); the game's code matrix opens behind the card"
 import g08,glob
 from g08 import *
 from PIL import Image,ImageDraw,ImageFont
@@ -7,7 +7,7 @@ YG=V(.25,.95,.80); CY=V(.85,1.,.10)      # BGR: yellow-green of the matrix, mint
 def field(seed=3):
     S=2; rs=np.random.RandomState(seed); W,H=CW*S,CH*S; a=Image.new('L',(W,H)); b=Image.new('L',(W,H)); da,db=ImageDraw.Draw(a),ImageDraw.Draw(b); f=ImageFont.truetype(FP,45*S)
     cx=[-172,-96,-24,53,133,213,293,373,453,533,610,682,758]; cy=[-168,-108,-48,20,88,156,224,292,360,428,496,564,632,700,768,840,900,960]; T=['1C','BD','55','E9','7A','FF']
-    sel=[(1,3),(1,8),(11,8),(11,12),(12,12),(12,5),(0,5),(0,14),(1,14)]
+    sel=[(1,3),(1,8),(11,8),(11,12),(12,12),(12,7),(0,7),(0,14),(1,14)]
     for i,x in enumerate(cx):
         for j,y in enumerate(cy):
             t=T[rs.randint(6)]; p=X(x,y); q=(p[0]*S,p[1]*S); s=(i,j) in sel; lum=255 if s else int(rs.choice([255,170,70],p=[.35,.35,.30])); (db if s else da).text(q,t,font=f,fill=lum,anchor='mm')
@@ -33,6 +33,7 @@ def ntex():
 NT=ntex()
 def key(o,x=293,top=700,L=440,tilt=0.):
     H,W=NA.shape; s=L/(H-80.); t=math.radians(tilt); R=s*np.array([[math.cos(t),-math.sin(t)],[math.sin(t),math.cos(t)]]); q=np.array(X(x,top),float); M=np.column_stack([R,q-R@np.array([W/2,40.])]).astype(np.float32); f=lambda i:cv2.warpAffine(i,M,(CW,CH),flags=cv2.INTER_AREA).clip(0,1); c,a=f(NT),f(NA); A=a[...,None]; o=o*(1-.95*A); o=scr(o,(c*(.88+.12*((YY%4)<2))[...,None]*A).clip(0,1)); e=np.clip(a-cv2.erode(a,np.ones((3,3))),0,1); o=scr(o,(e[...,None]*V(.95,.95,1.)).clip(0,1)); return scr(o,(G(a,16)*.75*(1-a))[...,None]*V(.45,.25,1.)),a
+SPOT=dict(x=110,top=205,L=352,tilt=90.)      # plugged into the left side, always the same place
 def mixn(n,rel=0,wire_=0,mant=0,**k):
     "from back: glitch, code matrix, other gear, relic chip, key, wire, blades, card"
     e=table(); cc=card(n); g=e.copy()
@@ -42,13 +43,14 @@ def mixn(n,rel=0,wire_=0,mant=0,**k):
         t=mix(n,mant=0,**k); base=over(table(),cc); d=np.clip(np.abs(t-base).max(2)*4,0,1); s=cv2.morphologyEx(ss(.2,.6,d).astype(np.float32),cv2.MORPH_CLOSE,np.ones((7,7))); gap=np.clip(G(cv2.dilate(s,np.ones((9,9))),2.5),0,1)[...,None]; s=G(s,.8)[...,None]; g=g*(1-.9*gap); g=g*(1-s)+t*s
     def on(o,x,al): gp=np.clip(G(cv2.dilate(al,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(17,17))),3.),0,1)[...,None]; q=np.clip(al*1.3,0,1)[...,None]; return o*(1-.92*gp)*(1-q)+x*q+np.clip(x-e,0,1)*(1-q)
     AL=np.zeros((CH,CW),np.float32)
-    if rel: c,a=place(e.copy(),(-62,846),(652,846)); g=on(g,c,a); AL=np.maximum(AL,a)
-    c,a=key(e.copy()); g=on(g,c,a); AL=np.maximum(AL,a)
+    c,a=key(e.copy(),**SPOT); g=on(g,c,a); KA=a; AL=np.maximum(AL,a)
+    if rel:      # bottom belongs to the chip
+        c,a=place(e.copy(),(-62,846),(652,846)); g=on(g,c,a); AL=np.maximum(AL,a)
     if wire_: g,_=wire(g)
     if mant: b=blades(e.copy(),0); d=np.clip(np.abs(b-e).max(2)*3,0,1); g=on(g,b,cv2.morphologyEx(ss(.25,.6,d).astype(np.float32),cv2.MORPH_CLOSE,np.ones((5,5))))
     f=lit(over(g,cc),AL); return np.clip(edge_red(f) if rel else f,0,1)
 if __name__=='__main__':
     import g19c
-    g05b.tone('red'); lab=lambda t:cv2.copyMakeBorder(t.astype(np.float32),0,170,0,0,cv2.BORDER_REPLICATE)
+    g05b.tone('red'); lab=lambda t:cv2.copyMakeBorder(t.astype(np.float32),0,60,0,0,cv2.BORDER_REPLICATE)
     A=mixn(79,mant=1); r=over(blades(table(),0),card(79)); D=np.abs(A-r).max(2); bl=np.abs(r-over(table(),card(79))).max(2)>.3; print('blades changed',int((D[bl]>.15).sum()),'of',int(bl.sum()))
-    g19c.sheet2([lab(mixn(79)),lab(mixn(4,mant=1,ws=['guts','night'],sw=1))],[lab(mixn(55,mant=1)),lab(mixn(72,rel=1,wire_=1)),lab(mixn(46,ws=['zhuo'],kiro=1)),lab(mixn(99,rel=1,wire_=1,mant=1,ws=['over','guts'],sw=1,kiro=1,fc=1,gor=1))],'kit/09 NetWatch Netdriver.jpg')
+    g19c.sheet2([lab(mixn(79,rel=1)),lab(mixn(4,rel=1,mant=1,ws=['guts','night'],sw=1))],[lab(mixn(55)),lab(mixn(72,mant=1)),lab(mixn(46,rel=1,ws=['zhuo'],kiro=1)),lab(mixn(99,rel=1,wire_=1,mant=1,ws=['over','guts'],sw=1,kiro=1,fc=1,gor=1))],'kit/09 NetWatch Netdriver.jpg')
