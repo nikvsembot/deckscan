@@ -8,14 +8,14 @@ def mparts():
     s=cv2.bilateralFilter(ME,9,.05,6); l=(s@V(.25,.45,.30)).astype(np.float32); m=G(l,60); t=np.clip(l*1.0+np.clip(l-m,-.2,.4)*.7+.03+.9*np.clip(.22-l,0,.22)*0+np.clip((l-G(l,14))*2.2,0,.35)*(l<.4),0,1); ln=np.clip((G(l,1.)-G(l,4))*8-.14,0,1); g=cv2.morphologyEx(G(l,1.),cv2.MORPH_GRADIENT,np.ones((3,3))); ln=np.maximum(ln,np.clip(g*4-.5,0,1)*.8); hard=np.zeros_like(l); cv2.fillPoly(hard,[np.int32(MP)],1.); ot=np.clip(hard-cv2.erode(hard,np.ones((9,9))),0,1)*MFADE; r=np.clip((s[...,2]-np.maximum(s[...,1],s[...,0]))*6-.8,0,1)
     return t.astype(np.float32),(ln*MA).astype(np.float32),ot.astype(np.float32),G(r.astype(np.float32),1.)*MA
 MB,ML,MO,MR=mparts(); GC=V(.42,1.,.10)
-def holo(o,parts,M,body,edge,glow,cuts=(),lim=None,seed=11,red=None,flip=0):
+def holo(o,parts,M,body,edge,glow,cuts=(),lim=None,seed=11,red=None,flip=0,hi=None):
     "one light colour, scan lines, bright edges, torn slices, small colour split. parts = body, lines, outline, alpha"
     b0,l0,e0,a0=[p[:,::-1].copy() if flip else p for p in parts]; r=np.random.RandomState(seed); sh=np.zeros(CH,np.float32)
     for y0,h,d in cuts: sh[int(X(0,y0)[1]):int(X(0,y0)[1])+h]=d
     side=ss(4,40,XX)*ss(4,40,CW-XX)
     def f(i,dx=0.): w=cv2.warpAffine(i,np.float32(M),(CW,CH),flags=cv2.INTER_AREA); return cv2.remap(w,(XX-sh[:,None]-dx).astype(np.float32),YY.astype(np.float32),cv2.INTER_LINEAR)*side
     a,b,l,e=f(a0),f(b0),f(l0),f(e0); sc=np.where((YY%5)<2.5,.62,1.).astype(np.float32); n=.92+.16*cv2.resize(r.rand(CH//3,1).astype(np.float32),(CW,CH),interpolation=cv2.INTER_NEAREST)
-    o=o*(1-.95*a[...,None]); c=(a*(.035+b**1.15*1.05)*sc*n)[...,None]*(body*(1-(b**2)[...,None])+V(.80,1.,.70)*(b**2)[...,None]); L=np.clip(l*.8+e*1.1,0,1); c=scr(c.clip(0,1),(L*(.7+.3*sc))[...,None]*edge)
+    o=o*(1-.95*a[...,None]); c=(a*(.035+b**1.15*1.05)*sc*n)[...,None]*(body*(1-(b**2)[...,None])+(V(.80,1.,.70) if hi is None else hi)*(b**2)[...,None]); L=np.clip(l*.8+e*1.1,0,1); c=scr(c.clip(0,1),(L*(.7+.3*sc))[...,None]*edge)
     if red is not None: R=np.clip(f(red[:,::-1].copy() if flip else red)*1.5,0,1)[...,None]; c=c*(1-R)+R*V(.10,.05,1.)*(.7+.3*sc*n)[...,None]
     d1=np.clip(np.maximum(f(l0,-3)*.5,f(e0,-3))-L,0,1); d2=np.clip(np.maximum(f(l0,3)*.5,f(e0,3))-L,0,1); c=scr(c,(d1*.8)[...,None]*V(1.,.8,.1)); c=scr(c,(d2*.6)[...,None]*V(.55,.05,1.)); o=scr(o,c.clip(0,1)); o=scr(o,(G(a,16)*(1-.85*a)*.42)[...,None]*glow); return scr(o,(G(L,4)*.24)[...,None]*glow),a
 def rays(o,src,lo,hi,col,seed=8,R=520.):
