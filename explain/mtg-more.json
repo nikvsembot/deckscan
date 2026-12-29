@@ -1,0 +1,278 @@
+{
+"mtg:5924cbb0-19b5-449c-a7c5-722e744a54f8": [
+[
+"What does the necrodermis counter do?",
+"Nothing by itself. It only marks the creatures that came back, so you can see which ones are artifacts now."
+],
+[
+"Three creatures with 8 each?",
+"No, 8 all together. For example one with 5 and one with 3, or three small ones."
+]
+],
+"mtg:d6b2c998-a226-426c-a40d-6e6007041bfe": [
+[
+"How many cards do I end up with?",
+"One more. You draw two, then you have to discard one. The discarded one is in your graveyard, which can be good for you."
+]
+],
+"mtg:994bc16d-fdc6-475c-96df-beeb4d5aa03e": [
+[
+"Lands too?",
+"No, only artifact and colorless spells, and a land is never a spell. If a land is on top and blocks you: tap the Forge, pay 1 life, and it’s exiled."
+],
+[
+"Do my opponents see the top card?",
+"No, only you may look at it."
+]
+],
+"mtg:9a63f950-2e8a-4617-896c-1d0af538dbc7": [
+[
+"What happens to the other cards?",
+"They stay in your graveyard. You may take only one of the three into your hand."
+]
+],
+"mtg:2c0de95f-4269-439c-a1bc-faa11348b185": [
+[
+"Do I pay X and tap X artifacts?",
+"Yes, both. For 3 life you pay 3 mana and tap the Overlord and 3 other untapped artifacts."
+],
+[
+"Can I tap artifacts that only just came in?",
+"Yes, also creatures that came in this turn. Only the Overlord himself has to be there since your last turn."
+]
+],
+"mtg:8dedb9a7-0afa-4dff-b124-2344c170f11a": [
+[
+"How do I get a big X?",
+"Attack first, then cast your spells in the second main phase. If your opponents lost 7 life this turn, everything you cast from your hand up to mana value 7 has cascade."
+]
+],
+"mtg:ead75ea4-025f-443a-824f-26fef9e424db": [
+[
+"He’s my commander. Do I get counters the first time?",
+"Yes, casting him already counts: two counters the first time, four the second time, six the third."
+]
+],
+"mtg:ca204b66-8d0c-431a-8d34-282f7c2d17da": [
+[
+"Can I put another Equipment on that creature?",
+"No, not while it wears the Greaves. Move the Greaves away first (that costs nothing), then equip, then move them back."
+],
+[
+"Can a new creature attack right away with it?",
+"Yes, equip it for free and it has haste."
+]
+],
+"mtg:c8b143ad-43ec-4e0d-a440-e348daa31391": [
+[
+"Can I still use my own cards on it?",
+"Yes. Hexproof only stops your opponents, so other Equipment is fine."
+]
+],
+"mtg:20582c7b-edd3-4189-98ec-8fabd39034b0": [
+[
+"What happens to the creature I choose?",
+"It survives, and everything with the same or more power too. All others die, yours as well."
+]
+],
+"mtg:1fbb2a7c-8093-4729-b8fe-cf032d99470f": [
+[
+"What happens to the creature I choose?",
+"It survives, and everything with the same or less power too. All bigger ones die, yours as well."
+]
+],
+"mtg:425fea06-76ec-4cd9-bd3b-750504fd7fd2": [
+[
+"Two artifacts leave my graveyard at once. Four Warriors?",
+"No, two. If they leave one after the other, you get two Warriors each time."
+],
+[
+"What counts as leaving the graveyard?",
+"Any way out: unearth, back to your hand, onto the table, or exiled from there, even by an opponent."
+]
+],
+"mtg:9439d6eb-4c10-451d-85c4-3752611c671c": [
+[
+"When is the best moment to tap a creature?",
+"In your opponent’s turn, right before they attack. A creature that’s already attacking keeps attacking even if you tap it."
+]
+],
+"mtg:cb923c4d-1d2e-4039-90bb-72d1981b9738": [
+[
+"Which lands count?",
+"Three with exactly the same name, for example three Swamps."
+]
+],
+"mtg:c02c5547-b9c9-4b2d-9d12-e87bfba8f2d2": [
+[
+"Which type should I choose?",
+"The one most of your creatures have, for example Necron. You can’t change it later."
+]
+],
+"mtg:65986c1b-8e51-4604-b685-d82fa7d1263a": [
+[
+"What’s the trick with it?",
+"Put it on a creature with 1 toughness. It dies at once and you draw two cards, for only 1 mana."
+]
+],
+"mtg:52aa5a79-db0e-4eaa-b2df-e41674c47794": [
+[
+"Do I draw when I cast it?",
+"No, only when it comes back from a graveyard, for example with unearth."
+]
+],
+"mtg:bb1b4786-3804-486b-9fd9-85848d24d362": [
+[
+"Do I have to attack with it?",
+"No. Crewing it is enough. Do that in your main phase, then you can unearth your artifact creatures for 3 mana each."
+]
+],
+"mtg:b410f294-cbb6-4016-981f-808fd9b7bbae": [
+[
+"My commander dies with it. Does he come back?",
+"Only if you leave him in the graveyard. If you move him to the command zone, he stays there."
+]
+],
+"mtg:9e6a3df4-67a3-452e-a6ef-f04dbadb21ef": [
+[
+"Do the creatures I have now come back?",
+"No. They go to the graveyard, and only those that were already in there come back. That’s the same for every player."
+]
+],
+"mtg:7358e164-5704-4e78-9b21-6a9bf2a968ce": [
+[
+"When is it worth it?",
+"From three Swamps on. With 6 Swamps you pay 2 and get 6 black mana."
+],
+[
+"Only basic Swamps?",
+"No, every land that has “Swamp” in its type line."
+]
+],
+"mtg:eedd5a17-d0fe-4a13-8f2c-f343bfa43f92": [
+[
+"Does it work when it comes from the graveyard?",
+"No, only if you cast it."
+],
+[
+"How is half rounded?",
+"Up. An opponent with 21 life loses 11, and you gain 11."
+]
+],
+"mtg:473a7998-669d-4181-83fe-f178a2e781f0": [
+[
+"What if my library is empty?",
+"Then every draw brings back a creature from your graveyard instead. You only lose if there’s none left."
+],
+[
+"How many cards each turn?",
+"2 the first time, then 4, then 6, and so on."
+]
+],
+"mtg:5443557e-440f-4fdd-a29b-7740d7cec085": [
+[
+"Do my creature spells cost me life now?",
+"Yes. They’re artifacts now, so each one costs 1 life and gives you a 2/2 Warrior."
+]
+],
+"mtg:d683d985-9888-4d21-8b5f-69e69ce4a03b": [
+[
+"Who gets the land?",
+"The player who had the creature. If it was yours, you do."
+]
+],
+"mtg:3246eff5-8739-469f-a401-e5de927dd6bb": [
+[
+"What happens when he’s hit?",
+"The damage does nothing, an opponent you choose gets him, and you draw two cards."
+],
+[
+"Can I keep him at home?",
+"No, he has to attack or block whenever he can."
+]
+],
+"mtg:c3b6e114-7bc8-4890-97d9-edbeea1f425f": [
+[
+"Do I get my creature back?",
+"Yes, at the end of that turn. In between it can’t attack you and can’t be sacrificed."
+]
+],
+"mtg:7a2484a9-04fd-41a0-8224-610c1c07ed10": [
+[
+"How cheap can it get?",
+"One red mana, with eight or more creatures on the table. Everybody’s creatures count."
+]
+],
+"mtg:07a0cba9-8768-4fd9-a3d5-b0f83b4bf8e8": [
+[
+"What can I choose?",
+"Anything on the table, also lands and indestructible things. The owner may get something new for it, so be ready for a surprise."
+]
+],
+"mtg:c23e5b80-08d2-4e24-9908-fe2aa4f30f6f": [
+[
+"What does no maximum hand size mean?",
+"Normally you discard down to 7 cards at the end of your turn. With this you keep them all."
+]
+],
+"mtg:12a43da3-57aa-4394-8cce-e53ec7e3538e": [
+[
+"When does a creature get a counter?",
+"When the new creature is bigger in power or toughness than it is. Every creature you have checks that for itself."
+]
+],
+"mtg:37a18736-5fe2-4897-809b-013497bdd890": [
+[
+"Are the spells free?",
+"No, you pay their normal cost again. Sorceries still only in your main phase. After that they’re exiled."
+]
+],
+"mtg:3567c3c8-b3c7-45b7-935b-b1fdbc973720": [
+[
+"Does the big version hit my artifacts too?",
+"No, only those of your opponents."
+]
+],
+"mtg:03c47f1c-02a7-428c-a126-9e85325ebc71": [
+[
+"Which creature should I choose?",
+"An indestructible one is best: it takes all the damage and stays. Otherwise a small one that dies and gives you a card."
+]
+],
+"mtg:916cf34a-fd2c-47fe-bebb-f7b52b3dabed": [
+[
+"Does he count himself when he comes in?",
+"No, only other Heroes that come in after him."
+]
+],
+"mtg:6ad8011d-3471-4369-9d68-b264cc027487": [
+[
+"Is it really that good?",
+"Yes. You pay 1 and get 2 mana right away, and again every turn."
+]
+],
+"mtg:0b67c4e2-f88b-4e01-85a1-9d5f5b8db13b": [
+[
+"Can I use both parts?",
+"Yes. Tap it for mana first, then sacrifice it for a card."
+]
+],
+"mtg:09cc8709-fe10-472a-b05c-e89f3523018d": [
+[
+"Can I choose both creature lines?",
+"Yes, then all creatures die, yours too."
+]
+],
+"mtg:9809d975-7ef8-4946-9041-607c4e954b13": [
+[
+"When can I cycle it?",
+"Any time it’s in your hand, also in your opponent’s turn. Good late in the game when you have enough lands."
+]
+],
+"mtg:b166b670-febc-4821-855e-f8d465644c03": [
+[
+"Can I use it right away?",
+"No, it comes in tapped. From your next turn it gives 2 mana every turn."
+]
+]
+}

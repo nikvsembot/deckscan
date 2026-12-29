@@ -2,7 +2,8 @@
 // cards.js). Both phones replay the same answer log from Firestore, so they always show the same game.
 import { html, useState, useEffect, useRef, useMemo } from '../../vendor/ui.mjs';
 import { store } from '../store.js';
-import { db, imageUrl, loadTexts } from '../data.js';
+import { db, imageUrl, loadTexts, loadExplain } from '../data.js';
+import { GoodToKnow } from '../qa-view.js';
 import { sync, onlineDb } from '../sync.js';
 import { changed, removed, prefsChanged } from '../usersync.js';
 import { checkDeck } from '../decks.js';
@@ -1289,15 +1290,20 @@ const ACT_LABEL = (g, me, x) => {
   return x.o.k;
 };
 
+const cpInl = s => String(s).split(/\{([A-Za-z ]+)\}/).map((x, i) => (i % 2 ? html`<b class="ol-kw">${x}</b>` : x));
 function CardSheet({ g, me, uid, opts, send, onClose, note }) {
   const o = g.o(uid), c = g.card(o), hidden = !o.up && !(o.ctrl === me && (o.zone === 'hand' || o.known));
   const text = db.texts?.cyberpunk?.[o.id] || '';
+  const [plain, setPlain] = useState(db.explain?.cyberpunk?.[o.id]);
+  useEffect(() => { loadExplain('cyberpunk').then(x => setPlain(x?.[o.id])); }, [o.id]);
   return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet">
     <div class="sheet-head"><b class="grow">${hidden ? 'Face-down Legend' : g.name(o)}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
-    ${!hidden && html`<div class="ol-cardinfo"><${Pic} id=${o.id} cls="big" /><div class="small">${c.t} · ${c.c} · cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${o.zone === 'field' ? g.power(o) : c.pw}` : ''}${o.spent ? ' · spent' : ''}${o.gear?.length ? html`<br />Gear: ${g.gearOf(o).map(x => g.name(x)).join(', ')}` : ''}${text ? html`<p>${text}</p>` : ''}</div></div>`}
+    ${!hidden && html`<div class="ol-cardinfo"><${Pic} id=${o.id} cls="big" /><div class="small">${c.t} · ${c.c} · cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${o.zone === 'field' ? g.power(o) : c.pw}` : ''}${o.spent ? ' · spent' : ''}${o.gear?.length ? html`<br />Gear: ${g.gearOf(o).map(x => g.name(x)).join(', ')}` : ''}${text ? html`<p>${cpInl(text)}</p>` : ''}</div></div>`}
     ${note && html`<p class="ol-why"><b>Can't attack now.</b> ${note}</p>`}
     ${opts.map(x => html`<button class="btn primary" onClick=${() => { send(x.i); onClose(); }}>${ACT_LABEL(g, me, x)}</button>`)}
     ${opts.some(x => x.o.k === 'play') && html`<p class="small muted">Tip: you can also drag cards from your hand onto the table.</p>`}
+    ${!hidden && plain && html`<div class="explain"><b>In plain words:</b> ${cpInl(plain)}</div>`}
+    ${!hidden && html`<${GoodToKnow} game="cyberpunk" c=${c} text=${text} show=${cpInl} open=${1} />`}
     ${!hidden && html`<button class="btn" onClick=${() => { onClose(); peek(o.id); }}>Card page</button>`}
   </div></div>`;
 }

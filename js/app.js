@@ -16,6 +16,8 @@ import { checkDeck, ownedByCard, deckNeeds, MTG_FORMATS, isCommanderCard, copyLi
 import { exportText, parseDeck, deckText, hasGuide, splitGuide, guideToText, guideRequestText, deckLink, readDeckLink, deckShareText } from './share.js';
 import { THEMES, DEFAULT_THEME, themeFor, applyTheme } from './theme.js';
 import { LEARN, findWord, searchLearn, wordsOnCard } from './learn.js';
+import { keyExample } from './qa.js';
+import { GoodToKnow } from './qa-view.js';
 import { GameView, gameInProgress } from './game.js';
 import { LifeView, lifeInProgress } from './lifegame.js';
 import { MicButton, voiceOK, matchCards, parseCardWords } from './voice.js';
@@ -492,6 +494,7 @@ function CardRules({ c, onTag }) {
       : text && expl !== undefined && html`<div class="explain pending"><b>In plain words:</b> <span class="muted">not written yet — this card is new to the app.</span>
         ${hasKey ? html` <button class="lk" disabled=${busy} onClick=${() => askInApp('Explain this card in plain words: what it does and when to play it.')}>Ask Claude to explain it</button>`
           : html` <a class="lk" href=${'https://claude.ai/new?q=' + encodeURIComponent(askPrompt(c, text, ''))} target="_blank" rel="noopener">Ask Claude to explain it</a>`}</div>`}
+    <${GoodToKnow} game=${game} c=${c} text=${text} show=${s => inl(s, t => peek({ word: t, game }))} />
     ${kws.length > 0 && html`<div class="kw-list"><div class="label">Words on this card</div>${kws.map(w => html`<div class="kw">
       <button class="lk kw-t" onClick=${() => peek({ word: w.t, game })}>${inl(w.t)}</button> ${inl(w.s, t => peek({ word: t, game }))}</div>`)}</div>`}
     ${works.length > 0 && html`<div class="works-with"><div class="label">Works with</div>
@@ -2313,6 +2316,7 @@ function ChatList({ onOpen }) {
   const [clear, setClear] = useState(false);
   const [find, setFind] = useState('');
   const [gf, setGf] = useState('all');
+  const [copied, setCopied] = useState('');
   useEffect(() => onChats(() => setList(listChats())), []);
   const total = list.reduce((a, c) => a + (c.cost || 0), 0);
   const games = [...new Set(list.map(c => c.game))];
@@ -2324,11 +2328,19 @@ function ChatList({ onOpen }) {
   const groups = [];
   for (const c of shown) { const k = dayOf(c.upd || c.at); if (groups[groups.length - 1]?.[0] !== k) groups.push([k, []]); groups[groups.length - 1][1].push(c); }
   const time = t => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  // only the questions (no answers), to send to somebody or keep: what to explain better on the cards comes from here
+  const copyQs = async () => {
+    const text = shown.map(c => { const names = c.names || (c.cards || []).map(id => db.cardById.get(id)?.n).filter(Boolean);
+      return `${names.length ? names.join(' + ') : gameName(c.game)}\n${c.thread.filter(m => m.role === 'user').map(m => `- ${m.content.replace(/\s+/g, ' ').trim()}`).join('\n')}`; }).join('\n\n');
+    try { await navigator.clipboard.writeText(text); setCopied('ok'); } catch { setCopied(text); }
+  };
   return html`<div class="chat-wrap">
     ${!list.length ? html`<p class="muted">No saved chats yet.${aiKey() ? '' : ' They’re saved when Claude answers inside the app, which needs an API key (Settings → Claude answers in the app).'}</p>`
     : html`<p class="small muted">${list.length} ${list.length === 1 ? 'chat' : 'chats'} · ≈ ${money(total)} spent on them in all.</p>
       ${list.length > 4 && html`<input class="input chat-find" type="search" placeholder="Find a chat: card or words…" value=${find} onInput=${e => setFind(e.target.value)} />`}
       ${games.length > 1 && html`<div class="chips">${[['all', 'All'], ...games.map(g => [g, gameName(g)])].map(([k, l]) => html`<button class=${cx('chip', gf === k && 'on')} onClick=${() => setGf(k)}>${l}</button>`)}</div>`}
+      ${shown.length > 0 && html`<button class="btn small chat-copy" onClick=${copyQs}>${copied === 'ok' ? 'Copied. Paste it anywhere' : `Copy all ${shown.reduce((a, c) => a + c.thread.filter(m => m.role === 'user').length, 0)} questions`}</button>`}
+      ${copied && copied !== 'ok' && html`<textarea class="input" rows="6" readonly value=${copied} onFocus=${e => e.target.select()} />`}
       ${!shown.length && html`<p class="muted small">No chat matches “${find}”.</p>`}
       ${groups.map(([day, cs]) => html`<div class="chat-day">${day}</div><div class="chat-list">${cs.map(c => {
         const n = c.thread.filter(m => m.role === 'user').length;
@@ -2551,6 +2563,7 @@ function WordSheet({ game, term, onClose }) {
   return html`<${Sheet} title=${w.t.replace(/[{}]/g, '')} onClose=${onClose}>
     <div class="word-peek">
       <div class="word-s">${inl(w.s, t => peek({ word: t, game }))}</div>
+      ${game === 'mtg' && keyExample(w.t) && html`<div class="word-ex"><b>For example:</b> ${inl(keyExample(w.t))}</div>`}
       ${w.d && html`<div class="word-more"><${LearnText} text=${w.d} onWord=${t => peek({ word: t, game })} /></div>`}
       ${w.rule && html`<p class="small muted">Official rules ${w.rule}</p>`}
       <div class="row gap wrap">
@@ -2676,6 +2689,7 @@ function WordCard({ w, open, onToggle, onWord, onAsk, onRule, game }) {
     <button class="word-head" aria-expanded=${open} onClick=${onToggle}><span class="word-t">${inl(w.t)}</span><${Icon} name="chev" size="16" /></button>
     <div class="word-s">${inl(w.s, onWord)}</div>
     ${open && html`<div class="word-more">
+      ${game === 'mtg' && keyExample(w.t) && html`<div class="word-ex"><b>For example:</b> ${inl(keyExample(w.t))}</div>`}
       ${w.d && html`<${LearnText} text=${w.d} onWord=${onWord} />`}
       ${w.aka?.length > 0 && html`<p class="small muted">Also: ${w.aka.join(', ')}</p>`}
       <div class="row gap wrap">

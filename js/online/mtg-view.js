@@ -10,6 +10,7 @@ import { MTG_V, MtgGame, checkMtgAnswer } from './mtg-engine.js';
 import { SCRIPTS } from './mtg-cards-40k.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
+import { GoodToKnow } from '../qa-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
 import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts, backable, BackSheet, dropResult, standing } from './view.js';
 
@@ -589,6 +590,7 @@ function CardText({ g, o }) {
     ${off && html`<div class="off"><small>On the card</small><${Rich} t=${off} /></div>`}
     ${o.tok && !now && html`<p>A token.</p>`}</div>`;
 }
+const MtgKnow = ({ id }) => { const c = db.cardById?.get(id); return c ? html`<${GoodToKnow} game="mtg" c=${c} text=${db.texts?.mtg?.[id] || ''} show=${inl} open=${1} cls="mg-gtk" />` : null; };
 const Big = ({ g, o, cls }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div>`;
 const actLabel = (g, me, x, o) => {
   if (x.o.k === 'land') return 'Play this land';
@@ -608,7 +610,7 @@ function CardSheet({ g, me, o, opts, why, onGo, canAttack, attack, onClose }) {
       ${opts.map(x => html`<button class=${x.o.k === 'mana' || x.o.man ? '' : 'go'} onClick=${() => onGo(x.i)}><span>${actLabel(g, me, x, o)}</span></button>`)}
       ${canAttack && html`<button class="red" onClick=${attack}>Attack with it</button>`}
       ${!opts.length && !canAttack && html`<button onClick=${onClose}>Close</button>`}`}>
-    <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div></${Sheet}>`;
+    <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><div class="mg-cst"><${CardText} g=${g} o=${o} /><${MtgKnow} id=${o.copy || o.id} /></div></div></${Sheet}>`;
 }
 function Pile({ g, me, z, p, can, onCard, onClose }) {
   const P = g.P[p], mine = p === me, who = mine ? 'Your' : `${short(P.name)}'s`;

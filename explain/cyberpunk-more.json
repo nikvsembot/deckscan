@@ -1,0 +1,242 @@
+{
+"carnage-at-the-colosseum": [
+[
+"Does my stronger Unit have to fight or be spent?",
+"No. It only has to be on the table with more power than the Unit you want to defeat. Nothing happens to it. The same power isn’t enough."
+]
+],
+"overwatch-panam-s-gift": [
+[
+"Can I use it in the middle of my own attack?",
+"No. While you attack, only your rival can react. Use it before or after your attack, or in your rival’s turn when they attack you."
+],
+[
+"What should I discard?",
+"The cost of the card you discard is the limit. Discard a card with cost 5 and you can defeat a spent Unit with cost 5 or less."
+]
+],
+"pepe-najarro-working-doubles": [
+[
+"What can I do with the Legends that get ready?",
+"Use their {Spend} effect again, or pay with them. But first this attack has to be finished, because during your own attack only your rival can react. They must be face-up MERC Legends."
+]
+],
+"hanako-arasaka-daughter-of-the-emperor": [
+[
+"I got another pair later in my turn. Do I draw again?",
+"No. It’s counted once, at the very start of your turn, before you draw your card and before you roll in your new Gig."
+]
+],
+"river-ward-detective-on-the-hunt": [
+[
+"Can I use it to save a Unit that’s being attacked?",
+"Yes. Your rival attacks, you spend River and put the Gear on that Unit before the fight, so its power counts. If it still loses, it was wearing a Gear, so River’s second effect works too."
+]
+],
+"industrial-assembly": [
+[
+"My Gig only gets to 8 because of this card. Do I draw?",
+"Yes. You raise it first, and only then it checks. It must be one of your own Gigs that shows 8 or more."
+]
+],
+"el-sombrero-n-la-venganza-lenta": [
+[
+"How much power do I get?",
+"As much as the Gig shows. With a d6 on 6 that’s +6, with a d12 on 12 it’s +12, and with 10 or more power it steals two Gigs."
+]
+],
+"minotaur": [
+[
+"We had the same Street Cred when I played it, now I have more. Does it still work?",
+"No. It’s checked only once, when you play it. What changes later, for example by stealing a Gig, doesn’t count any more."
+]
+],
+"adam-smasher-ender-of-legends": [
+[
+"My rival has MaxTac Suppression Team. Can Adam attack this turn?",
+"Yes, if you pick that Team for his {Play} effect. Once it’s defeated, it doesn’t stop him any more. If you defeat something else, he has to wait."
+]
+],
+"adam-smasher-metal-over-meat": [
+[
+"My own Units too?",
+"Yes, every Unit on the table except this Adam, on both sides. Legends you played onto the table as well."
+],
+[
+"Can he attack right away?",
+"No, only from your next turn, like any Unit."
+]
+],
+"maxtac-suppression-team": [
+[
+"Does it stop {Go Solo} and {Adrenaline} too?",
+"Yes, nothing your rival plays can attack that turn. If this Unit is defeated, they can attack again, still in the same turn."
+]
+],
+"gunpoint-diplomacy": [
+[
+"Who decides what?",
+"You always choose the Unit. With as much or more Street Cred than your rival you get both effects. With less, your rival picks one of the two."
+]
+],
+"shattered-memories": [
+[
+"Which discarded cards are counted?",
+"Both hands together. If you discard 3 and your rival 4, you need a Gig of yours on 7. Each player may draw 5, nobody has to."
+]
+],
+"hanako-arasaka-in-a-gilded-cage": [
+[
+"Can I take several cards for one Gig?",
+"Yes. If one of your Gigs shows 3, you may take every card with cost 3 among those four."
+]
+],
+"gorilla-arms": [
+[
+"Which Gig can the extra one be?",
+"One with a number none of your own Gigs shows, and the Gig you just stole already counts as yours."
+]
+],
+"live-with-the-aftermath": [
+[
+"Who picks which Unit?",
+"Each player picks one of their own. You pick first. If your rival has only one Unit, that one has to go."
+]
+],
+"alt-cunningham-soulkiller-architect": [
+[
+"Can I use both effects in one turn?",
+"No, each one spends her, so it’s one or the other, unless something readies her in between."
+],
+[
+"Is the Program from my trash free?",
+"No, you pay its cost on top of the 1 €$. Afterwards it goes under your deck, not back to the trash."
+]
+],
+"saburo-arasaka-stubborn-patriarch": [
+[
+"Why does +1 matter?",
+"A Unit with 9 power gets to 10 while attacking and then steals two Gigs instead of one."
+]
+],
+"fool-on-the-hill": [
+[
+"What do I get in the end?",
+"Always two cards: either the two you showed, or two new ones. Your rival decides which."
+]
+],
+"kiroshi-optics": [
+[
+"Why would I look at a face-down Legend?",
+"So you know which one you flip when you Call. You only see it once, but you may put a marker on it."
+]
+],
+"maxtac-squadron": [
+[
+"What’s a ready Legend good for at the end of my turn?",
+"In your rival’s turn you can pay with it or use its {Quick} effect."
+]
+],
+"jackie-welles-mama-s-favorite": [
+[
+"Does that Unit stay as it is?",
+"Yes, with its Gear, as if nothing happened. If it was a fight, it still lost it. Jackie is out of the game."
+]
+],
+"deadman-transmitter": [
+[
+"Does it save the Unit every time?",
+"Once per Transmitter. Then the Transmitter is in your trash. If it was a fight, the Unit still lost it, it just isn’t defeated."
+]
+],
+"riot-shield": [
+[
+"What does my rival pay for {Go Solo}?",
+"The Legend’s cost plus 2 €$. With two Riot Shields on the table plus 4 €$."
+]
+],
+"mantis-blades": [
+[
+"Does it do anything besides power?",
+"No, only +2 power. But that can be the difference between winning a fight and losing it, or reaching 10 power to steal two Gigs."
+]
+],
+"zetatech-berserk": [
+[
+"Which Legends count?",
+"All your face-up ones, in the Legends area and on the table. With 3 face-up it costs 3 €$ instead of 6."
+]
+],
+"goro-takemura-losing-his-way": [
+[
+"Do my played Legends count?",
+"Yes, on the table or in the Legends area, they all have to be face-up. One that’s still face-down is enough to stop it."
+]
+],
+"chrome-fang": [
+[
+"What does it protect?",
+"Your Gigs with high numbers. If a rival Unit has 5 power, it can only steal Gigs that show 5 or less."
+]
+],
+"westbrook-netrunner": [
+[
+"Who does it work against?",
+"Only against Legends your rival played onto the table, not against normal Units."
+]
+],
+"take-control": [
+[
+"My rival’s Unit has 10 power. What happens?",
+"It would steal two Gigs, now it steals one. A Unit that would steal one gets nothing."
+]
+],
+"reboot-optics": [
+[
+"Do I choose the Unit now?",
+"No, it’s simply the next fight of any rival Unit this turn. Play it when they attack, before the fight."
+]
+],
+"unlikely-bond": [
+[
+"Which Units can I choose?",
+"Yours has to be ready (upright), theirs has to be spent (sideways). Yours goes first."
+]
+],
+"the-relic-experimental-biochip": [
+[
+"Can it bring back the same Unit?",
+"No, it has to be another Unit from your trash. The Unit that wore the Relic goes under your deck, the Relic itself stays in the trash."
+]
+],
+"cyberpsychosis": [
+[
+"Can I use it against my rival?",
+"Yes. Give it to their attacking Unit if it wears a Gear: after it fights or steals, it’s defeated at the end of the turn."
+]
+],
+"judy-a-lvarez-nothing-to-doubt": [
+[
+"What if it’s a card I can’t or don’t want to play?",
+"Then you just take it into your hand. You get the card in any case."
+]
+],
+"three-mouths-one-desire": [
+[
+"How many cards do I get?",
+"One, plus one more for each of your Gigs that shows 1. More than three isn’t possible, because you only look at three."
+]
+],
+"octant": [
+[
+"What does it cost me with three Gigs on 8+?",
+"4 €$ instead of 7. Each one saves 1 €$."
+]
+],
+"bonnie-and-clyde": [
+[
+"When can I defeat two?",
+"When your rival has at least two dice more than you, for example 5 against your 3. Both Units need 4 power or less."
+]
+]
+}

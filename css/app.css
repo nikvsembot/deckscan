@@ -1574,3 +1574,15 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-backsheet .bk-tip { font-size: 14px; margin: 0 0 8px; } .ol-backsheet .bk-turn { border-left: 3px solid var(--bad); padding-left: 10px; margin: 0 0 12px; } .ol-backsheet .bk-turn.mine { border-left-color: var(--acc2); } .ol-backsheet .bk-turn h4 { margin: 0 0 4px; font-size: 14px; }
 .ol-backsheet .bk-row { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; text-align: left; margin: 5px 0; padding: 6px 12px; border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent); background: rgba(0,0,0,.25); color: inherit; font: inherit; font-size: 14.5px; cursor: pointer; } .ol-backsheet .bk-row small { flex: none; opacity: .7; } .ol-backsheet .bk-row.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 22%, transparent); font-weight: 700; } .ol-backsheet .bk-row.gone { opacity: .5; } .ol-backsheet .bk-row.gone span { text-decoration: line-through; }
 .ol-backsheet .bk-foot { position: sticky; bottom: -1px; margin-top: 8px; padding: 10px 0 4px; background: var(--panel); border-top: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); } .ol-backsheet .bk-sum { margin: 0 0 8px; font-size: 14px; } .ol-backsheet .bk-go { width: 100%; }
+
+/* "Good to know": questions with short answers under the plain words (js/qa-view.js) */
+.gtk { margin-top: 12px; border-top: 1px solid var(--line, color-mix(in srgb, var(--text) 16%, transparent)); font-size: 14.5px; line-height: 1.42; }
+.gtk-t { font-weight: 700; margin: 10px 0 2px; }
+.gtk-i { border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+.gtk-q { display: flex; gap: 10px; align-items: center; justify-content: space-between; width: 100%; min-height: 42px; padding: 9px 2px; background: none; border: 0; color: inherit; font: inherit; font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.gtk-q::after { content: '+'; flex: none; width: 18px; text-align: center; font-weight: 400; font-size: 19px; line-height: 1; opacity: .65; } .gtk-i.on .gtk-q::after { content: '–'; }
+.gtk-i.on .gtk-q { padding-bottom: 3px; } .gtk-a { padding: 0 24px 11px 2px; }
+.gtk-off { opacity: .65; white-space: nowrap; font-size: 12px; }
+.gtk-more { width: 100%; min-height: 42px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 9px 2px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.word-ex { margin: 8px 0; padding: 9px 12px; border-left: 3px solid var(--acc2); background: color-mix(in srgb, var(--text) 5%, transparent); line-height: 1.45; }
+.chat-copy { margin: 4px 0 10px; }

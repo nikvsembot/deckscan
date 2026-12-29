@@ -42,6 +42,7 @@ try:
             if btn: q.get_by_text(btn).click()
             else:
                 if q.locator('.ol-spot').count(): q.wait_for_timeout(2500)
+                if q.locator('.mg-panel').count(): q.get_by_text('See the table').click()
                 q.locator('button[aria-label="Menu"], button[aria-label="Game menu"]').first.click(); q.get_by_text('Go back to an earlier move').click()
             q.screenshot(path=f'/tmp/goback-{GAME}-1.png'); r = q.locator('.bk-row'); i = min(far, r.count() - 1); r.nth(i).click(); t = q.locator('.bk-sum').inner_text(); q.screenshot(path=f'/tmp/goback-{GAME}-2.png'); q.locator('.bk-go').click(); q.wait_for_timeout(900); [x.evaluate('window.__lh = null') for x in (A, B)]; return t
         play(26); h0 = same('26 moves, same game', f"turn {A.evaluate('__olG().turnN')}")
