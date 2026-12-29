@@ -13,7 +13,7 @@ export const html = htm.bind(h);
 await fs.writeFile('vendor/_firebase.js', `
 export { initializeApp } from 'firebase/app';
 export { getAuth, initializeAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut, browserLocalPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver, setPersistence } from 'firebase/auth';
-export { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, onSnapshot, setDoc, deleteDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
+export { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, onSnapshot, setDoc, deleteDoc, writeBatch, increment, serverTimestamp, enableNetwork, disableNetwork } from 'firebase/firestore';
 `);
 for (const [entry, out] of [['vendor/_ui.js', 'vendor/ui.mjs'], ['vendor/_firebase.js', 'vendor/firebase.mjs']]) {
   await build({ entryPoints: [entry], bundle: true, format: 'esm', minify: true, outfile: out, target: 'es2020', legalComments: 'none' });

@@ -11,7 +11,7 @@ import { SCRIPTS } from './mtg-cards-40k.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
-import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts } from './view.js';
+import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts, backable, BackSheet, dropResult, standing } from './view.js';
 
 /** In the game's document: 100 + the engine's version, so an app from before Magic says "close and reopen to update". */
 export const MTG_DOC_V = 100 + MTG_V;
@@ -204,17 +204,20 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const [peek, setPeek] = useState(null), [hov, setHov] = useState(null);
   const [sizes, setSizes] = useState(null);
   const [, tick] = useState(0);
+  const endedFor = useRef(-1);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), jumpSeen = useRef(null), missed = useRef(0), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const mode = box?.desk ? 'W' : box?.land ? 'S' : 'P';
   useMoves(rootRef, g, g && box && sizes ? `${st.n}|${g.seq}|${g.fxs.length}|${mode}|${Math.round(sizes[0].w)}` : null);
-  const over = g?.winner != null, sawEnd = useRef(null);
+  const over = g?.winner != null, sawEnd = useRef(null), ended = useRef(false);
   if (sawEnd.current === null && g) sawEnd.current = over;
   useEffect(() => { if (bg === 'own') loadOwn().then(u => (u ? setOwn(u) : setBg('split'))); }, [bg]);
   useEffect(() => { loadTexts('mtg').then(() => tick(n => n + 1)); loadExplain('mtg').then(() => tick(n => n + 1)); startMusic('fantasy'); return () => stopMusic(); }, []);
   useEffect(() => {
     if (!solo) remember(gid, { game: 'mtg', vs: doc.names[rv], deck: doc.decks[me]?.name, over: g ? over : !!(ls.get().games || []).find(x => x.id === gid)?.over });
     if (sawEnd.current === null && g) sawEnd.current = over;
+    if (!over && g && ended.current) { ended.current = false; sawEnd.current = false; dropResult(solo ? 'mtg-' + doc.seed : gid); startMusic('fantasy'); }   // someone went back: the game goes on
     if (!over || !g) return;
+    ended.current = true;
     const res = g.winner === me ? 'W' : 'L';
     if (!solo || sawEnd.current === false) recordResult({ id: solo ? 'mtg-' + doc.seed : gid, ...(solo ? { ai: 1 } : {}), game: 'mtg', at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN, ...gameFacts(g, me) });
     if (!sawEnd.current) { sawEnd.current = true; stopMusic(); setTimeout(() => { sfx(res === 'W' ? 'mwin' : 'out'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); say(res === 'W' ? 'Victory!' : 'Defeat.', { urgent: true }); if (res === 'W') confetti(['#f1ead8', '#d5b968', '#88bd92', '#8fbfe0', '#e08f74']); }, 400); }
@@ -243,12 +246,16 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     for (let i = k + 1; i < K.length; i++) if (K[i].turnN !== K[k].turnN) return -1;
     return k;
   })();
-  const undoLabel = x => { const o = x?.o; if (!o) return 'the last move'; const n = o.uid && g.objs[o.uid] ? g.short(g.objs[o.uid]) : ''; return { land: `playing ${n}`, cast: `casting ${n}`, act: `${n}'s ability`, mana: `mana from ${n}`, attack: 'going to attack', end: 'ending the turn' }[o.k] || 'the last move'; };
-  const undo = () => { if (undoTo < 0) return; setSent(acts.length); setSheet(null); sfx('draw'); api.push(gid, acts.length, { by: uid, who: me, ans: { undo: undoTo }, at: Date.now() }).catch(() => setSent(-1)); };
+  const canBack = !!(st && g && caughtUp && !st.err && sent !== acts.length && backable(st).length);
+  const undoLabel = x => { if (x?.concede) return 'conceding'; const o = x?.o; if (!o) return 'the last move'; const n = x.nm || (o.uid && g.objs[o.uid] ? g.short(g.objs[o.uid]) : ''); return { land: `playing ${n}`, cast: `casting ${n}`, act: `${n}'s ability`, mana: `mana from ${n}`, attack: 'going to attack', end: 'ending the turn' }[o.k] || 'the last move'; };
+  const goBack = k => { setSent(acts.length); setSheet(null); setPeek(null); setSpots([]); sfx('draw'); api.push(gid, acts.length, { by: uid, who: me, ans: { undo: k }, at: Date.now() }).catch(() => setSent(-1)); };
+  const undo = () => { if (undoTo >= 0) goBack(undoTo); else if (canBack) setSheet('back'); };
+  const refresh = async () => { setSheet(null); note('Getting the newest moves…'); if (await refreshGame(gid, api, !!st?.err)) { live.current.skip?.(); note('Up to date'); } };
   useEffect(() => {
     const u = st?.undo; if (!u || undoSeen.current === u.seq) return;
     const first = undoSeen.current == null; undoSeen.current = u.seq; if (first && Date.now() - u.at > 15000) return;
-    const what = undoLabel(u.what); if (u.who === me) note(`Taken back: ${what}`); else { note(`${short(g.P[u.who].name)} took back ${what}`, 3500); sfx('mturn'); buzz(60); }
+    endedFor.current = -1;
+    const what = undoLabel(u.what); if (u.far) { note(`${u.who === me ? 'Back' : `${short(g.P[u.who].name)} went back`} to turn ${g.turnN}, before ${what}`, 6000); if (u.who !== me) { sfx('mturn'); buzz(60); } } else if (u.who === me) note(`Taken back: ${what}`); else { note(`${short(g.P[u.who].name)} took back ${what}`, 3500); sfx('mturn'); buzz(60); }
   }, [st?.undo?.seq]);
   const tellMissed = () => { if (!missed.current || document.hidden) return; const n = missed.current; missed.current = 0; note(`Caught up: ${n} move${n > 1 ? 's' : ''} by ${short(doc.names[rv])} while you were away. Tap the middle line to see them.`, 6000); };
   useEffect(() => { const f = () => tellMissed(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
@@ -359,7 +366,6 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     const t = setTimeout(() => { if (g.ask?.who !== rv) return; api.push(gid, acts.length, { by: doc.uids[rv], who: rv, ans: botAnswer(g), h: g.stateHash(), at: Date.now() }); }, ask.type === 'main' ? 900 : 450);
     return () => clearTimeout(t);
   }, [solo, caughtUp, acts.length, ask]);
-  const endedFor = useRef(-1);
   const left = doc.timer && st?.turnAt && g && !over && g.phase !== 'setup' ? Math.max(0, Math.ceil(doc.timer - (Date.now() - st.turnAt) / 1000)) : null;
   useEffect(() => {
     if (left == null || g.turn !== me) return; if (left > 0 && left <= 10) sfx('tick'); if (left === 10) say('Ten seconds!');
@@ -421,7 +427,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     }
     return null;
   };
-  live.current = { mine, ask, opts, acts, g, push, note, why, block, sheet, undo: undoTo >= 0 ? undo : null };
+  live.current = { mine, ask, opts, acts, g, push, note, why, block, sheet, skip: st.skip, undo: undoTo >= 0 || canBack ? undo : null };
 
   // ── how each card is marked
   const busy = u => !!(g.combat && (g.combat.blk[u] || Object.values(g.combat.blk).flat().includes(u))) || (blocking && (Object.values(blk).includes(ask.atk.indexOf(u)) || blk[ask.from.indexOf(u)] != null || bsel === ask.from.indexOf(u) && bsel != null));
@@ -525,14 +531,14 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${srcO.tok} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
     <div class="mg-act"><div class=${cx('mg-tools', !solo && 'four')}>
         <button aria-label="Menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /><span>Menu</span></button>
-        <button aria-label="Undo" disabled=${undoTo < 0} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : null} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
+        <button aria-label="Undo" disabled=${undoTo < 0 && !canBack} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : 'Go back to an earlier move'} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
         ${coarse() ? html`<button aria-label="Rotate" onClick=${turnScreen}><${OI} n="rotate" /><span>Rotate</span></button>` : html`<button aria-label="Full screen" onClick=${toggleFull}><${OI} n="full" /><span>Full screen</span></button>`}
-        ${!solo && html`<button aria-label="Refresh" title="Refresh: reconnect and get the newest moves" onClick=${() => refreshGame(gid)}><${OI} n="again" /><span>Refresh</span></button>`}</div>
+        ${!solo && html`<button aria-label="Refresh" title="Refresh: reconnect and get the newest moves" onClick=${refresh}><${OI} n="again" /><span>Refresh</span></button>`}</div>
       <div class="mg-btns">${second && html`<button class=${cx('mg-b2', second.red && 'red')} onClick=${second.go}>${second.t}</button>`}
         <button class=${cx('mg-next', big.done && 'done')} disabled=${big.off} onClick=${big.go}><b>${big.t}</b>${big.s && html`<small>${big.s}</small>`}${mode === 'W' && big.space && !big.off && !coarse() && html`<small class="key">Space</small>`}</button></div></div>
     ${lines.length > 0 && html`<svg class="mg-lines"><defs><marker id="mgah" markerWidth="7" markerHeight="7" refX="4" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#f1ead8" /></marker></defs>${lines.map(l => html`<line x1=${l[0]} y1=${l[1]} x2=${l[2]} y2=${l[3]} marker-end="url(#mgah)" />`)}</svg>`}
-    ${link === 'retry' && html`<button class="mg-warn" onClick=${() => refreshGame(gid)}>Reconnecting… Tap to refresh.</button>`}
-    ${st.err && html`<div class="mg-warn">${st.err} The two devices don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game.</div>`}
+    ${link === 'retry' && html`<button class="mg-warn" onClick=${refresh}>Reconnecting… Tap to refresh.</button>`}
+    ${st.err && html`<button class="mg-warn" onClick=${refresh}>${st.err} The two devices don't show the same game. Both of you: tap here to refresh. If this stays, start a new game.</button>`}
     ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${g.objs[b.u].tok} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
     ${panel && html`<${Panel} g=${g} me=${me} ask=${ask} send=${send} sel=${sel} togg=${togg} open=${open} setOpen=${setOpen} live=${live} undo=${undoTo >= 0 && g.turn === me ? undo : null} />`}
     ${drag?.kind === 'hand' && html`<div class="mg-dragc" style=${{ left: drag.cx - box.left + 'px', top: drag.cy - box.top + 'px' }}><${MPic} id=${g.objs[drag.k].id} /></div>`}
@@ -543,10 +549,13 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${sheet?.uid && g.objs[sheet.uid] && html`<${CardSheet} g=${g} me=${me} o=${g.objs[sheet.uid]} opts=${optsFor(sheet.uid)} why=${why(g.objs[sheet.uid])} onGo=${i => push(i)} canAttack=${attNow.has(sheet.uid)} attack=${() => { prefer.current = [sheet.uid]; push(iAtt); }} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${Pile} g=${g} me=${me} z=${sheet.pile} p=${sheet.p} can=${u => optsFor(u).length > 0} onCard=${u => setSheet({ uid: u })} onClose=${() => setSheet(null)} />`}
     ${sheet === 'log' && html`<${Log} g=${g} me=${me} marks=${st.marks || []} onClose=${() => setSheet(null)} />`}
+    ${sheet === 'back' && canBack && html`<${BackSheet} st=${st} me=${me} names=${doc.names} label=${undoLabel} Wrap=${Sheet} onGo=${goBack} onClose=${() => setSheet(null)} />`}
     ${sheet === 'bg' && html`<${Sheet} title="Background" onClose=${() => setSheet(null)}><${BgPick} bg=${bg} onPick=${(k, fresh) => { setPref('mtgBg', k); if (fresh) setOwn(ownUrl); setBg(k); }} /></${Sheet}>`}
     ${sheet === 'menu' && html`<${Sheet} title="Game" cls="menu" onClose=${() => setSheet(null)}>
+      ${undoTo >= 0 && html`<button onClick=${undo}><${OI} n="undo" /> Undo ${undoLabel(st.kinds[undoTo])}</button>`}
+      ${canBack && html`<button onClick=${() => setSheet('back')}><${OI} n="undo" /> Go back to an earlier move</button>`}
       <button onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
-      ${!solo && html`<button onClick=${() => refreshGame(gid)}><${OI} n="again" /> Refresh the game</button>`}
+      ${!solo && html`<button onClick=${refresh}><${OI} n="again" /> Refresh the game</button>`}
       <button onClick=${() => setSheet('bg')}><${OI} n="table" /> Background: ${BGS.find(b => b[0] === bg)?.[1]}</button>
       ${coarse() && html`<button onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
       <button onClick=${() => { setSound(!soundOn()); tick(n => n + 1); if (soundOn()) { sfx('mturn'); startMusic('fantasy'); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> Sounds: ${soundOn() ? 'on' : 'off'}</button>
@@ -561,7 +570,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       <button onClick=${onLeave}><${OI} n="leave" /> Back to online games</button>
       ${solo ? html`<button onClick=${() => { if (confirm('Start this game again from the beginning?')) onAgain(); }}><${OI} n="again" /> Start again</button>` : html`<button class="bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}><${OI} n="trash" /> Delete this game</button>`}</${Sheet}>`}
     ${over && !spots.length && !sheet && html`<div class="mg-over"><div><h2>${g.winner === me ? 'You win' : `${rn} wins`}</h2><p>${g.reason}</p><p>${P.life} : ${R.life} life · turn ${g.turnN}</p>
-      ${solo ? html`<button class="mg-next" onClick=${onAgain}><b>Play again</b></button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button onClick=${() => setSheet('log')}>What happened</button><button onClick=${onLeave}>Back to online games</button></div></div>`}
+      ${solo ? html`<button class="mg-next" onClick=${onAgain}><b>Play again</b></button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button onClick=${() => setSheet('log')}>What happened</button>${canBack && html`<button onClick=${() => setSheet('back')}>Go back and play on</button>`}<button onClick=${onLeave}>Back to online games</button></div></div>`}
   </div></main>`;
 }
 const costText = c => { const n = ['W', 'U', 'B', 'R', 'G'].reduce((s, k) => s + (c[k] || 0), 0) + (c.C || 0) + c.n; return String(n); };
@@ -680,5 +689,5 @@ export function MtgSolo({ deck, resume, onAgain, onLeave }) {
   useEffect(() => { try { localStorage.setItem(SOLO, JSON.stringify({ doc: start.doc, acts })); } catch {} }, [acts.length]);
   const api = useMemo(() => ({ uid: () => 'solo-me', name: () => start.doc.names[0], people: () => [], update: async () => {}, deleteGame: async () => {}, invite: async () => {},
     push: async (id, n, data) => setActs(a => (a.length === n ? [...a, { id: String(n).padStart(6, '0'), ...data }] : a)) }), []);
-  return html`<${MtgTable} api=${api} uid="solo-me" gid="solo" doc=${start.doc} acts=${acts} me=${0} link="ok" onAgain=${() => onAgain(start.doc.decks[0])} onOpen=${() => {}} onLeave=${() => { if (acts.some(a => a.concede != null)) localStorage.removeItem(SOLO); onLeave(); }} />`;
+  return html`<${MtgTable} api=${api} uid="solo-me" gid="solo" doc=${start.doc} acts=${acts} me=${0} link="ok" onAgain=${() => onAgain(start.doc.decks[0])} onOpen=${() => {}} onLeave=${() => { if (standing(acts).some(a => a.concede != null)) localStorage.removeItem(SOLO); onLeave(); }} />`;
 }

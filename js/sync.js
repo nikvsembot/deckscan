@@ -313,6 +313,7 @@ export async function leaveLibrary(removed = false) {
 }
 
 /** Online play (js/online): games/{id} = setup, games/{id}/actions/{000000…} = one answer each (create-only). */
+let freshing = null;
 export async function onlineDb() {
   await fsReady;
   if (!fb || !fsdb) return null;
@@ -335,6 +336,16 @@ export async function onlineDb() {
     // Only moves the server has confirmed: a write it refuses (e.g. two taps racing for the same move number)
     // briefly shows up locally before it's rolled back, and must never reach the game.
     watchActions: (id, cb, err) => fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), { includeMetadataChanges: true }, s => { const list = []; s.forEach(x => { if (!x.metadata.hasPendingWrites) list.push({ id: x.id, ...x.data() }); }); list.sort((a, b) => (a.id < b.id ? -1 : 1)); cb(list); }, err || (() => {})),
+    // A new connection right now, then wait until the server has answered with this game's moves (30 Dec 2026: after a
+    // phone slept, the old connection can look alive for a while without bringing anything). false = no answer in time.
+    fresh: id => (freshing ||= (async () => {
+      let off = null, t = null;
+      try {
+        await fb.disableNetwork(fsdb); await fb.enableNetwork(fsdb);
+        return await new Promise(res => { t = setTimeout(() => res(false), 7000); off = fb.onSnapshot(fb.collection(fsdb, 'games', id, 'actions'), { includeMetadataChanges: true }, s => { if (!s.metadata.fromCache) res(true); }, () => res(false)); });
+      } catch { try { await fb.enableNetwork(fsdb); } catch {} return false; }
+      finally { clearTimeout(t); try { off?.(); } catch {} freshing = null; }
+    })()),
     push: (id, n, data) => fb.setDoc(d('games', id, 'actions', String(n).padStart(6, '0')), data),
     // In-app invites (no link needed): playInvites/{toUid}/items/{gameId}. Only people linked through the shared
     // library can invite each other (Firestore rules check users/{a}/members/{b} either way).

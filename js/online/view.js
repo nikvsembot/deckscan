@@ -20,6 +20,8 @@ export const playLink = id => location.origin + location.pathname.replace(/index
 export const parsePlay = hash => { const m = String(hash || '').match(/#play=([A-Za-z0-9]{12,40})/); return m ? m[1] : null; };
 const COL = { Red: '#ff4d5a', Blue: '#3d8bff', Green: '#35d07f', Yellow: '#f6e51c' };
 export const recordResult = r => { const s = ls.get(); if ((s.results || []).some(x => x.id === r.id && x.res === r.res)) return; s.results = (s.results || []).filter(x => x.id !== r.id); s.results.unshift(r); s.results = s.results.slice(0, 300); ls.set(s); changed('onlineResults', r.id); };
+/** A finished game that goes on after all (someone went back): its result no longer counts. */
+export const dropResult = id => { const s = ls.get(); if (!(s.results || []).some(x => x.id === id)) return; s.results = s.results.filter(x => x.id !== id); ls.set(s); removed('onlineResults', id); };
 const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
 const THEMES = [['neon', 'Your Look'], ['arasaka', 'Red'], ['rain', 'Blue'], ['badlands', 'Rust'], ['matrix', 'Green']];
 const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
@@ -125,13 +127,16 @@ export function turnScreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
-/** Refresh (26 Dec 2026; the user: "instead of reentering after closing phone can just press it to update and go on"):
- *  loads the app again and opens this same game, so the connection is new and every move is fetched. A move that was
- *  still being sent is kept by the database. The screen goes back to sideways / full screen at the first tap. */
-export function refreshGame(gid) {
-  if (navigator.onLine === false) return alert('No internet right now. The game goes on by itself as soon as you are connected.');
+/** Refresh (26 Dec 2026; the user: "instead of reentering after closing phone can just press it to update and go on").
+ *  First a new connection without leaving the game (30 Dec 2026); true = the server answered. If it doesn't, or the
+ *  devices are out of step (hard), the app loads again and opens this same game. A move that was still being sent is
+ *  kept by the database. The screen goes back to sideways / full screen at the first tap. */
+export async function refreshGame(gid, api, hard) {
+  if (navigator.onLine === false) { alert('No internet right now. The game goes on by itself as soon as you are connected.'); return false; }
+  if (!hard && api?.fresh && await api.fresh(gid).catch(() => false)) return true;
   try { sessionStorage.setItem('deckscan.back', JSON.stringify({ full: fullOn(), land: landscape() })); } catch {}
   history.replaceState(null, '', location.pathname + location.search + '#play=' + gid); location.reload();
+  return false;
 }
 function afterRefresh() {
   let b = null; try { b = JSON.parse(sessionStorage.getItem('deckscan.back') || 'null'); sessionStorage.removeItem('deckscan.back'); } catch {}
@@ -383,6 +388,16 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
     sub();
     return () => { dead = true; clearTimeout(t); try { off?.(); } catch {} };
   }, [gid, isPlayer]);
+  // Back after the screen was off, or the internet came back: a new connection by itself, no need to leave the game
+  useEffect(() => {
+    if (!isPlayer || !api.fresh) return;
+    let hid = 0;
+    const again = () => { if (navigator.onLine !== false) api.fresh(gid).then(ok => { if (ok) setLink('ok'); }).catch(() => {}); };
+    const vis = () => { if (document.hidden) hid = Date.now(); else if (hid && Date.now() - hid > 5000) { hid = 0; again(); } };
+    const lost = () => setLink('retry');
+    document.addEventListener('visibilitychange', vis); addEventListener('online', again); addEventListener('offline', lost);
+    return () => { document.removeEventListener('visibilitychange', vis); removeEventListener('online', again); removeEventListener('offline', lost); };
+  }, [gid, isPlayer]);
   // a game that was deleted: off this phone's list too, and any invite to it
   useEffect(() => { if (doc === null) { forget(gid); api.dropInvite?.(gid).catch(() => {}); } }, [doc === null]);
   const [joinPick, setJoinPick] = useState(false);
@@ -445,7 +460,7 @@ function InviteButtons({ api, uid, gid, doc }) {
  *  moves still standing) on. Both phones rebuild the game from the log without them. The dice and shuffles come from
  *  the game's seed, so doing the same thing again gives the same result. */
 const isUndo = a => a && a.ans && typeof a.ans === 'object' && !Array.isArray(a.ans) && a.ans.undo != null;
-function standing(list) { const out = []; for (const a of list) { if (isUndo(a)) out.length = Math.min(out.length, a.ans.undo); else out.push(a); } return out; }
+export function standing(list) { const out = []; for (const a of list) { if (isUndo(a)) out.length = Math.min(out.length, a.ans.undo); else out.push(a); } return out; }
 export function useGame(doc, acts, me, make) {
   const ref = useRef(null);
   const timer = useRef(null);
@@ -460,7 +475,8 @@ export function useGame(doc, acts, me, make) {
       if (a.concede != null) { st.g.concede(a.concede); st.kinds.push({ concede: true }); }
       else if (a.h && a.h !== st.g.stateHash()) return `Your phones got out of step at move ${i + 1}.`;
       else {
-        const ak = st.g.ask, kind = { who: a.who, type: ak?.type, turnN: st.g.turnN, o: ak?.type === 'main' ? ak.options[a.ans] : null };
+        const ak = st.g.ask, kind = { who: a.who, type: ak?.type, turnN: st.g.turnN, o: ak?.type === 'main' ? ak.options[a.ans] : null, at: a.at };
+        const ob = kind.o?.uid && st.g.objs[kind.o.uid]; if (ob) kind.nm = st.g.short ? st.g.short(ob) : st.g.name(ob);   // its name then, for "Go back"
         const e = st.g.act(a.who, a.ans); if (e) return `Move ${i + 1} was refused: ${e}`;
         st.kinds.push(kind);
       }
@@ -486,11 +502,16 @@ export function useGame(doc, acts, me, make) {
         if (a.id != null && a.id !== String(st.n).padStart(6, '0')) break;   // a gap: wait for the missing move
         if (isUndo(a)) {
           if (doc.uids[a.who] !== a.by) { st.err = 'A move came from the wrong player.'; break; }
-          const was = st, rest = standing(acts.slice(0, st.n + 1));
-          st = ref.current = fresh(); st.warm = was.warm;
+          // several moves taken back while catching up: build the game once, from the last one
+          let j = st.n;
+          if (budget === Infinity) for (let i = st.n + 1; i < acts.length && (acts[i].id == null || acts[i].id === String(i).padStart(6, '0')); i++) if (isUndo(acts[i])) j = i;
+          const u = acts[j], was = st, k = u.ans.undo, rest = standing(acts.slice(0, j + 1)), gone = j === st.n ? was.kinds.slice(k) : [];
+          st = ref.current = fresh(); st.warm = was.warm; st.jump = was.jump;
           for (const [i, b] of rest.entries()) { const e = apply(st, b, i); if (e) { st.err = e; break; } }
-          st.n = was.n + 1; st.undo = { who: a.who, at: a.at || Date.now(), what: was.kinds[a.ans.undo], seq: (was.undo?.seq || 0) + 1 };
-          if (a.who !== me) budget--;
+          // back in an earlier turn: its clock starts again (else a turn timer would end that turn at once)
+          if (st.g.turnN !== was.g.turnN || j !== was.n) st.turnAt = u.at || Date.now(); else st.turnAt = was.turnAt;
+          st.n = j + 1; st.undo = { who: u.who, at: u.at || Date.now(), what: gone[0] || null, far: gone.length > 0 && (gone[0].turnN !== was.g.turnN || gone.some(x => x.who !== u.who && x.type === 'main')), seq: (was.undo?.seq || 0) + 1 };
+          if (u.who !== me) budget--;
           continue;
         }
         const e = apply(st, a, st.n); if (e) { st.err = e; break; }
@@ -517,6 +538,28 @@ export function useGame(doc, acts, me, make) {
   }, [acts]);
   return ref.current;
 }
+
+/** Go back (30 Dec 2026; the user: "go back overall in case made a mistake and either person started a turn"): any
+ *  move of either player, in any turn, can be the one to go back to. It is the same "undo" move as above, only further
+ *  back, so an older app follows it too. */
+export const backable = st => (st?.kinds || []).map((k, i) => ({ ...k, i })).filter(k => k.concede || (k.type === 'main' && k.o && k.o.k !== 'mana'));
+export function BackSheet({ st, me, names, label, Wrap, onGo, onClose }) {
+  const [pick, setPick] = useState(null);
+  const L = useMemo(() => backable(st), [st, st.n]), gone = pick == null ? [] : L.filter(x => x.i >= pick), at = gone[0];
+  const nm = w => (w === me ? 'You' : names[w].split(' ')[0]), turns = [];
+  for (const x of L) { const T = turns[turns.length - 1], n = x.turnN ?? T?.n; if (T && T.n === n) T.L.push(x); else turns.push({ n, who: x.who, L: [x] }); }
+  const cnt = w => gone.filter(x => x.who === w).length, m = cnt(me), t = cnt(1 - me), pl = n => `${n} move${n > 1 ? 's' : ''}`;
+  const foot = at && html`<p class="bk-sum">Back to turn ${at.turnN ?? turns[turns.length - 1]?.n}, before ${label(at)}. Taken back: ${[m && `${pl(m)} of yours`, t && `${pl(t)} of ${nm(1 - me)}'s`].filter(Boolean).join(' and ')}.</p>
+    <button class="btn go primary bk-go" onClick=${() => onGo(pick)}><span>Go back to here</span></button>`;
+  return html`<${Wrap} title="Go back" cls="back" onClose=${onClose} foot=${foot}>
+    <p class="bk-tip">Tap the move that was wrong. The game goes back to just before it, for both of you.</p>
+    ${turns.slice().reverse().map(T => html`<section class=${cx('bk-turn', T.who === me ? 'mine' : 'theirs')} key=${T.n}><h4>Turn ${T.n} · ${nm(T.who)}</h4>
+      ${T.L.slice().reverse().map(x => html`<button class=${cx('bk-row', pick === x.i && 'on', pick != null && x.i > pick && 'gone')} onClick=${() => setPick(p => (p === x.i ? null : x.i))}><span>${label(x).replace(/^./, c => c.toUpperCase())}</span>
+        <small>${x.at ? new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : ''}</small></button>`)}</section>`)}
+    ${!L.length && html`<p>No moves yet.</p>`}</${Wrap}>`;
+}
+const CpSheet = ({ title, cls, foot, onClose, children }) => html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class=${cx('sheet ol-sheet ol-backsheet', cls)}>
+  <div class="sheet-head"><b class="grow">${title}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>${children}${foot && html`<div class="bk-foot">${foot}</div>`}</div></div>`;
 
 // ───────────────────────── the board ─────────────────────────
 const BIG = new Set(['play', 'call', 'ability', 'sell', 'trigger', 'attack', 'block', 'fight']);
@@ -643,6 +686,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     banner(`Caught up: ${n} move${n > 1 ? 's' : ''} by ${doc.names[1 - me].split(' ')[0]} while you were away. Tap the middle line to see them.`, 6000);
   };
   useEffect(() => { const f = () => tellMissed(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  const endedFor = useRef(-1);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const [peekId, setPeekId] = useState(null);
   const [hov, setHov] = useState(null);   // PC: the card under the mouse, shown big beside the board
@@ -651,12 +695,14 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   useFlip(rootRef, g, st && box ? `${st.n}|${g.fxs.length}|${g.seq}|${sent}` : null);
   const rv = 1 - me;
   const over = g?.winner != null;
-  const sawEnd = useRef(null);
+  const sawEnd = useRef(null), ended = useRef(false);
   if (sawEnd.current === null && g) sawEnd.current = g.winner != null;
   useEffect(() => {
     if (!solo) remember(gid, { vs: doc.names[rv], deck: doc.decks[me]?.name, over: g ? over : !!(ls.get().games || []).find(x => x.id === gid)?.over });
     if (sawEnd.current === null && g) sawEnd.current = over;   // already over when opened: no fanfare
+    if (!over && g && ended.current) { ended.current = false; sawEnd.current = false; dropResult(solo ? 'cp-' + doc.seed : gid); startMusic(theme); }   // someone went back: the game goes on
     if (!over || !g) return;
+    ended.current = true;
     const res = g.winner === me ? 'W' : g.winner === 'tie' ? 'T' : 'L';
     if (!solo || (doc.bot && sawEnd.current === false)) recordResult({ id: solo ? 'cp-' + doc.seed : gid, ...(solo ? { ai: 1 } : {}), at: Date.now(), vs: doc.names[rv], vsUid: doc.uids[rv], myDeck: doc.decks[me]?.name, theirDeck: doc.decks[rv]?.name, res, reason: g.reason, turns: g.turnN, ...gameFacts(g, me) });
     if (!sawEnd.current) { sawEnd.current = true; stopMusic(); setTimeout(() => { sfx(res === 'W' ? 'win' : 'lose'); buzz(res === 'W' ? [60, 40, 60, 40, 160] : 200); say(res === 'W' ? 'Victory!' : res === 'T' ? 'Draw.' : 'Defeat.', { urgent: true }); if (res === 'W') confetti(); }, 400); }
@@ -680,15 +726,20 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     for (let i = k + 1; i < K.length; i++) if (K[i].turnN !== K[k].turnN) return -1;
     return k;
   })();
-  const undoLabel = x => { const o = x?.o; if (!o) return 'the last move'; const n = o.uid && g.objs[o.uid] ? g.name(g.o(o.uid)) : '';
+  const canBack = !!(st && g && caughtUp && !st.err && sent !== acts.length && backable(st).length);
+  const undoLabel = x => { if (x?.concede) return 'conceding'; const o = x?.o; if (!o) return 'the last move'; const n = x.nm || (o.uid && g.objs[o.uid] ? g.name(g.o(o.uid)) : ''); if (o.k === 'sell' && x.who !== me) return 'selling a card';
     return { play: `playing ${n}`, legend: `playing ${n}`, solo: `${n} going solo`, sell: `selling ${n}`, attack: `${n}'s attack`, call: 'calling a Legend', act: `${n}'s ability`, end: 'ending the turn' }[o.k] || 'the last move'; };
-  const undo = () => { if (undoTo < 0) return; setSent(acts.length); setSheet(null); sfx('draw'); api.push(gid, acts.length, { by: uid, who: me, ans: { undo: undoTo }, at: Date.now() }).catch(() => setSent(-1)); };
+  const goBack = k => { setSent(acts.length); setSheet(null); setSpots([]); sfx('draw'); api.push(gid, acts.length, { by: uid, who: me, ans: { undo: k }, at: Date.now() }).catch(() => setSent(-1)); };
+  const undo = () => { if (undoTo >= 0) goBack(undoTo); else if (canBack) setSheet('back'); };
+  const refresh = async () => { setSheet(null); banner('Getting the newest moves…'); if (await refreshGame(gid, api, !!st?.err)) { live.current.skip?.(); banner('Up to date'); } };
   useEffect(() => {
     const u = st?.undo; if (!u || undoSeen.current === u.seq) return;
     const first = undoSeen.current == null; undoSeen.current = u.seq;
     if (first && Date.now() - u.at > 15000) return;   // an old undo seen while opening the game
-    const what = u.what?.o ? undoLabel(u.what) : 'a move';
-    if (u.who === me) banner(`Taken back: ${what}`);
+    endedFor.current = -1;
+    const what = u.what ? undoLabel(u.what) : 'a move';
+    if (u.far) { banner(`${u.who === me ? 'Back' : `${g.P[u.who].name.split(' ')[0]} went back`} to turn ${g.turnN}, before ${what}`, 6000); if (u.who !== me) { sfx('reveal'); buzz(60); } }
+    else if (u.who === me) banner(`Taken back: ${what}`);
     else { banner(`${g.P[u.who].name.split(' ')[0]} took back ${what}`); sfx('reveal'); buzz(60); }
   }, [st?.undo?.seq]);
   const banner = (t, ms = 2200) => { const id = Math.random(); setBanners(b => [...b.slice(-2), { id, t }]); setTimeout(() => setBanners(b => b.filter(x => x.id !== id)), ms); };
@@ -893,7 +944,6 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     return () => clearTimeout(t);
   }, [solo, caughtUp, ask?.n, acts.length]);
   // the turn timer runs out: your phone ends your turn (when you're at your main move)
-  const endedFor = useRef(-1);
   const left = doc.timer && st && st.turnAt && g && !over && g.phase !== 'setup' && g.phase !== 'mulligan' ? Math.max(0, Math.ceil(doc.timer - (Date.now() - st.turnAt) / 1000)) : null;
   useEffect(() => {
     if (left == null || g.turn !== me) return;
@@ -929,7 +979,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const cls = k => cx(boardPick && pickKeys.includes(k) && 'pickable', boardPick && sel.some(i => pickKeys[i] === k) && 'picked', blockers.some(x => x.o.uid === k) && 'pickable');
 
   // drag a card from your hand onto the table to play it (or onto your € to sell it); drag a Unit onto a target to attack
-  live.current = { mine, ask, opts, acts, g, send, undo: undoTo >= 0 ? undo : null, sheet };
+  live.current = { mine, ask, opts, acts, g, send, undo: undoTo >= 0 || canBack ? undo : null, sheet, skip: st?.skip };
   const startDrag = (e, k, kind) => { if (mine && ask.type === 'main' && e.isPrimary) dragRef.current = { k, kind, x0: e.clientX, y0: e.clientY, on: false }; };
 
   const status = over ? (g.winner === 'tie' ? 'Tie' : `${g.P[g.winner].name} wins`) : g.phase === 'setup' || g.phase === 'mulligan' ? 'Setting up' : `${g.turn === me ? 'Your turn' : `${R.name.split(' ')[0]}'s turn`} · round ${Math.ceil(g.turnN / 2)}, turn ${g.turnN}${g.overtime ? ', overtime' : ''}`;
@@ -973,7 +1023,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       <div class="ol-status"><b>${status}</b>${left != null && html` <span class=${cx('ol-clock', left <= 20 && 'low')}>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`}</div>
       ${left != null && left <= 20 && html`<div class=${cx('ol-rope', g.turn === me ? 'mine' : 'theirs')}><i style=${{ width: (left / 20) * 100 + '%' }}></i></div>`}
       <div class="ol-log">${lastLog.map(l => html`<div>${l}</div>`)}</div>
-      ${st.err && html`<div class="ol-warn">${st.err} The two phones don't show the same game. Both of you: close Deckscan completely and open it again. If this stays, start a new game (≡ → Back).</div>`}
+      ${st.err && html`<div class="ol-warn">${st.err} The two phones don't show the same game. Both of you: tap Refresh. If this stays, start a new game (≡ → Back).</div>`}
     </div>
     <div class="ol-field mine" data-drop="board">${g.units(me).map(card)}${!P.field.length && html`<span class="ol-empty">${hint ? 'Drop cards here to play them' : 'no Units'}</span>`}</div>
     <${Strip} g=${g} p=${me} me=${me} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} canSell=${opts.some(o => o.k === 'sell')}
@@ -988,13 +1038,13 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     <div class="ol-bar">
       <div class="ol-tools">
         <button class="btn ol-ib" aria-label="Game menu" title="Game menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /></button>
-        ${undoTo >= 0 && html`<button class="btn ol-ib ol-undo" aria-label=${`Undo ${undoLabel(st.kinds[undoTo])}`} title=${`Undo ${undoLabel(st.kinds[undoTo])}`} onClick=${undo}><${OI} n="undo" /></button>`}
+        ${(undoTo >= 0 || canBack) && html`<button class="btn ol-ib ol-undo" aria-label=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : 'Go back'} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : 'Go back to an earlier move'} onClick=${undo}><${OI} n="undo" /></button>`}
         ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn ol-ib" aria-label="Full screen" title="Full screen (F11 works too)" onClick=${toggleFull}><${OI} n="full" /></button>`}
         ${coarse() && html`<button class="btn ol-ib" aria-label=${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'} title=${box.land ? 'Turn upright' : 'Turn sideways'} onClick=${turnScreen}><${OI} n="rotate" /></button>`}
-        ${!solo && html`<button class="btn ol-ib" aria-label="Refresh the game" title="Refresh: reconnect and get the newest moves" onClick=${() => refreshGame(gid)}><${OI} n="again" /></button>`}
+        ${!solo && html`<button class="btn ol-ib" aria-label="Refresh the game" title="Refresh: reconnect and get the newest moves" onClick=${refresh}><${OI} n="again" /></button>`}
       </div>
       ${mine && opts.some(o => o.k === 'call') && html`<button class="btn ol-call" aria-label="Call a Legend" onClick=${() => send(opts.findIndex(o => o.k === 'call'))}><${OI} n="call" s=${18} /> Call</button>`}
-      <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? 'Reconnecting…' : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
+      <span class=${cx('grow small ol-hint', mine && 'ol-yours')}>${link === 'retry' ? html`<button class="btn small" onClick=${refresh}>Reconnecting… Refresh</button>` : !ask || over ? '' : mine ? hint || 'Your choice' : ask.who === me ? (caughtUp ? 'Sending…' : '') : `${R.name} is thinking…`}</span>
       ${g.turn === me && !over && g.phase !== 'setup' && g.phase !== 'mulligan'
         ? (canEnd ? html`<button class=${cx('ol-end', nothingLeft ? 'ready' : 'left')} title=${box.desk && nothingLeft ? 'Space' : null} onClick=${() => send(opts.findIndex(o => o.k === 'end'))}><span class="ol-end-t">End turn</span>${!nothingLeft && leftText ? html`<small class="ol-left">${leftText} left</small>` : ''}${box.desk && nothingLeft ? html`<small class="ol-key">Space</small>` : ''}</button>`
           : mine && ask.type === 'main' ? html`<button class="ol-end must" disabled>Attack first</button>` : html`<button class="ol-end wait" disabled>Your turn</button>`)
@@ -1013,11 +1063,13 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     ${sheet?.uid && html`<${CardSheet} g=${g} me=${me} uid=${sheet.uid} opts=${sheet.view ? [] : optsFor(sheet.uid)} note=${noAttack(g.objs[sheet.uid])?.text} send=${send} onClose=${() => setSheet(null)} />`}
     ${sheet === 'spotify' && html`<${SpotifySheet} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${PileSheet} g=${g} me=${me} pile=${sheet.pile} p=${sheet.p} onClose=${() => setSheet(null)} />`}
+    ${sheet === 'back' && canBack && html`<${BackSheet} st=${st} me=${me} names=${doc.names} label=${undoLabel} Wrap=${CpSheet} onGo=${goBack} onClose=${() => setSheet(null)} />`}
     ${sheet === 'log' && html`<${Story} g=${g} me=${me} marks=${st.marks || []} onClose=${() => setSheet(null)} />`}
     ${sheet === 'menu' && html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && setSheet(null)}><div class="sheet ol-sheet ol-menu"><div class="sheet-head"><b class="grow">Game</b><button class="icon-btn" aria-label="Close" onClick=${() => setSheet(null)}>✕</button></div>
       ${undoTo >= 0 && html`<button class="btn" onClick=${undo}><${OI} n="undo" /> Undo ${undoLabel(st.kinds[undoTo])}</button>`}
+      ${canBack && html`<button class="btn" onClick=${() => setSheet('back')}><${OI} n="undo" /> Go back to an earlier move</button>`}
       <button class="btn" onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
-      ${!solo && html`<button class="btn" onClick=${() => refreshGame(gid)}><${OI} n="again" /> Refresh the game</button>`}
+      ${!solo && html`<button class="btn" onClick=${refresh}><${OI} n="again" /> Refresh the game</button>`}
       ${coarse() && html`<button class="btn" onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
       <button class="btn" onClick=${() => { setSound(!soundOn()); setSheet(null); if (soundOn()) { sfx('turn'); startMusic(theme); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> ${soundOn() ? 'Sounds: on' : 'Sounds: off'}</button>
       <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}><${OI} n="music" /> ${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
@@ -1032,8 +1084,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${!over && html`<button class="btn bad" onClick=${() => { if (confirm('Concede this game?')) api.push(gid, acts.length, { by: uid, concede: me, at: Date.now() }).catch(() => {}); }}><${OI} n="flag" /> Concede</button>`}
       <button class="btn" onClick=${onLeave}><${OI} n="leave" /> Back to online games</button>
       ${solo ? html`<button class="btn" onClick=${onAgain}><${OI} n="again" /> ${doc.bot ? 'Start a new game' : 'Start the test again'}</button>` : html`<button class="btn bad" onClick=${() => deleteGame(api, gid, !over, onLeave)}><${OI} n="trash" /> Delete this game</button>`}</div></div>`}
-    ${over && !spots.length && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? 'You win' : `${R.name} wins`}</h2><p>${g.reason}</p>
-      ${solo ? html`<button class="btn primary big" onClick=${onAgain}>${doc.bot ? 'Play again' : 'Test again'}</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button></div></div>`}
+    ${over && !spots.length && !sheet && html`<div class="ol-over"><div class="ol-over-box"><h2>${g.winner === 'tie' ? 'Tie' : g.winner === me ? 'You win' : `${R.name} wins`}</h2><p>${g.reason}</p>
+      ${solo ? html`<button class="btn primary big" onClick=${onAgain}>${doc.bot ? 'Play again' : 'Test again'}</button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button class="btn primary" onClick=${onLeave}>Back to online games</button><button class="btn" onClick=${() => setSheet('log')}>Game log</button>${canBack && html`<button class="btn" onClick=${() => setSheet('back')}>Go back and play on</button>`}</div></div>`}
   </div></main>`;
 }
 

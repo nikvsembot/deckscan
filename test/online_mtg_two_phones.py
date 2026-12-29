@@ -21,7 +21,8 @@ FAKE = """
     watchActions: (id, cb, err) => {
       const g = read()[id], srv = g?.srv && Date.now() < g.srv.until ? g.srv.uids : g?.doc?.uids;
       if (!srv || !srv.includes(uid)) { window.__denied = (window.__denied || 0) + 1; setTimeout(() => err && err(new Error('permission-denied')), 30); return () => {}; } const f = () => { const a = read()[id]?.acts || {}; cb(Object.keys(a).sort().map(k => ({ id: k, ...a[k] }))); }; subs.add(f); f(); return () => subs.delete(f); },
-    push: async (id, n, data) => { const d = read(); const k = String(n).padStart(6, '0'); if (d[id].acts[k]) throw new Error('exists'); d[id].acts[k] = data; write(d); } };
+    push: async (id, n, data) => { const d = read(); const k = String(n).padStart(6, '0'); if (d[id].acts[k]) throw new Error('exists'); d[id].acts[k] = data; write(d); },
+    fresh: async () => { window.__fresh = (window.__fresh || 0) + 1; await new Promise(r => setTimeout(r, 200)); notify(); return true; } };
 })();
 """
 state = {'coll': {}, 'decks': {}, 'settings': {'images': False, 'game': 'cyberpunk'}}
@@ -79,6 +80,22 @@ def act(pg, nm):
             if one: return 'pick'
         g = pg.locator('.mg-next'); click(g) if g.is_enabled() else None; return 'pick'
     return 'wait'
+def goback(me, other):
+    # the menu, "Go back", a move before the other player's last moves; both must stand where that move was made
+    for k in range(80):
+        for q in (me, other): q.bring_to_front(); q.wait_for_timeout(120)
+        if me.locator('.mg-panel').count(): act(me, 'A'); continue
+        if me.locator('.mg-shade').count(): click(me.locator('.mg-shead button[aria-label=Close]').last); continue
+        click(me.locator('.mg-tools button[aria-label=Menu]')); b = me.get_by_text('Go back to an earlier move')
+        if b.count(): break
+    me.bring_to_front(); click(b); rows = me.locator('.bk-row'); n = rows.count(); i = min(n - 1, int(E('FAR', '7')))
+    if E('SHOT'): me.screenshot(path=f"/tmp/back-{E('SHOT')}-1.png")
+    r = rows.nth(i); r.scroll_into_view_if_needed(); txt = r.inner_text().replace('\n', ' '); click(r); me.wait_for_timeout(200); note = me.locator('.bk-sum').inner_text()
+    if E('SHOT'): me.screenshot(path=f"/tmp/back-{E('SHOT')}-2.png")
+    click(me.locator('.bk-go')); me.wait_for_timeout(500); other.bring_to_front(); other.wait_for_timeout(1200)
+    want = other.evaluate("(() => { const a = Object.values(JSON.parse(localStorage.fakefs))[0].acts, L = []; for (const k of Object.keys(a).sort()) { const x = a[k]; if (x.ans && x.ans.undo != null) { window.__h = L[x.ans.undo]?.h; L.length = x.ans.undo; } else L.push(x); } return window.__h })()")
+    if E('SHOT'): other.screenshot(path=f"/tmp/back-{E('SHOT')}-3.png")
+    print('go back to', txt, '|', note, '| exact position:', me.evaluate('__olHash()') == want, other.evaluate('__olHash()') == want, '| told the other:', other.locator('.mg-notes').inner_text().replace('\n', ' ') if other.locator('.mg-notes').count() else '-')
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True); T = {}
@@ -107,7 +124,9 @@ try:
                 B.evaluate("window.__hid = false; document.dispatchEvent(new Event('visibilitychange'))"); B.bring_to_front(); t = time.time(); B.wait_for_timeout(400)
                 print('back after being away: same as A:', A.evaluate('__olHash()') == B.evaluate('__olHash()'), 'in', round(time.time() - t, 1), 's; note:', B.locator('.mg-notes').inner_text() if B.locator('.mg-notes').count() else '-')
             if E('REFRESH') and step in (25, 60):
-                A.bring_to_front(); A.wait_for_timeout(900); h = B.evaluate('__olHash()'); A.locator('.mg-tools button[aria-label=Refresh]').click(); A.wait_for_timeout(400); A.wait_for_selector('.mg', timeout=20000); A.wait_for_timeout(1200); B.bring_to_front(); B.wait_for_timeout(1500); h = B.evaluate('__olHash()'); n = [q.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length") for q in (A, B)]; print('refresh: back in the same game', h == A.evaluate('__olHash()'), n, A.evaluate('__olG().answers.length'), B.evaluate('__olG().answers.length'), A.evaluate('location.hash').split('=')[0])
+                A.evaluate('window.__stay = 1')
+                A.bring_to_front(); A.wait_for_timeout(900); h = B.evaluate('__olHash()'); A.locator('.mg-tools button[aria-label=Refresh]').click(); A.wait_for_timeout(400); A.wait_for_selector('.mg', timeout=20000); A.wait_for_timeout(1200); B.bring_to_front(); B.wait_for_timeout(1500); h = B.evaluate('__olHash()'); n = [q.evaluate("Object.keys(Object.values(JSON.parse(localStorage.fakefs))[0].acts).length") for q in (A, B)]; print('refresh: without reloading:', A.evaluate('window.__stay === 1'), '| same game', h == A.evaluate('__olHash()'), n, A.evaluate('__olG().answers.length'), B.evaluate('__olG().answers.length'), A.evaluate('location.hash').split('=')[0])
+            if E('BACK') and step in (int(E('BACK')), int(E('BACK')) * 2): goback(A if step == int(E('BACK')) else B, B if step == int(E('BACK')) else A)
             sc = [pg.evaluate("document.querySelector('.mg').scrollTop + document.querySelector('.mg').scrollLeft") for pg in (A, B)]
             if any(sc): print('BOARD MOVED', step, sc)
             if step in (40, 120): A.screenshot(path=f'/tmp/mg-A-{SEED}-{step}.png'); B.screenshot(path=f'/tmp/mg-B-{SEED}-{step}.png')
