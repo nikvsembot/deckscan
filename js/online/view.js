@@ -275,7 +275,9 @@ function Lobby({ api, uid, onOpen, onSolo }) {
   // games, record or table settings arrived from another device
   useEffect(() => { const f = () => redraw(n => n + 1); addEventListener('deckscan:online-lists', f); return () => removeEventListener('deckscan:online-lists', f); }, []);
   const saved = ls.get().games || [];
-  const mtg = ls.get().lobby === 'mtg', setGame = k => { const v = ls.get(); v.lobby = k; ls.set(v); redraw(n => n + 1); }, soloGame = mtg ? savedSolo() : savedCp();
+  // the same Cyberpunk / Magic choice as everywhere in the app, so the look changes with it (it had its own until 30 Dec 2026)
+  useState(() => { const v = ls.get(); if (v.lobby) { const g = v.lobby === 'mtg' ? 'mtg' : 'cyberpunk'; delete v.lobby; ls.set(v); if (store.state.settings.game !== g) setTimeout(() => store.set({ game: g })); } });
+  const mtg = store.state.settings.game === 'mtg', setGame = k => store.set({ game: k === 'mtg' ? 'mtg' : 'cyberpunk' }), soloGame = mtg ? savedSolo() : savedCp();
   const delAllOver = async () => {
     const over = saved.filter(x => x.over); if (!over.length || !confirm(`Delete ${over.length} finished game${over.length > 1 ? 's' : ''}? It can't be undone.`)) return;
     for (const x of over) { try { await api.deleteGame(x.id); } catch {} forget(x.id); }
@@ -299,7 +301,7 @@ function Lobby({ api, uid, onOpen, onSolo }) {
     ${inv.map(x => html`<div class="ol-invite"><div class="grow"><b>${x.name || 'A friend'} invites you to play</b><div class="small muted">${x.deck ? `Their deck: ${x.deck} · ` : ''}${new Date(x.at).toLocaleString()}</div></div>
       <button class="btn primary" onClick=${() => { goSideways(); onOpen(x.gid || x.id); }}>Join</button><button class="icon-btn" aria-label="Dismiss" onClick=${() => api.dropInvite(x.id).catch(() => {})}>✕</button></div>`)}
     <div class="mg-which"><button class=${mtg ? '' : 'on'} onClick=${() => setGame('cp')}>Cyberpunk TCG</button><button class=${mtg ? 'on' : ''} onClick=${() => setGame('mtg')}>Magic</button></div>
-    <p class="muted">${mtg ? 'Magic (Commander, 40 life) for two, each on your own phone or PC. The app does all the rules. Five decks: the four Warhammer 40,000 ones and Avengers Assemble.' : 'Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.'}</p>
+    <p class="muted">${mtg ? 'Magic (Commander, 40 life) for two, each on your own phone or PC. The app does all the rules. Six decks: the four Warhammer 40,000 ones, Avengers Assemble and Cute Cats.' : 'Cyberpunk TCG against a friend on their own phone or PC, full official rules. You see your hand and both fields; every card effect is done by the app.'}</p>
     <button class="btn primary big" disabled=${busy} onClick=${() => setPick(true)}>＋ New online game</button>
     <div class="row gap ol-timer-pick"><span class="small">Turn timer</span>${TIMERS.map(([t, l]) => html`<button class=${cx('chip', (ls.get().timer || 0) === t && 'on')} onClick=${() => { const v = ls.get(); v.timer = t; ls.set(v); prefsChanged(); redraw(n => n + 1); }}>${l}</button>`)}</div>
     <p class="small muted">Then invite your friend: it pops up in their Deckscan app (or send them the link).</p>
@@ -374,6 +376,8 @@ function GameRoom({ api, uid, gid, onOpen, onLeave }) {
   const [acts, setActs] = useState([]);
   useEffect(() => api.watchGame(gid, setDoc), [gid]);
   useEffect(() => afterRefresh(), []);
+  // a game of the other card game opened by an invite or link: the app follows
+  useEffect(() => { if (!doc) return; const g = doc.game === 'mtg' ? 'mtg' : 'cyberpunk'; if (store.state.settings.game !== g && (g === 'mtg' || store.state.settings.game)) store.set({ game: g }); }, [doc?.game, !!doc]);
   const isPlayer = !!doc?.uids?.includes(uid);
   const [link, setLink] = useState('ok');
   useEffect(() => {
