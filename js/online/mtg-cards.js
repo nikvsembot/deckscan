@@ -29,7 +29,7 @@ export const crew = n => ({ text: `Crew ${n}`, own: true, quiet: true, win: ['bc
 export const equip = (mana, f = () => true, text) => ({ text: text || `Equip ${mana}`, own: true, mana, sorcery: true, tg: [{ z: 'bf', opt: true, f: (g, o, c) => o.ctrl === c.p && cr(g, o) && o.uid !== c.o.on && f(g, o), q: 'attach to which creature?' }], fn: function* (g, c) { const t = c.t[0][0]; if (t && c.o.zone === 'bf') g.attach(c.o, t); } });
 export const other = f => (g, s, o) => o !== s && o.ctrl === s.ctrl && f(g, o);
 export const chooseType = function* (g, o, p) { o.chosen = yield* g.creatureType(p, o); g.log(`${g.name(o)}: ${o.chosen}.`); };
-const landWith = (...s) => (g, o, p) => !g.list(p, x => g.is(x, 'Land') && s.some(k => g.sub(x, k))).length;
+export const landWith = (...s) => (g, o, p) => !g.list(p, x => g.is(x, 'Land') && s.some(k => g.sub(x, k))).length;
 export const twoBasics = (g, o, p) => g.list(p, x => g.basic(x)).length < 2;
 export const snarl = (...s) => ({ as: function* (g, o, p) { const L = g.P[p].hand.filter(u => u !== o.uid && s.some(k => g.sub(g.objs[u], k))); o.shown = L.length > 0; if (L.length) g.log(`${g.P[p].name} reveals ${g.name(g.objs[L[0]])}.`); }, tapped: (g, o) => !o.shown });
 export const kill = f => ({ tg: [{ z: 'bf', f, q: 'destroy what?' }], fn: function* (g, c) { g.destroy(c.t[0]); } });

@@ -1,6 +1,6 @@
 // decks.json can be '-': then all five built-in decks play each other.
 // node test/online_mtg_sim.mjs <data/mtg folder> <decks.json> <games> [bot|random] — plays whole games and checks the engine.
-import fs from 'fs'; import { MtgGame } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-40k.js'; import { MTG_DECKS } from '../js/online/mtg-decks.js'; import { botAnswer } from '../js/online/mtg-bot.js';
+import fs from 'fs'; import { MtgGame } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-cats.js'; import { MTG_DECKS } from '../js/online/mtg-decks.js'; import { botAnswer } from '../js/online/mtg-bot.js';
 const [, , dir, dk, N = 50, mode = 'random', from = 0] = process.argv;
 const cards = new Map(JSON.parse(fs.readFileSync(dir + '/cards.json')).cards.map(c => [c.id, c])), D = dk === '-' ? Object.fromEntries(MTG_DECKS.map(d => [d.id, d.main])) : JSON.parse(fs.readFileSync(dk)), K = Object.keys(D);
 const cmd = Object.fromEntries(MTG_DECKS.map(d => [d.id, d.commander]));

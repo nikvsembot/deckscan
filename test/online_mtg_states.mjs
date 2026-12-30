@@ -2,7 +2,7 @@
 // first moment player 0 is asked each kind of question. node test/online_mtg_states.mjs <data/mtg> <out.json> [seeds]
 import fs from 'fs';
 import { MtgGame, MTG_V } from '../js/online/mtg-engine.js';
-import { SCRIPTS } from '../js/online/mtg-cards-40k.js';
+import { SCRIPTS } from '../js/online/mtg-cards-cats.js';
 import { MTG_DECKS } from '../js/online/mtg-decks.js';
 import { botAnswer } from '../js/online/mtg-bot.js';
 const cards = new Map(JSON.parse(fs.readFileSync(process.argv[2] + '/cards.json')).cards.map(c => [c.id, c])), out = {};

@@ -31,12 +31,13 @@ export function botAnswer(g, rnd = null) {
       if (good && (g.pt(good[1])[1] > ap || val(g, good[1]) <= val(g, A) + 1)) { used.add(good[0]); out.push([good[0], i]); }
       else if (danger && c.length && !g.has(A, 'trample')) { const b = c.sort((x, y) => val(g, x[1]) - val(g, y[1]))[0]; used.add(b[0]); out.push([b[0], i]); }
     }
+    if (a.max) out.splice(a.max);
     for (const b of a.must || []) if (!used.has(b)) out.push([b, a.legal[b].find(i => a.min[i] < 2)]);
     return out.flat();
   }
   // pick
   const idx = a.from.map((u, i) => i), ob = i => O(a.from[i]);
-  if (a.kind === 'attack') { const L = new Set([...attackers(g, me), ...g.mustAttack(me)]), r = idx.filter(i => L.has(a.from[i])); return r.length >= a.min ? r : idx.slice(0, a.min); }
+  if (a.kind === 'attack') { const L = new Set([...attackers(g, me), ...g.mustAttack(me)]); let r = idx.filter(i => L.has(a.from[i])).sort((x, y) => g.pw(ob(y)) - g.pw(ob(x))).slice(0, a.max); if (g.tax(me)) while (r.length && a.valid?.(r.map(i => a.from[i]))) r.pop(); return r.length >= a.min ? r : idx.slice(0, a.min); }
   if (a.kind === 'pay') return a.pre;
   const bad = ['discard', 'sac', 'bottom', 'tap', 'crew', 'counter'].includes(a.kind);
   if (a.kind === 'mode') return idx.slice(0, Math.max(a.min, 1));
@@ -56,7 +57,7 @@ function attackers(g, me) {
   return A.filter(o => { const [p, t] = g.pt(o); if (p <= 0) return false; const can = B.filter(b => g.canBlock(b, o)); if (can.length < g.minBlock(o)) return true; return !can.some(b => g.pw(b) >= t && !g.has(o, 'indestructible') && !(p >= g.pt(b)[1] && val(g, b) > val(g, o))); }).map(o => o.uid);
 }
 function useValue(g, me, x, a) {
-  if (x.man) return 0;   // the automatic payment is fine
+  if (x.man || x.down || x.pitch || x.back) return 0;   // the automatic payment is fine
   const o = g.objs[x.uid]; if (x.k === 'land') return g.sc(o).tapped ? 99 : 98; if (x.k === 'mana' || !o) return 0;
   const foes = g.crs(1 - me), mine = g.crs(me), S = L => L.reduce((s, c) => s + val(g, c), 0);
   if (x.k === 'cast') {
@@ -64,12 +65,15 @@ function useValue(g, me, x, a) {
     if (s.mass) return S(foes) > S(mine) + 6 ? 40 : 0;
     if (s.counter) return a.type === 'react' && a.top && g.mv(g.objs[a.top.uid]) >= 3 ? 30 : 0;
     if (s.tg || s.modes) { const tg = (s.tg || s.modes.find(m => g.canTarget(c, m.tg))?.tg || []); const L = tg.flatMap(t => g.targets(c, t)); if (/\bDarkness|Heroic Sacrifice/.test(g.name(o))) return 0; if (g.sub(o, 'Aura')) return mine.length ? 12 : 0; if (L.some(u => g.objs[u]?.zone === 'bf') && !L.some(u => g.objs[u]?.ctrl !== me)) return 0; const big = Math.max(0, ...L.map(u => (g.objs[u] ? val(g, g.objs[u]) : 0))); return big >= 5 || s.modes ? 25 : 0; }
-    if (g.name(o) === 'Darkness') return 0;
+    if (/^(Darkness|Silence|Harmless Offering|Nine Lives|Reverent Mantra)$/.test(g.name(o))) return 0;
+    if (/^(Titanic Ultimatum|Claws Out|Violent Outburst)$/.test(g.name(o)) && mine.length < 2) return 0;
     if (g.is(o, 'Instant') && a.type === 'main') return 0;
     return 20 + g.mv(o);
   }
   const ab = g.abilities(o)[x.ai]?.ab; if (!ab) return 0;
   if (ab.unearth) return 14 + g.mv(o);
+  if (/another|attack once more/.test(ab.text) && g.name(o) === 'Aggravated Assault') return g.phase === 'main2' && mine.filter(c => c.tapped && !g.sick(c)).length >= 2 && g.xcombat === 0 && foes.length <= mine.length ? 7 : 0;
+  if (/Return a creature to hand|Food|face up/.test(ab.text)) return ab.tg && g.targets({ o, p: me }, ab.tg[0]).some(u => g.objs[u].ctrl !== me) || /^Sacrifice: gain/.test(ab.text) && g.P[me].life < 20 ? 5 : 0;
   if (/^Crew/.test(ab.text)) return a.type === 'main' && g.phase === 'main1' && g.pw(o) >= 3 && o.crewed !== g.turnN && !g.sick(o) && mine.filter(c => !c.tapped && g.pw(c) <= 2).length >= 2 ? 8 : 0;
   if (/^(Equip|Attach)/.test(ab.text)) return !o.on && a.type === 'main' && mine.length ? 10 : 0;
   if (/Sacrifice another|exile the top|Pay 1 life|graveyards|Protect|legendary/.test(ab.text) || ab.mana === true) return 0;
@@ -84,7 +88,7 @@ export function randomAnswer(g, rnd) {
   if (a.type === 'mulligan') return rnd() < 0.85; if (a.type === 'yesno') return rnd() < 0.6; if (a.type === 'number') return a.min + r(a.max - a.min + 1); if (a.type === 'option') return r(a.options.length);
   if (a.type === 'main') { const L = a.options.map((x, i) => i).filter(i => !['mana', 'end'].includes(a.options[i].k)); return L.length && rnd() < 0.93 ? L[r(L.length)] : rnd() < 0.03 ? r(a.options.length) : a.options.length - 1; }
   if (a.type === 'react') return rnd() < 0.5 ? r(a.options.length) : a.options.length - 2;
-  if (a.type === 'block') { for (let k = 0; k < 6; k++) { const out = []; a.legal.forEach((L, b) => { if (L.length && rnd() < 0.55) out.push([b, L[r(L.length)]]); }); for (const b of a.must || []) if (!out.some(x => x[0] === b)) out.push([b, a.legal[b].find(i => a.min[i] < 2)]); if (a.min.every((m, i) => { const n = out.filter(x => x[1] === i).length; return !n || n >= m; })) return out.flat(); } return (a.must || []).flatMap(b => [b, a.legal[b].find(i => a.min[i] < 2)]); }
+  if (a.type === 'block') { for (let k = 0; k < 6; k++) { const out = []; a.legal.forEach((L, b) => { if (L.length && rnd() < 0.55) out.push([b, L[r(L.length)]]); }); for (const b of a.must || []) if (!out.some(x => x[0] === b)) out.push([b, a.legal[b].find(i => a.min[i] < 2)]); if (a.max) out.splice(a.max); if (a.min.every((m, i) => { const n = out.filter(x => x[1] === i).length; return !n || n >= m; })) return out.flat(); } return (a.must || []).flatMap(b => [b, a.legal[b].find(i => a.min[i] < 2)]); }
   for (let k = 0; k < 60; k++) { const n = a.min + r(a.max - a.min + 1), L = a.from.map((x, i) => i); g.shuffleWith?.(L); L.sort(() => rnd() - 0.5); const p = L.slice(0, n); if (!a.valid || !a.valid(p.map(i => a.from[i]))) return p; }
   return a.min === 0 ? [] : a.from.map((x, i) => i).slice(0, a.max);
 }

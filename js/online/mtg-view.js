@@ -6,8 +6,8 @@ import { store } from '../store.js';
 import { db, loadTexts, loadExplain } from '../data.js';
 import { sync } from '../sync.js';
 import { prefsChanged } from '../usersync.js';
-import { MTG_V, MtgGame, checkMtgAnswer } from './mtg-engine.js';
-import { SCRIPTS } from './mtg-cards-40k.js';
+import { MTG_V, MtgGame, checkMtgAnswer, DOWN } from './mtg-engine.js';
+import { SCRIPTS } from './mtg-cards-cats.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
 import { GoodToKnow } from '../qa-view.js';
@@ -101,12 +101,16 @@ const Rich = ({ t }) => String(t || '').split('\n').map(l => html`<p>${l.split(/
 const inl = t => String(t || '').split(/(\{[^}]+\})/).map(x => (/^\{/.test(x) ? html`<${Pips} mc=${x} />` : x));
 /** A card's picture. Tokens, and cards whose picture can't load, are drawn: name, type, text and numbers. */
 export function MPic({ id, d, crop, cls, text }) {
-  const c = d || db.cardById.get(id), pic = d ? d.pic || (/^mtg:/.test(d.id || '') ? d.id : null) : id, p = pic && store.state.settings.images !== false ? mtgPid(pic)?.img : null;
+  const c = d || db.cardById.get(id), pic = d ? d.pic || (/^mtg:/.test(d.id || '') ? d.id : null) : id, pr = pic && store.state.settings.images !== false ? mtgPid(pic) : null, p = pr && (d?.back ? pr.img2 : pr.img);
   const [bad, setBad] = useState(null);
   return html`<div class=${cx('mg-pic', crop && 'crop', cls)} style=${{ '--f': frame(c) }}>${p && bad !== p ? html`<img src=${p} alt=${c?.n || ''} loading="eager" draggable=${false} onError=${() => setBad(p)} />`
     : html`<div class="mg-drawn"><b>${c?.n || '?'}</b><i data-t=${/Creature/.test(c?.tl) ? 'c' : /Land/.test(c?.tl) ? 'l' : 'o'}></i><u>${(c?.tl || '').replace(/^Token /, '')}</u>${text ? html`<div class="mg-dtext">${text}</div>` : ''}${c?.pw != null && html`<em>${c.pw}/${c.tough}</em>`}</div>`}</div>`;
 }
 const short = n => String(n).split(' ')[0];
+/** What to draw for a card in the game: tokens, face-down cards and the land side have their own look. */
+const dOf = o => o && (o.tok || o.copyTok);
+/** Whose text to show: a face-down card keeps its secret from the other player. */
+const idOf = (o, me) => (o.copyTok === DOWN && o.ctrl !== me ? '' : o.copy || o.id);
 const CNAME = k => (k === '+1/+1' ? '+1/+1' : k);
 const KWS = { flying: 'Flying', trample: 'Trample', lifelink: 'Lifelink', deathtouch: 'Deathtouch', vigilance: 'Vigilance', menace: 'Menace', haste: 'Haste', reach: 'Reach', indestructible: 'Indestructible', hexproof: 'Hexproof', 'first strike': 'First strike', 'double strike': 'Double strike', unblockable: "Can't be blocked", defender: 'Defender', "can't block": "Can't block", 'must attack': 'Must attack', 'must block': 'Must block' };
 const manaOf = (g, p) => g.sources(p, {}).reduce((s, x) => s + Math.max(...x.ch.map(c => c.n)), 0) + Object.keys(g.P[p].pool).reduce((s, k) => s + g.P[p].pool[k] + g.P[p].keep[k], 0);
@@ -119,11 +123,12 @@ function nowText(g, o) {
   if (o.zone !== 'bf') return '';
   if (g.is(o, 'Creature')) { const [p, t] = g.pt(o); r.push(`${p}/${t}${o.damage ? `, ${o.damage} damage` : ''}`); }
   const k = [...g.kw(o)].map(x => (KWS[x] || x).toLowerCase()); if (k.length) r.push(k.join(', '));
-  if (g.sc(o).ward) r.push(`ward ${g.sc(o).ward}`);
+  for (const w of g.wards(o)) r.push(`ward ${w}`);
+  for (const m of g.mods) if (m.prot && m.uid === o.uid && m.inc === o.inc) r.push(`protection from ${{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[m.prot]}`);
   for (const [n, v] of Object.entries(o.counters)) if (v) r.push(`${v} ${n} counter${v > 1 ? 's' : ''}`);
   if (o.atts.length) r.push(`with ${o.atts.map(u => g.short(g.objs[u])).join(' and ')}`);
   if (o.on) r.push(`on ${g.short(g.objs[o.on])}`);
-  if (o.chosen) r.push(`chosen: ${o.chosen}`);
+  if (o.chosen) r.push(`chosen: ${{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[o.chosen] || o.chosen}`);
   if (o.tapped) r.push('tapped');
   if (o.owner !== o.ctrl) r.push(`owned by ${g.P[o.owner].name}`);
   return r.join(' · ');
@@ -298,6 +303,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       else if (f.k === 'cast' && f.p !== me) items.push({ kind: 'card', u: f.uid, t: `${who} ${f.copy ? 'copies' : 'casts'} ${f.name}`, s: f.to.length ? `on ${f.to.map(k => (/^p\d$/.test(k) ? (k === `p${me}` ? 'you' : g.P[+k[1]].name) : g.objs[k] ? g.short(g.objs[k]) : '')).filter(Boolean).join(', ')}` : '' });
       else if (f.k === 'act' && f.p !== me) note(`${who}: ${f.text}`, 3000, { u: f.uid });
       else if (f.k === 'trigger') note(f.text, 2600, { u: f.uid });
+      else if (f.k === 'crown') note(f.p === me ? 'You are the monarch: draw a card at the end of your turns' : `${who} is the monarch now`, 4000, { u: f.uid });
       else if (f.k === 'countered') note(`${f.name || g.name(o)} is countered`, 3000, { u: f.uid });
       else if (f.k === 'show') f.uids.forEach(u => note(`${who} reveals ${g.name(g.objs[u])}`, 4000, { u }));
       else if (f.k === 'mill') note(`${who} mills ${f.uids.length}: ${f.uids.map(u => g.short(g.objs[u])).join(', ')}`, 3500, { u: f.uids[0] });
@@ -331,7 +337,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       const L = live.current; if (!L.mine) return; const a = over(e.clientX, e.clientY);
       if (d.kind === 'hand') {
         if (a.hand) return; const i = L.opts.findIndex(x => (x.k === 'land' || x.k === 'cast') && x.uid === d.k);
-        if (i < 0) return L.note(L.why(L.g.objs[d.k]) || "You can't play that now."); if (a.t) prefer.current = [a.t]; L.push(i);
+        if (i < 0) return L.note(L.why(L.g.objs[d.k]) || "You can't play that now."); const W = L.opts.filter(x => (x.k === 'land' || x.k === 'cast') && x.uid === d.k && !x.man && !x.pitch); if (W.length !== 1) return L.sheetFor(d.k); if (a.t) prefer.current = [a.t]; L.push(i);
       } else if (d.kind === 'attack') { if (d.y - e.clientY < 30) return; const i = L.opts.findIndex(x => x.k === 'attack'); if (i >= 0) { prefer.current = [d.k]; L.push(i); } }
       else if (d.kind === 'block' && a.t) L.block(d.k, a.t);
     };
@@ -423,12 +429,12 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       if (!g.canPay(me, g.spellCost(me, o, o.zone), { spell: o })) return `Not enough mana: you can make ${manaOf(g, me)}, and it costs ${costText(g.spellCost(me, o, o.zone))}.`;
       return 'There is nothing it could be played on right now.';
     }
-    if (o.zone === 'bf' && o.ctrl === me && g.is(o, 'Creature') && g.turn === me && (g.phase === 'main1')) {
+    if (o.zone === 'bf' && o.ctrl === me && g.is(o, 'Creature') && g.turn === me && (g.phase === 'main1' || g.xcombat > 0)) {
       if (o.tapped) return "It's tapped, so it can't attack."; if (g.sick(o)) return "It came to the table this turn, so it can attack from your next turn.";
     }
     return null;
   };
-  live.current = { mine, ask, opts, acts, g, push, note, why, block, sheet, skip: st.skip, undo: undoTo >= 0 || canBack ? undo : null };
+  live.current = { mine, ask, opts, acts, g, push, note, why, block, sheet, sheetFor: u => setSheet({ uid: u }), skip: st.skip, undo: undoTo >= 0 || canBack ? undo : null };
 
   // ── how each card is marked
   const busy = u => !!(g.combat && (g.combat.blk[u] || Object.values(g.combat.blk).flat().includes(u))) || (blocking && (Object.values(blk).includes(ask.atk.indexOf(u)) || blk[ask.from.indexOf(u)] != null || bsel === ask.from.indexOf(u) && bsel != null));
@@ -475,7 +481,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     const gyAct = p === me && Q.graveyard.some(u => optsFor(u).length), exAct = Q.exile.some(u => optsFor(u).length), libTop = p === me && Q.library[0] && optsFor(Q.library[0]).length ? Q.library[0] : null, cmdCan = p === me && optsFor(Q.cmd).some(x => x.o.k === 'cast');
     return html`<div class=${cx('mg-who', p === me ? 'me' : 'rv', g.turn === p && 'turn', tg && 'tgt', tg && sel.includes(ask.from.indexOf(`p${p}`)) && 'on', drag?.t === `p${p}` && 'over')} data-t=${`p${p}`} data-k=${`p${p}`} onClick=${() => tg && tapPick([`p${p}`])}>
         <div class=${cx('mg-life', Q.life <= 10 && 'low')} key=${Q.life}>${Q.life}</div><div class="mg-nm">${short(Q.name)}</div>
-        <div class="mg-tags"><span data-pile=${`hand-${p}`}>Hand ${Q.hand.length}</span><span>Mana ${manaOf(g, p)}</span>${mc && html`<span><${Pips} mc=${mc} /></span>`}${cd.map(([u, v]) => html`<span class="cd">${mode === 'W' ? 'Commander' : 'Cmdr'} ${v}/21</span>`)}</div></div>
+        <div class="mg-tags"><span data-pile=${`hand-${p}`}>Hand ${Q.hand.length}</span><span>Mana ${manaOf(g, p)}</span>${mc && html`<span><${Pips} mc=${mc} /></span>`}${g.monarch === p && html`<span class="cd">Monarch</span>`}${cd.map(([u, v]) => html`<span class="cd">${mode === 'W' ? 'Commander' : 'Cmdr'} ${v}/21</span>`)}</div></div>
       <div class=${cx('mg-cmd', p === me ? 'me' : 'rv')} data-pile=${`cmd-${p}`}>${html`<div class=${cx('mg-cc', out && 'out', cmdCan && 'can')} data-pv=${c.uid} onClick=${() => tap(c.uid)} onPointerDown=${e => { if (mine && cmdCan && e.isPrimary) dragRef.current = { k: c.uid, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${c.id} /><span class="mg-ccl">${out ? (c.zone === 'bf' ? 'On the table' : 'Away') : html`Costs ${costText(g.spellCost(p, c, 'command'))}`}</span></div>`}</div>
       <div class=${cx('mg-piles', p === me ? 'me' : 'rv')}>
         <button class=${cx('mg-pile', libTop && 'can')} data-pile=${`lib-${p}`} onClick=${() => (libTop ? setSheet({ uid: libTop }) : setSheet({ pile: 'library', p }))}><i class="mg-back" data-b=${doc.backs?.[p] || 'leather'}></i><b>${Q.library.length}</b><small>Library</small></button>
@@ -496,13 +502,13 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   else if (ask.type === 'main') {
     if (iEnd < 0) big = { t: 'Attack first', s: `${g.mustAttack(me)[0] === 'any' ? 'one of your creatures' : g.mustAttack(me).map(u => g.short(g.objs[u])).join(', ')} must attack`, go: () => push(iAtt), done: true };
     else big = { t: 'Next turn', s: leftText || 'nothing left to do', go: () => push(iEnd), done: !leftText, space: !leftText };
-    if (iAtt >= 0 && iEnd >= 0) second = { t: `Attack`, go: () => push(iAtt), red: true };
+    if (iAtt >= 0 && iEnd >= 0) second = { t: attNow.size ? 'Attack' : 'Combat', go: () => push(iAtt), red: true };
   } else if (picking && ask.kind === 'attack') {
-    says = 'Tap the creatures that attack.'; warn = checkMtgAnswer(ask, sel) && g.mustAttack(me).length ? `${g.mustAttack(me)[0] === 'any' ? 'One of your creatures' : g.mustAttack(me).map(u => g.short(g.objs[u])).join(' and ')} must attack.` : null;
+    says = `Tap the creatures that attack.${g.tax(me) ? ` Each one costs {${g.tax(me)}}.` : ''}${g.maxAtt(me) === 1 ? ' Only one may attack.' : ''}`; says = inl(says); warn = sel.length && !g.mustAttack(me).length ? checkMtgAnswer(ask, sel) || null : checkMtgAnswer(ask, sel) && g.mustAttack(me).length ? `${g.mustAttack(me)[0] === 'any' ? 'One of your creatures' : g.mustAttack(me).map(u => g.short(g.objs[u])).join(' and ')} must attack.` : null;
     big = { t: sel.length ? `Attack with ${sel.length}` : "Don't attack", go: () => send(sel), done: sel.length > 0, space: true, off: !!warn };
-    second = { t: sel.length === ask.from.length ? 'None' : 'All', go: () => setSel(sel.length === ask.from.length ? [] : ask.from.map((_, i) => i)) };
+    if (ask.max >= ask.from.length) second = { t: sel.length === ask.from.length ? 'None' : 'All', go: () => setSel(sel.length === ask.from.length ? [] : ask.from.map((_, i) => i)) };
   } else if (blocking) {
-    says = bsel != null ? `${g.short(g.objs[ask.from[bsel]])}: tap the attacker it blocks.` : `${rn} attacks${ask.atk.length > 1 ? ` with ${ask.atk.length}` : ''}. Tap a creature to block with.`;
+    says = bsel != null ? `${g.short(g.objs[ask.from[bsel]])}: tap the attacker it blocks.` : `${rn} attacks${ask.atk.length > 1 ? ` with ${ask.atk.length}` : ''}. ${ask.max === 1 ? 'Only one creature can block this time.' : 'Tap a creature to block with.'}`;
     const n = Object.keys(blk).length; warn = n || ask.must?.length ? checkMtgAnswer(ask, flatBlk()) || null : null;
     big = { t: n ? `Block with ${n}` : 'No blocks', go: () => send(flatBlk()), done: n > 0, space: true, off: !!warn };
     if (n) second = { t: 'Clear', go: () => { setBlk({}); setBsel(null); } };
@@ -529,7 +535,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     <div class=${cx('mg-hand', mine && ask.type === 'main' && 'choosing', (says && !handPick) && 'away')}>${P.hand.map((u, i) => { const o = g.objs[u], can = optsFor(u).some(x => x.o.k === 'land' || x.o.k === 'cast'), alt = !can && optsFor(u).length > 0, hs = handPick && ask.from.includes(u);
       return html`<div class=${cx('mg-h', can && 'can', alt && 'alt', hs && 'tgt', hs && sel.includes(ask.from.indexOf(u)) && 'on', drag?.k === u && 'lift')} key=${u} data-k=${u} data-pv=${u} style=${{ '--r': i - (nh - 1) / 2 }} onClick=${() => tap(u)}
         onPointerDown=${e => { if (mine && !handPick && e.isPrimary) dragRef.current = { k: u, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${o.id} /><span class="mg-name">${g.short(o)}</span>${g.is(o, 'Land') ? '' : html`<${Pips} mc=${g.def(o).mc} cls="mg-hc" />`}</div>`; })}</div>
-    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${srcO.tok} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
+    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${dOf(srcO)} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
     <div class="mg-act"><div class=${cx('mg-tools', !solo && 'four')}>
         <button aria-label="Menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /><span>Menu</span></button>
         <button aria-label="Undo" disabled=${undoTo < 0 && !canBack} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : 'Go back to an earlier move'} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
@@ -540,12 +546,12 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${lines.length > 0 && html`<svg class="mg-lines"><defs><marker id="mgah" markerWidth="7" markerHeight="7" refX="4" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#f1ead8" /></marker></defs>${lines.map(l => html`<line x1=${l[0]} y1=${l[1]} x2=${l[2]} y2=${l[3]} marker-end="url(#mgah)" />`)}</svg>`}
     ${link === 'retry' && html`<button class="mg-warn" onClick=${refresh}>Reconnecting… Tap to refresh.</button>`}
     ${st.err && html`<button class="mg-warn" onClick=${refresh}>${st.err} The two devices don't show the same game. Both of you: tap here to refresh. If this stays, start a new game.</button>`}
-    ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${g.objs[b.u].tok} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
+    ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${dOf(g.objs[b.u])} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
     ${panel && html`<${Panel} g=${g} me=${me} ask=${ask} send=${send} sel=${sel} togg=${togg} open=${open} setOpen=${setOpen} live=${live} undo=${undoTo >= 0 && g.turn === me ? undo : null} />`}
     ${drag?.kind === 'hand' && html`<div class="mg-dragc" style=${{ left: drag.cx - box.left + 'px', top: drag.cy - box.top + 'px' }}><${MPic} id=${g.objs[drag.k].id} /></div>`}
     ${(drag?.kind === 'attack' || drag?.kind === 'block') && html`<svg class="mg-lines"><line x1=${drag.x - box.left} y1=${drag.y - box.top} x2=${drag.cx - box.left} y2=${drag.cy - box.top} /></svg>`}
-    ${peek && g.objs[peek] && html`<${Big} g=${g} o=${g.objs[peek]} cls="hold" />`}
-    ${!peek && hov && !drag && !sheet && !coarse() && g.objs[hov.k] && html`<${Big} g=${g} o=${g.objs[hov.k]} cls=${`side ${hov.side}`} />`}
+    ${peek && g.objs[peek] && html`<${Big} g=${g} me=${me} o=${g.objs[peek]} cls="hold" />`}
+    ${!peek && hov && !drag && !sheet && !coarse() && g.objs[hov.k] && html`<${Big} g=${g} me=${me} o=${g.objs[hov.k]} cls=${`side ${hov.side}`} />`}
     ${spots[0] && html`<${Spot} key=${spots[0].key} g=${g} x=${spots[0]} onDone=${() => setSpots(s => s.slice(1))} />`}
     ${sheet?.uid && g.objs[sheet.uid] && html`<${CardSheet} g=${g} me=${me} o=${g.objs[sheet.uid]} opts=${optsFor(sheet.uid)} why=${why(g.objs[sheet.uid])} onGo=${i => push(i)} canAttack=${attNow.has(sheet.uid)} attack=${() => { prefer.current = [sheet.uid]; push(iAtt); }} onClose=${() => setSheet(null)} />`}
     ${sheet?.pile && html`<${Pile} g=${g} me=${me} z=${sheet.pile} p=${sheet.p} can=${u => optsFor(u).length > 0} onCard=${u => setSheet({ uid: u })} onClose=${() => setSheet(null)} />`}
@@ -574,7 +580,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       ${solo ? html`<button class="mg-next" onClick=${onAgain}><b>Play again</b></button>` : html`<${Rematch} api=${api} uid=${uid} gid=${gid} doc=${doc} me=${me} onOpen=${onOpen} />`}<button onClick=${() => setSheet('log')}>What happened</button>${canBack && html`<button onClick=${() => setSheet('back')}>Go back and play on</button>`}<button onClick=${onLeave}>Back to online games</button></div></div>`}
   </div></main>`;
 }
-const costText = c => { const n = ['W', 'U', 'B', 'R', 'G'].reduce((s, k) => s + (c[k] || 0), 0) + (c.C || 0) + c.n; return String(n); };
+const costText = c => { const n = ['W', 'U', 'B', 'R', 'G'].reduce((s, k) => s + (c[k] || 0), 0) + (c.C || 0) + c.n + (c.h?.length || 0); return String(n); };
 
 // ───────────────────────── windows over the table ─────────────────────────
 /** Title on top, buttons at the bottom, only the middle scrolls: a button can never end up out of reach. */
@@ -582,22 +588,24 @@ function Sheet({ title, cls, foot, onClose, children }) {
   return html`<div class="mg-shade" onClick=${e => e.target === e.currentTarget && onClose()}><div class=${cx('mg-sheet', cls)}>
     <div class="mg-shead"><b>${title}</b><button aria-label="Close" onClick=${onClose}>✕</button></div><div class="mg-sbody">${children}</div>${foot && html`<div class="mg-sfoot">${foot}</div>`}</div></div>`;
 }
-function CardText({ g, o }) {
-  const id = o.copy || o.id, d = g.def(o), off = db.texts?.mtg?.[id], plain = db.explain?.mtg?.[id], now = nowText(g, o);
+function CardText({ g, o, me }) {
+  const id = idOf(o, me), d = g.def(o), off = db.texts?.mtg?.[id], plain = db.explain?.mtg?.[id], now = nowText(g, o);
   return html`<div class="mg-txt"><h3>${d.n} <${Pips} mc=${d.mc} /></h3><small>${d.tl}${d.pw != null ? ` · ${d.pw}/${d.tough}` : ''}</small>
     ${now && html`<div class="now"><small>Right now</small><p>${inl(now)}</p></div>`}
     ${plain && html`<div class="plain"><small>In plain words</small><${Rich} t=${typeof plain === 'string' ? plain : plain.text || ''} /></div>`}
     ${off && html`<div class="off"><small>On the card</small><${Rich} t=${off} /></div>`}
-    ${o.tok && !now && html`<p>A token.</p>`}</div>`;
+    ${o.tok && !now && html`<p>A token.</p>`}${o.copyTok === DOWN && html`<p>${o.ctrl === me ? `This is ${db.cardById.get(o.id)?.n}. Your rival can't see that until you turn it up.` : 'A card lying face down. Nobody but its player knows which one.'}</p>`}</div>`;
 }
 const MtgKnow = ({ id }) => { const c = db.cardById?.get(id); return c ? html`<${GoodToKnow} game="mtg" c=${c} text=${db.texts?.mtg?.[id] || ''} show=${inl} open=${1} cls="mg-gtk" />` : null; };
-const Big = ({ g, o, cls }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} /></div>`;
+const Big = ({ g, o, cls, me }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} me=${me} /></div>`;
 const actLabel = (g, me, x, o) => {
-  if (x.o.k === 'land') return 'Play this land';
+  if (x.o.k === 'land') return x.o.back ? `Play it as a land: ${g.sc(o).back.n}` : 'Play this land';
+  if (x.o.pitch) return g.sc(o).pitch.text;
+  if (x.o.down) return 'Cast it face down as a 2/2 · 3 mana';
   if (x.o.man && x.o.k === 'act') return html`${inl(x.o.text)}: choose what to tap`;
   if (x.o.k === 'cast' && x.o.from === 'flashback' && g.fb(me, o)?.mana) return html`Cast from the graveyard (flashback) · ${costText(g.spellCost(me, o, 'flashback'))} mana`;
   if (x.o.man) return 'Choose what to tap';
-  if (x.o.k === 'cast') return html`${{ hand: 'Cast', command: 'Cast your commander', graveyard: 'Cast from the graveyard', flashback: 'Cast from the graveyard (flashback)', library: 'Cast from the top of your library', ruin: 'Cast it (any mana works)' }[x.o.from] || 'Cast'}${x.o.from !== 'flashback' ? ` · ${costText(g.spellCost(me, o, x.o.from))} mana` : ''}`;
+  if (x.o.k === 'cast') return html`${{ hand: 'Cast', command: 'Cast your commander', graveyard: 'Cast from the graveyard', flashback: 'Cast from the graveyard (flashback)', library: 'Cast from the top of your library', exile: 'Cast it from exile', ruin: 'Cast it (any mana works)' }[x.o.from] || 'Cast'}${x.o.from !== 'flashback' ? ` · ${costText(g.spellCost(me, o, x.o.from))} mana` : ''}`;
   if (x.o.k === 'act') { const a = g.abilities(o)[x.o.ai]; return html`${inl(x.o.text)}${typeof a?.ab.mana === 'string' && a.ab.mana && !x.o.text.includes(a.ab.mana) ? html` <${Pips} mc=${a.ab.mana} />` : ''}${a?.ab.tap && typeof a.ab.mana !== 'boolean' ? html`<small> · taps</small>` : ''}`; }
   if (x.o.k === 'mana') return 'Tap for mana now';
   return x.o.k;
@@ -610,7 +618,7 @@ function CardSheet({ g, me, o, opts, why, onGo, canAttack, attack, onClose }) {
       ${opts.map(x => html`<button class=${x.o.k === 'mana' || x.o.man ? '' : 'go'} onClick=${() => onGo(x.i)}><span>${actLabel(g, me, x, o)}</span></button>`)}
       ${canAttack && html`<button class="red" onClick=${attack}>Attack with it</button>`}
       ${!opts.length && !canAttack && html`<button onClick=${onClose}>Close</button>`}`}>
-    <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><div class="mg-cst"><${CardText} g=${g} o=${o} /><${MtgKnow} id=${o.copy || o.id} /></div></div></${Sheet}>`;
+    <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><div class="mg-cst"><${CardText} g=${g} o=${o} me=${me} /><${MtgKnow} id=${idOf(o, me)} /></div></div></${Sheet}>`;
 }
 function Pile({ g, me, z, p, can, onCard, onClose }) {
   const P = g.P[p], mine = p === me, who = mine ? 'Your' : `${short(P.name)}'s`;
@@ -624,7 +632,7 @@ function Pile({ g, me, z, p, can, onCard, onClose }) {
 function Spot({ g, x, onDone }) {
   useEffect(() => { const t = setTimeout(onDone, x.ms); return () => clearTimeout(t); }, []);
   if (x.kind === 'turn') return html`<div class="mg-spot turn" onClick=${onDone}><b>${x.mine ? 'Your turn' : `${x.name}'s turn`}</b></div>`;
-  const o = g.objs[x.u]; return html`<div class="mg-spot" onClick=${onDone}><${MPic} id=${o.copy || o.id} d=${o.tok} /><b>${x.t}</b>${x.s && html`<span>${x.s}</span>`}</div>`;
+  const o = g.objs[x.u]; return html`<div class="mg-spot" onClick=${onDone}><${MPic} id=${o.copy || o.id} d=${dOf(o)} /><b>${x.t}</b>${x.s && html`<span>${x.s}</span>`}</div>`;
 }
 
 /** Every choice that isn't made on the table itself: keep the hand, respond, pick from a list of cards, yes or no. */
@@ -642,9 +650,9 @@ function Panel({ g, me, ask, send, sel, togg, open, setOpen, live, undo }) {
     foot = html`${go('New hand', () => send(false), false, '')}${go('Keep', () => send(true))}`; live.current.space = () => send(true);
   } else if (ask.type === 'react') {
     const L = ask.options.map((o, i) => ({ o, i })).filter(x => x.o.uid), loud = L.filter(x => g.loud(me, x.o, ask.win, g.stack[g.stack.length - 1])), rest = L.filter(x => !loud.includes(x));
-    const opt = x => { const o = g.objs[x.o.uid]; return html`<button class="mg-opt" data-pv=${x.o.uid} onClick=${() => send(x.i)}><${MPic} id=${o.copy || o.id} d=${o.tok} /><span><b>${g.short(o)}</b>${actLabel(g, me, x, o)}</span></button>`; };
+    const opt = x => { const o = g.objs[x.o.uid]; return html`<button class="mg-opt" data-pv=${x.o.uid} onClick=${() => send(x.i)}><${MPic} id=${o.copy || o.id} d=${dOf(o)} /><span><b>${g.short(o)}</b>${actLabel(g, me, x, o)}</span></button>`; };
     const pass = ask.options.findIndex(o => o.k === 'pass'), skip = ask.options.findIndex(o => o.k === 'skip');
-    body = html`${top && html`<div class="mg-top" data-pv=${top.uid}><${MPic} id=${g.objs[top.uid]?.copy || top.id} d=${g.objs[top.uid]?.tok} /><div>${top.text && html`<p><b>${inl(top.text)}</b></p>`}<p>${db.explain?.mtg?.[top.id] ?? ''}</p></div></div>`}
+    body = html`${top && html`<div class="mg-top" data-pv=${top.uid}><${MPic} id=${g.objs[top.uid]?.copy || top.id} d=${dOf(g.objs[top.uid])} /><div>${top.text && html`<p><b>${inl(top.text)}</b></p>`}<p>${g.objs[top.uid]?.copyTok === DOWN ? '' : db.explain?.mtg?.[top.id] ?? ''}</p></div></div>`}
       <div class="mg-opts">${loud.map(opt)}${more ? rest.map(opt) : ''}</div>${rest.length > 0 && !more && html`<button class="mg-link" onClick=${() => setMore(true)}>Show ${rest.length} more you could use</button>`}`;
     foot = html`${go("Don't ask again this turn", () => send(skip), false, '')}${go(top ? 'Let it happen' : 'Go on', () => send(pass))}`; live.current.space = () => send(pass);
   } else if (ask.type === 'yesno') { foot = html`${go('No', () => send(false), false, '')}${go('Yes', () => send(true))}`; }
@@ -659,7 +667,7 @@ function Panel({ g, me, ask, send, sel, togg, open, setOpen, live, undo }) {
     title = html`${title}${ask.max > 1 ? html`<small> · ${ask.min === ask.max ? `pick ${ask.min}` : `up to ${ask.max}`}</small>` : ''}`;
   }
   if (!open) return html`<button class="mg-back2" onClick=${() => setOpen(true)}><b>Back to the choice</b><small>${ask.prompt || title}</small></button>`;
-  return html`<div class=${cx('mg-panel', ask.type)}><div class="mg-shead">${src && !top && html`<span class="mg-sth" data-pv=${src.uid}><${MPic} id=${src.copy || src.id} d=${src.tok} /></span>`}<b>${title}</b><button onClick=${() => setOpen(false)}>See the table</button></div>
+  return html`<div class=${cx('mg-panel', ask.type)}><div class="mg-shead">${src && !top && html`<span class="mg-sth" data-pv=${src.uid}><${MPic} id=${src.copy || src.id} d=${dOf(src)} /></span>`}<b>${title}</b><button onClick=${() => setOpen(false)}>See the table</button></div>
     ${body && html`<div class="mg-sbody">${body}</div>`}<div class="mg-sfoot">${undo && ask.type !== 'react' && html`<button onClick=${undo}>Cancel</button>`}${foot}</div></div>`;
 }
 
@@ -674,7 +682,7 @@ function Log({ g, me, marks, onClose }) {
   for (const l of g.logs) { const m = l.t.match(/^— Turn (\d+): (.+) —$/); if (m) { turns.push(cur); cur = { t: `Turn ${m[1]} · ${m[2] === g.P[me].name ? 'You' : m[2]}`, mine: m[2] === g.P[me].name, L: [], n: l.n }; } else cur.L.push(l); }
   turns.push(cur);
   return html`<${Sheet} title="What happened" cls="log" onClose=${onClose}>${turns.filter(t => t.L.length).reverse().map(t => html`<section class=${t.mine ? 'mine' : ''}><h4>${t.t}<small>${timeOf(t.n || 1)}</small></h4>
-    ${t.L.map(l => { const us = [...new Set((l.t.match(names.re) || []).map(n => names.m.get(n)))].slice(0, 4); return html`<div class="ln"><span class="pics">${us.map(u => html`<i data-pv=${u}><${MPic} id=${g.objs[u].copy || g.objs[u].id} d=${g.objs[u].tok} /></i>`)}</span><p>${inl(l.t)}</p></div>`; })}</section>`)}</${Sheet}>`;
+    ${t.L.map(l => { const us = [...new Set((l.t.match(names.re) || []).map(n => names.m.get(n)))].slice(0, 4); return html`<div class="ln"><span class="pics">${us.map(u => html`<i data-pv=${u}><${MPic} id=${g.objs[u].copy || g.objs[u].id} d=${dOf(g.objs[u])} /></i>`)}</span><p>${inl(l.t)}</p></div>`; })}</section>`)}</${Sheet}>`;
 }
 
 // ───────────────────────── against the computer ─────────────────────────

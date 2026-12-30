@@ -1,5 +1,5 @@
 // node test/online_mtg_rules_40k.mjs <data/mtg folder> — checks cards and rules of Tyranid Swarm, The Ruinous Powers and Forces of the Imperium.
-import fs from 'fs'; import { MtgGame, cost } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-40k.js'; import { MTG_DECKS } from '../js/online/mtg-decks.js'; import { botAnswer } from '../js/online/mtg-bot.js';
+import fs from 'fs'; import { MtgGame, cost } from '../js/online/mtg-engine.js'; import { SCRIPTS } from '../js/online/mtg-cards-cats.js'; import { MTG_DECKS } from '../js/online/mtg-decks.js'; import { botAnswer } from '../js/online/mtg-bot.js';
 const [, , dir] = process.argv, cards = new Map(JSON.parse(fs.readFileSync(dir + '/cards.json')).cards.map(c => [c.id, c])), D = Object.fromEntries(MTG_DECKS.map(d => [d.id, d.main]));
 const id = n => { for (const k in D) for (const i in D[k]) if (cards.get(i).n === n) return i; throw new Error('no ' + n); };
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { if (c) pass++; else { fail++; console.log('✗', n, x); } };
