@@ -162,3 +162,16 @@
 .mg-cdt b { position: absolute; z-index: 1; left: 6px; bottom: 5px; font: 800 23px/1 'Mg Sans', sans-serif; font-variant-numeric: lining-nums; color: #f4efe2; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: mgLife .5s ease-out; } .mg-cdt b small { font-size: 12px; opacity: .85; }
 .W .mg-cdt { width: 104px; height: 64px; } .W .mg-cdt b { font-size: 31px; } .W .mg-cdt b small { font-size: 15px; }
 .P:not(.wide) .mg-cdt { width: 50px; height: 20px; margin: 0 1px; } .P:not(.wide) .mg-tags:has(.mg-cdt) { gap: 3px 2px; } .P:not(.wide) .mg-tags:has(.mg-cdt) span { padding: 3px 4px; font-size: 11px; } .P:not(.wide) .mg-cdt .mg-pic { margin-top: -30%; } .P:not(.wide) .mg-cdt b { font-size: 15px; left: 4px; bottom: 3px; } .P:not(.wide) .mg-cdt b small { font-size: 10px; }
+
+/* Sleepy cats (30 Dec 2026, for the Cute Cats deck): our own painted cats (art/magic/cat.py) asleep on the table; they breathe, and now and then one snores a small z */
+.mg[data-mbg=cats] { --can: #ffc58f; --bg: url(magic/catsW.webp); --gl: url(magic/catsWG.webp); } .mg.P[data-mbg=cats] { --bg: url(magic/catsP.webp); --gl: url(magic/catsPG.webp); } .mg-bgp button[data-mbg=cats] { background-image: url(magic/catsT.webp); }
+.mg-cats { display: none; } .mg[data-mbg=cats] .mg-cats { display: block; } .mg[data-mbg=cats] .gl { animation: mgCandle 2.9s steps(1, end) infinite; transition: opacity .16s; } .mg[data-mbg=cats] .mg-bg s { width: 3px; height: 3px; box-shadow: none; --mo: #ffe3bd; }
+.mg-cats u { position: absolute; width: var(--k); height: var(--k); text-decoration: none; } .mg-cats i { position: absolute; inset: 0; background: center / contain no-repeat; transform-origin: 52% 62%; animation: mgPurr 4.4s ease-in-out infinite; }
+.mg-cats .ginger { --k: min(34vw, 66vh); right: 0; bottom: -5vh; } .mg-cats .ginger i { background-image: url(magic/cat-ginger.webp); }
+.mg-cats .black { --k: min(31vw, 60vh); left: -2vw; bottom: -8vh; } .mg-cats .black i { background-image: url(magic/cat-black.webp); animation-duration: 5.1s; animation-delay: -2s; }
+.mg-cats .calico { --k: min(27vw, 52vh); right: 4vw; top: -10vh; } .mg-cats .calico i { background-image: url(magic/cat-calico.webp); animation-duration: 3.8s; animation-delay: -1s; }
+.P .mg-cats .ginger { --k: 62vw; right: -15vw; bottom: 20%; } .P .mg-cats .black { --k: 56vw; left: -10vw; bottom: 40%; } .P .mg-cats .calico { --k: 50vw; right: -10vw; top: 7%; }
+.mg-cats b { position: absolute; left: 30%; top: 40%; font: 700 calc(var(--k) * .085)/1 'Mg Caps', serif; color: #ffe9cf; text-shadow: 0 1px 3px #000; opacity: 0; animation: mgZzz 11s ease-out infinite; animation-delay: calc(var(--i) * .8s); } .mg-cats .black b { left: 62%; animation-delay: calc(4s + var(--i) * .8s); } .mg-cats .calico b { animation-delay: calc(7.5s + var(--i) * .8s); }
+@keyframes mgPurr { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.022, 1.034); } 60% { transform: scale(1.022, 1.034); } }
+@keyframes mgZzz { 0% { transform: translate(0, 0) scale(.5) rotate(-8deg); opacity: 0; } 5% { opacity: .85; } 22%, 100% { transform: translate(calc(var(--k) * -.12), calc(var(--k) * -.34)) scale(1.25) rotate(10deg); opacity: 0; } }
+.mg-bg.still .mg-cats i { animation: none; } @media (prefers-reduced-motion: reduce) { .mg-cats i { animation: none; } .mg-cats b { display: none; } }
