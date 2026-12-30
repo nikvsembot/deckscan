@@ -153,3 +153,12 @@
 @keyframes mgFloat { 0% { transform: translate(0, 0) scale(var(--s)); opacity: 0; } 18% { opacity: .75; } 40% { opacity: .25; } 62% { opacity: .8; } 100% { transform: translate(var(--x), -90px) scale(var(--s)); opacity: 0; } }
 @keyframes mgRise { 0% { transform: translate(0, 60px) scale(var(--s)); opacity: 0; } 12% { opacity: .95; } 70% { opacity: .6; } 100% { transform: translate(var(--x), -46vh) scale(.25); opacity: 0; } }
 .mg-bg.still .gl { animation: none; opacity: .85; } @media (prefers-reduced-motion: reduce) { .mg-bg .gl { animation: none !important; opacity: .85; } .mg-bg s { display: none; } }
+/* Commander damage (30 Dec 2026; he picked design 3 of three samples): the commander that hit you, filling up with red until 21 */
+.mg-cdt { --r: #ffb9a8; position: relative; width: 74px; height: 46px; padding: 0; margin-top: 2px; border: 0; border-radius: 5px; overflow: hidden; background: #15130f; cursor: pointer; box-shadow: 0 0 0 1.5px #0b0d0c, 0 0 0 2.5px color-mix(in srgb, var(--r) 70%, transparent); }
+.mg-cdt.mid { --r: #ff8a5c; } .mg-cdt.hi { --r: #ff3b30; box-shadow: 0 0 0 1.5px #0b0d0c, 0 0 0 3px var(--r), 0 0 11px 3px #ff3b3099; }
+.mg-cdt .mg-pic { position: absolute; left: -4%; width: 108%; top: 0; margin-top: -19%; border-radius: 0; }
+.mg-cdt i { position: absolute; inset: auto 0 0; height: calc(var(--v) / 21 * 100%); background: linear-gradient(#ff3a28a0, #c4101096); border-top: 2px solid #ffc2b0; box-sizing: border-box; transition: height .9s cubic-bezier(.3, 1.3, .5, 1); }
+.mg-cdt::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #000b, #0000 72%); }
+.mg-cdt b { position: absolute; z-index: 1; left: 6px; bottom: 5px; font: 800 23px/1 'Mg Sans', sans-serif; font-variant-numeric: lining-nums; color: #f4efe2; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: mgLife .5s ease-out; } .mg-cdt b small { font-size: 12px; opacity: .85; }
+.W .mg-cdt { width: 104px; height: 64px; } .W .mg-cdt b { font-size: 31px; } .W .mg-cdt b small { font-size: 15px; }
+.P:not(.wide) .mg-cdt { width: 50px; height: 20px; margin: 0 1px; } .P:not(.wide) .mg-tags:has(.mg-cdt) { gap: 3px 2px; } .P:not(.wide) .mg-tags:has(.mg-cdt) span { padding: 3px 4px; font-size: 11px; } .P:not(.wide) .mg-cdt .mg-pic { margin-top: -30%; } .P:not(.wide) .mg-cdt b { font-size: 15px; left: 4px; bottom: 3px; } .P:not(.wide) .mg-cdt b small { font-size: 10px; }
