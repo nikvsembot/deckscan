@@ -1,0 +1,87 @@
+# Cute Cats – Jetmir
+// Her cat deck, approved 28 Dec 2026 and ordered card by card (claude/kitty-cards-and-decks.md)
+// Versions: sld 2690 2692 2653 369 1917 1919 1512 2656 2698 7191 1231 2684 1515 1468 1471 1184 7065
+// Versions: blb 262 275
+Commander: Jetmir, Nexus of Revels
+1 Felidar Sovereign
+1 Descendants' Path
+1 Alms Collector
+1 Utopia Sprawl
+1 Fell the Mighty
+1 Violent Outburst
+1 Aura Shards
+1 Chaos Warp
+1 Aggravated Assault
+1 Leonin Warleader
+1 Regal Caracal
+1 Qasali Slingers
+1 Mirri, Weatherlight Duelist
+1 Arahbo, Roar of the World
+1 Sheltered by Ghosts
+1 Spirit of the Hearth
+1 Witch Enchanter
+1 Court of Grace
+1 Windborn Muse
+1 Reverent Mantra
+1 Generous Gift
+1 Kodama's Reach
+1 Heirloom Blade
+1 Escape to the Wilds
+1 Rip Apart
+1 Titanic Ultimatum
+1 Arcane Signet
+1 Basilisk Collar
+1 Esika's Chariot
+1 Sol Ring
+1 Helpful Hunter
+1 Felidar Guardian
+1 Felidar Retreat
+1 Nine Lives
+1 Silence
+1 Temur Sabertooth
+1 Jinnie Fay, Jetmir's Second
+1 Spot, Felis catus
+1 Attended Healer
+1 Doubling Season
+1 Cait Sith, Fortune Teller
+1 Ajani's Pridemate
+1 Arahbo, the First Fang
+1 Prideful Parent
+1 Cat Collector
+1 Charmed Stray
+1 Sacred Cat
+1 Forum Familiar
+1 Generous Stray
+1 Pridemalkin
+1 Garrison Cat
+1 Greenhouse Propagator
+1 Healer of the Pride
+1 Adorned Pouncer
+1 Feline Sovereign
+1 Lucky Offering
+1 Claws Out
+1 Colossification
+1 Harmless Offering
+1 Harmonize
+1 Wayfarer's Bauble
+1 Farseek
+1 Heroic Intervention
+1 White Sun's Zenith
+1 Command Tower
+1 Boseiju, Who Shelters All
+1 Animal Sanctuary
+1 Prismatic Vista
+1 Jetmir's Garden
+1 Temple Garden
+1 Sacred Foundry
+1 Stomping Ground
+1 Canopy Vista
+1 Jungle Shrine
+1 Exotic Orchard
+1 Path of Ancestry
+1 Sunpetal Grove
+1 Clifftop Retreat
+1 Rootbound Crag
+9 Forest
+8 Plains
+3 Mountain

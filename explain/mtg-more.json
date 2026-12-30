@@ -358,5 +358,83 @@
 "Do tokens that died count?",
 "Yes, everybody’s creatures that died this turn, tokens too."
 ]
+],
+"mtg:da72a4bc-ce6f-4b72-bc66-2ee33cfa87df": [
+[
+"Does he count himself?",
+"Yes, and tokens count too. So with Jetmir and two Cats you already have the first bonus."
+],
+[
+"Do the three bonuses add up?",
+"Yes. With 9 creatures each one gets +3 power, attacks without tapping, has trample and hits twice."
+]
+],
+"mtg:5ae3cbb9-9f0c-4077-ae7c-fba660d7fb4b": [
+[
+"Does he win right away?",
+"No, at the start of your next turn, if he’s still on the table and you have 40 or more life then."
+],
+[
+"Is there no way to stop it?",
+"Your opponents can destroy him or bring you under 40 before your turn starts. Keep Heroic Intervention or Silence ready."
+]
+],
+"mtg:236e1f57-7ef5-455a-82a6-8ff6b85d8849": [
+[
+"Does a big attack count as one hit?",
+"Each creature that would damage you puts on one counter, no matter how strong it is. Five attackers are five counters."
+],
+[
+"Can I still lose life?",
+"Yes, by effects that say “lose life” or when you pay life. Only damage is stopped."
+]
+],
+"mtg:f5d32e5f-066b-42cf-8dd1-072a96275313": [
+[
+"Can I choose Nine Lives? It has hexproof.",
+"Yes. Hexproof only stops your opponents, it’s still your own card at that moment."
+]
+],
+"mtg:05c5ee65-651b-4bfb-b57f-305026507135": [
+[
+"Can I attack with it this turn?",
+"No, the creature gets tapped. Next turn it can."
+]
+],
+"mtg:61fbaaf2-4286-4e9a-b9cb-aa31262b596a": [
+[
+"Lifelink Cats become 2/2 Cats?",
+"Yes, if you want. The new ones are 2/2 and can attack right away, but they don’t have lifelink. You choose every time."
+]
+],
+"mtg:01546b7d-a233-4176-8843-d732074dc5b6": [
+[
+"Does it double the counters on Nine Lives?",
+"Yes, that’s bad: every hit puts on two counters. Don’t have both on the table."
+]
+],
+"mtg:66944a11-40a1-4f3a-9f83-52324e0edfef": [
+[
+"Does it work while he’s in my hand?",
+"No, only while he’s on the table. From the command zone it would only work if he were your commander."
+]
+],
+"mtg:33869ba6-13e5-4e48-8963-92f7965648fb": [
+[
+"What’s good to choose?",
+"Regal Caracal for two more Cats, Esika’s Chariot for two more, or Court of Grace to become the monarch again."
+]
+],
+"mtg:278e51fe-3cd9-4c82-bd81-2164771f8611": [
+[
+"Does it also stop my own draws?",
+"No, only your opponents’."
+]
+],
+"mtg:ba13cbdb-8043-4c1b-8a85-084c86886ac8": [
+[
+"Does my Commander count for the type?",
+"Yes, Jetmir is a Cat (and a Demon)."
+]
 ]
 }

@@ -111,10 +111,13 @@ function variantLabel(c) {
 /** Suggested decks: "# Name" first line, "Commander: X", "<count> <card>"; "//" lines are comments. */
 async function loadSuggested() {
   let files = [];
-  try { files = (await fs.readdir(DECKS_DIR)).filter(f => f.endsWith('.txt')).sort(); } catch { return { decks: [], names: [] }; }
-  const decks = [], names = new Set();
+  try { files = (await fs.readdir(DECKS_DIR)).filter(f => f.endsWith('.txt')).sort(); } catch { return { decks: [], names: [], prints: [] }; }
+  const decks = [], names = new Set(), prints = [];
   for (const f of files) {
-    const lines = (await fs.readFile(path.join(DECKS_DIR, f), 'utf8')).split(/\r?\n/).filter(l => !l.trim().startsWith('//'));
+    const all = (await fs.readFile(path.join(DECKS_DIR, f), 'utf8')).split(/\r?\n/);
+    // "// Versions: sld 2690 2692" = these exact versions too (basics and cards of the sets above get no other printings)
+    for (const l of all) { const m = l.match(/^\/\/\s*Versions:\s*(\w+)\s+(.+)$/i); if (m) prints.push([m[1].toLowerCase(), m[2].trim().split(/\s+/)]); }
+    const lines = all.filter(l => !l.trim().startsWith('//'));
     for (const l of lines) {
       const m = l.trim().match(/^(?:commander\s*:\s*|\d+\s+)(.+)$/i);
       if (m) names.add(m[1].trim());
@@ -123,7 +126,7 @@ async function loadSuggested() {
     decks.push({ id: f.replace(/\.txt$/, ''), name: title, text: lines.join('\n').trim() + '\n' });
   }
   log(`suggested decks: ${decks.length} (${names.size} different cards)`);
-  return { decks, names: [...names] };
+  return { decks, names: [...names], prints };
 }
 
 /** Every English paper printing of the named cards (exact names), 20 names per Scryfall query. */
@@ -159,6 +162,10 @@ async function loadCards() {
   const seen = new Set(raw.map(({ c }) => c.id));
   const known = new Set(raw.flatMap(({ c }) => [c.name, c.card_faces?.[0]?.name].filter(Boolean).map(n => n.toLowerCase())));
   const extra = want.length ? await loadExtras(want, known) : { list: [], missing: [] };
+  for (const [set, nos] of suggested.prints) for (let i = 0; i < nos.length; i += 15) {
+    const got = await search(`e:${set} (${nos.slice(i, i + 15).map(n => `cn:"${n}"`).join(' or ')})`);
+    extra.list.push(...got.filter(c => (c.lang || 'en') === 'en' && !c.digital && nos.includes(c.collector_number) && !extra.list.some(x => x.id === c.id)));
+  }
   const extraSets = {}, extraRef = new Set();
   const byOracle = new Map();
   for (const c of extra.list) {
@@ -167,7 +174,7 @@ async function loadCards() {
     const label = 'x:' + c.set;
     extraSets[label] = extraSets[label] || { name: c.set_name, short: c.set.toUpperCase(), at: c.released_at, extra: true };
     raw.push({ c, label });
-    const k = c.oracle_id || c.name;
+    const k = c.oracle_id || c.card_faces?.[0]?.oracle_id || c.name;
     if (!byOracle.has(k)) byOracle.set(k, []);
     byOracle.get(k).push(c);
   }
@@ -179,7 +186,9 @@ async function loadCards() {
   const nExtra = [...byOracle.values()].reduce((a, l) => a + l.length, 0);
   log(`suggested-deck extras: ${byOracle.size} cards, ${nExtra} printings, ${extraRef.size} with scan references`);
   const cards = new Map(), printings = [], refs = [], imgUrl = new Map(), texts = {};
-  for (const { c, label } of raw) {
+  for (const { c: c0, label } of raw) {
+    // reversible cards (the same card on both sides, e.g. the "Cats vs. Dogs" Secret Lair) are "Name // Name" there
+    const c = c0.layout === 'reversible_card' && c0.card_faces?.length ? { ...c0, ...Object.fromEntries(['name', 'type_line', 'oracle_text', 'mana_cost', 'cmc', 'oracle_id'].filter(k => c0.card_faces[0][k] != null).map(k => [k, c0.card_faces[0][k]])) } : c0;
     const cid = 'mtg:' + (c.oracle_id || face(c).oracle_id || c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
     if (!cards.has(cid)) {
       const typeLine = c.type_line || c.card_faces?.map(f => f.type_line).join(' // ') || '';
