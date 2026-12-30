@@ -238,5 +238,19 @@
 "When can I defeat two?",
 "When your rival has at least two dice more than you, for example 5 against your 3. Both Units need 4 power or less."
 ]
+],
+"sasha-yakovleva-won-t-let-you-down": [
+[
+"What do I do with her, step by step?",
+"1. Pay to play her onto the table. 2. Attack. 3. Show your top card and take it into your hand. 4. Its cost is her power this turn. A card with cost 6 makes her a 6."
+],
+[
+"Why is her power 0?",
+"She has none of her own. All her power comes from the card you show, plus Gear. If that card costs 0, she can’t steal a Gig."
+],
+[
+"Is she safe in my rival’s turn?",
+"No. The power is gone at the end of your turn, so she’s easy to defeat. Then your rival discards a card."
+]
 ]
 }

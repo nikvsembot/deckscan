@@ -506,8 +506,8 @@ function CardRules({ c, onTag }) {
     ${hasKey && !thread.length && !sims.length && before.length > 0 && html`<div class="already"><div class="label">You asked about this card before</div>
       ${before.map(ch => html`<button class="already-row" onClick=${() => openSaved(ch)}><span class="already-q">${chatTitle(ch)}</span>
         <span class="small muted already-a">${chatPreview(ch)}</span><span class="small muted">${chatDate(ch.upd || ch.at)} · open chat ›</span></button>`)}</div>`}
-    <div class="chips">${['What does it do?', 'When should I play it?', 'What combos well with it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
-    <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'Your question about this card…'} value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="chips">${['What combos well with it?', 'When should I play it?'].map(x => html`<button class=${cx('chip', q === x && 'on')} onClick=${() => setQ(x)}>${x}</button>`)}</div>
+    <textarea class="input ask-q" placeholder=${thread.length ? 'Ask a follow-up…' : 'How does it work together with…'} value=${q} onInput=${e => setQ(e.target.value)} />
     ${hasKey && html`<${AlreadyAsked} hits=${sims} onOpen=${openSaved} />`}
     ${hasKey
       ? html`<${ModelPick} value=${model} onChange=${v => { setModel(v); setAiModel(v); }} game=${game} question=${q} attached=${[c.id]}

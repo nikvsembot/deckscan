@@ -405,6 +405,13 @@ const MTG_STEPS = [
 2. **Declare blockers:** your opponent chooses which of their untapped creatures block. Each blocker blocks one attacker; one attacker can be blocked by several.
 3. **Damage:** every creature deals damage equal to its **power** at the same time. Unblocked attackers hit what they attacked.
 4. A creature with damage equal to or more than its **toughness** dies.` },
+  { id: 'fights', title: 'Combat: what people ask', text: `- **Can I attack a creature?** No. You always attack the player, and your opponent decides who blocks. That’s different from the Cyberpunk game.
+- **Can I attack a tapped creature?** No, also not. But tapped creatures can’t block, so that’s a good moment to attack the player.
+- **Can several of my creatures block one attacker?** Yes, and their damage adds up. Two 3/3 block a 5/5: it takes 6 damage and dies. It has 5 damage to share, so it kills one of yours and hurts the other.
+- **Can one creature block several attackers?** No, only one. Several of your attackers can’t team up on one blocker either.
+- **Is damage kept?** Only until the end of the turn. A 5/5 with 4 damage is a full 5/5 again next turn.
+- **Vehicles:** crew one by tapping creatures. It can’t attack the turn you play it, but it can block.
+- **What is a “battle”?** A rare kind of card you can attack like a player. If you have none in your decks, ignore the word.` },
   { id: 'stack', title: 'Responding: the stack', text: `- When a spell or ability is cast, the other player can **respond** with an instant or ability.
 - Responses go on top of [[The stack|the stack]]. The **last one in happens first**.
 - When both players pass without doing anything, the top thing happens.` },

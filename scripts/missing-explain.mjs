@@ -15,7 +15,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [ref = 'ref', which = 'cyberpunk'] = process.argv.slice(2);
 const games = which === 'all' ? ['cyberpunk', 'mtg'] : [which];
 const read = f => JSON.parse(readFileSync(f, 'utf8'));
-const out = {};
+// How the plain words have to read (the user, 30 Dec 2026: "I want so the card is explained without the need of using ai").
+const out = { style: 'Say what happens, so that somebody who has just started playing needs nothing else: 1 to 4 short sentences, up to about 280 characters, "you" and everyday words. '
+  + 'No player slang (reanimate, drain, ping, bounce, blink, loot, ramp, fetch, wipe, trampler, removal, engine): say what it means. Say from where to where a card goes, who chooses, when it happens, and give a number as an example if it helps. '
+  + 'Do not repeat power and toughness, and do not only shorten the card text.' };
 
 for (const game of games) {
   const cardsFile = join(ref, `${game}-cards.json`), textFile = join(ref, `${game}-cards-text.json`);

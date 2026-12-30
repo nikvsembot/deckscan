@@ -1,7 +1,11 @@
 {
 "mtg:5924cbb0-19b5-449c-a7c5-722e744a54f8": [
 [
-"What does the necrodermis counter do?",
+"When do the chapters happen?",
+"The first as soon as you play it. The second in your next turn after you draw, the third in the turn after that."
+],
+[
+"What does a necrodermis counter do?",
 "Nothing by itself. It only marks the creatures that came back, so you can see which ones are artifacts now."
 ],
 [
@@ -273,6 +277,86 @@
 [
 "Can I use it right away?",
 "No, it comes in tapped. From your next turn it gives 2 mana every turn."
+]
+],
+"mtg:27a4b633-5a62-4d8c-8cc6-44959c311de9": [
+[
+"Can I save a creature that’s already dead?",
+"No. You have to use it before the creature dies, for example when it’s blocked or your opponent is about to destroy it."
+],
+[
+"Can I use it in my opponent’s turn?",
+"Yes, any time, as long as Cryptek is untapped and has been there since your last turn."
+]
+],
+"mtg:f96fcb37-5f17-4231-b1a2-64f5fe45730b": [
+[
+"Does he trigger himself?",
+"Yes, he’s an artifact too. But it only lasts this turn, and he can’t attack yet, so it’s really the next artifacts that help him."
+]
+],
+"mtg:32476743-c9d4-49ca-bec2-0669c215841b": [
+[
+"Can I cast my creatures with it?",
+"Yes, if “Artifact” is in their type line. All your Necrons have it, the C’tan Shards don’t. Lands never."
+],
+[
+"Several cards, as long as I pay the life?",
+"No, one card each time he attacks. The next one when he attacks again."
+]
+],
+"mtg:b8a627a1-d6d7-45d1-aeea-ff7b834cbb29": [
+[
+"Does it work when it’s blocked?",
+"Yes, he has trample. Blocked by a 2/2 you draw 4: two damage is enough for the blocker, the other 4 reach the player."
+]
+],
+"mtg:ab1cc360-b9de-48d9-9983-4dfe4a7d2a37": [
+[
+"Do they get their mana back?",
+"No. The spell and the mana are both gone."
+],
+[
+"Why would I let them draw two cards?",
+"It costs only 2 mana and stops anything. Use it on the spell that would win them the game."
+]
+],
+"mtg:2c11c72f-5b04-47d8-bdf8-8d9d197ebc1b": [
+[
+"What happens to it when the creature dies?",
+"It goes to the graveyard first. At the end of that same turn it comes back onto the creature, no matter whose turn it is."
+],
+[
+"The creature dies again before the end of the turn. What then?",
+"Then it’s over. The creature stays dead, and the Gift stays in the graveyard."
+],
+[
+"Does it work on my commander?",
+"Yes, but only if you leave him in the graveyard when he dies. If you move him to the command zone, he doesn’t come back."
+]
+],
+"mtg:589b742c-fee5-413a-a56c-4d4ffaf0f73d": [
+[
+"Do milled cards count, for example from Szarekh’s attack?",
+"No. They go from your library to the graveyard. Only artifacts that were on the table count."
+]
+],
+"mtg:c5126d6e-969c-4034-98e3-f8653163346f": [
+[
+"My commander dies. Does it go away too?",
+"No, it stays on the table. When you cast him again, it works again."
+]
+],
+"mtg:49dddec0-d958-4810-8c6e-225fc8118c8f": [
+[
+"Do all my lands count?",
+"No, only Swamps, so lands with “Swamp” in the type line. Compare with the creature’s toughness, the number on the right."
+]
+],
+"mtg:7388a797-d40d-4783-a281-d17bc159b856": [
+[
+"Do tokens that died count?",
+"Yes, everybody’s creatures that died this turn, tokens too."
 ]
 ]
 }
