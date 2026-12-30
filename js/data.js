@@ -168,8 +168,9 @@ const img = new Map();   // printing id -> { url, at }
 const inflight = new Map();
 const FRESH_MS = 4 * 60 * 1000;
 
-export async function imageUrl(pid) {
+export async function imageUrl(pid, back = false) {
   const pr = db.prById.get(pid);
+  if (back && pr?.img2) return pr.img2;
   if (pr?.img) return pr.img;
   const hit = img.get(pid);
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.url;

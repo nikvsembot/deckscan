@@ -198,6 +198,8 @@ async function loadCards() {
         mc: face(c).mana_cost || '', tl: typeLine, ci: c.color_identity || [],
         tags: (typeLine.split('—')[1] || '').split('//')[0].trim().split(/\s+/).filter(Boolean),
         basic: /Basic Land/.test(typeLine),
+        // a different card on the back: what the app shows when you turn it
+        ...(!c.image_uris && c.card_faces?.[1] && c.card_faces[1].name !== c.card_faces[0].name ? { bk: { mc: c.card_faces[1].mana_cost || '', pw: c.card_faces[1].power ?? null, tough: c.card_faces[1].toughness ?? null } } : {}),
       });
       texts[cid] = c.oracle_text ?? (c.card_faces || []).map(f => `${f.name}: ${f.oracle_text || ''}`).join('\n// ');
     }

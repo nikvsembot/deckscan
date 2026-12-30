@@ -22,6 +22,7 @@ import { GameView, gameInProgress } from './game.js';
 import { LifeView, lifeInProgress } from './lifegame.js';
 import { MicButton, voiceOK, matchCards, parseCardWords } from './voice.js';
 import { packs, onPacks, activePack, startPack, cancelPack, finishPack, saveBuy, deletePack, updatePack, loadFx, fxNow, paidEur, toEur, money as cash, CATALOG, KINDS, KIND_ICON, kindOf } from './packs.js';
+import { twoSided, sameCard, isBack, turnCard, useSides, backFace } from './sides.js';
 import { deckKey, placeKey, cleanPlace, placeLabel, locOf, cardPlaces, moveCopies, deckWant, boxStatus, allPlaces } from './places.js';
 
 // ---------------------------------------------------------------- helpers
@@ -62,6 +63,7 @@ function beep() {
 
 const Icon = ({ name, size = 22 }) => {
   const p = {
+    turn: 'M4 11a8 5 0 0 1 14-3M20 13a8 5 0 0 1-14 3M18 4v4h-4M6 20v-4h4',
     scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10',
     library: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 4.5l3.8 1-3.6 14.5-3.8-1',
     decks: 'M7 3h10a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3 7v12a2 2 0 0 0 2 2h10',
@@ -93,10 +95,20 @@ const Icon = ({ name, size = 22 }) => {
 };
 
 // ---------------------------------------------------------------- shared UI
+/** The round button that turns a card over; only on cards with a picture on both sides. A span, because pictures often sit in buttons. */
+function TurnBtn({ pid, label }) {
+  useSides();
+  if (!twoSided(pid) || !store.state.settings.images) return null;
+  const go = e => { e.stopPropagation(); e.preventDefault(); turnCard(pid); };
+  return html`<span class=${cx('turn-btn', label && 'long')} role="button" tabindex="0" aria-label="Turn the card over" title="Turn the card over" onClick=${go} onKeyDown=${e => { if (e.key === 'Enter' || e.key === ' ') go(e); }}><${Icon} name="turn" size=${label ? 16 : 14} />${label ? ` ${label}` : ''}</span>`;
+}
 function Thumb({ pid, big = false, small = false }) {
   const ref = useRef(null);
+  useSides();
+  const back = isBack(pid), side0 = useRef(back);
   const [src, setSrc] = useState(null);
   const [tries, setTries] = useState(0);
+  const turned = side0.current !== back || side0.moved; if (turned) side0.moved = true;
   const on = store.state.settings.images;
   useEffect(() => {
     if (!on || !pid) return;
@@ -104,24 +116,27 @@ function Thumb({ pid, big = false, small = false }) {
     const io = new IntersectionObserver(async ([e]) => {
       if (!e.isIntersecting) return;
       io.disconnect();
-      const u = await imageUrl(pid);
+      const u = await imageUrl(pid, back);
       if (alive) setSrc(u);
     }, { rootMargin: '200px' });
     if (ref.current) io.observe(ref.current);
     return () => { alive = false; io.disconnect(); };
-  }, [pid, on, tries]);
+  }, [pid, on, tries, back]);
   const c = cardOf(pid);
   return html`<div ref=${ref} class=${cx('thumb', big && 'big', small && 'small')} style=${{ '--c': COLORS[c?.c] || '#666' }}>
-    ${src ? html`<img src=${src} alt=${fullName(c)} loading="lazy" onError=${() => { setSrc(null); if (tries < 1) setTries(tries + 1); }} />`
-      : html`<span>${(c?.n || '?').slice(0, 2)}</span>`}
+    ${src ? html`<img key=${src} class=${turned ? 'turned' : ''} src=${src} alt=${fullName(c)} loading="lazy" onError=${() => { setSrc(null); if (tries < 1) setTries(tries + 1); }} />`
+      : html`<span>${(c?.n || '?').slice(0, 2)}</span>`}${on && twoSided(pid) ? html`<${TurnBtn} pid=${pid} />` : ''}
   </div>`;
 }
 
-/** The printing to show for a card: one you own, else the first. */
+/** The printing to show for a card: one you own, else one you ordered, else the first. */
 function thumbPid(cardId) {
   const prs = db.prByCard.get(cardId) || [];
   const coll = store.state.coll;
-  return (prs.find(p => coll[p.id]?.n || coll[p.id]?.f) || prs[0])?.id;
+  if (prs.length < 2) return prs[0]?.id;
+  const own = prs.find(p => coll[p.id]?.n || coll[p.id]?.f); if (own) return own.id;
+  const coming = new Set(packs().list.filter(r => r.status === 'coming').flatMap(r => (r.cards || []).map(x => x.pid)));
+  return (prs.find(p => coming.has(p.id)) || prs[0])?.id;
 }
 
 /** Full-screen card picture: tap to zoom in/out, tap outside or ✕ to close. */
@@ -129,19 +144,22 @@ function Lightbox({ pid, onClose }) {
   const [src, setSrc] = useState(null);
   const [zoom, setZoom] = useState(false);
   const c = cardOf(pid);
+  useSides();
+  const back = isBack(pid);
   useEffect(() => {
     let alive = true;
-    imageUrl(pid).then(u => alive && setSrc(u ? u.replace('/normal/', '/large/') : ''));
+    imageUrl(pid, back).then(u => alive && setSrc(u ? u.replace('/normal/', '/large/') : ''));
     const esc = e => { if (e.key === 'Escape') onClose(); };
     addEventListener('keydown', esc);
     return () => { alive = false; removeEventListener('keydown', esc); };
-  }, [pid]);
+  }, [pid, back]);
   return html`<div class="lightbox" role="dialog" aria-label=${fullName(c)} onClick=${onClose}>
     <button class="lb-close" aria-label="Close" onClick=${onClose}><${Icon} name="x" size="22" /></button>
     <div class=${cx('lb-scroll', zoom && 'zoom')} onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
       ${src === null ? html`<div class="spinner" />` : src ? html`<img src=${src} alt=${fullName(c)} onClick=${e => { e.stopPropagation(); setZoom(!zoom); }} />`
         : html`<p class="muted">No picture for this card.</p>`}
     </div>
+    ${twoSided(pid) && html`<div class="lb-turn"><${TurnBtn} pid=${pid} label="Turn over" /></div>`}
     <p class="lb-hint">${zoom ? 'Drag to look around · tap the card to zoom out' : 'Tap the card to zoom in · tap outside to close'}</p>
   </div>`;
 }
@@ -525,16 +543,18 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
   const prs = db.prByCard.get(cardId) || [];
   const [sel, setSel] = useState(focus || prs[0]?.id);
   const [big, setBig] = useState(false);
+  useSides();
   if (!c) return null;
-  const game = c.game || 'cyberpunk';
+  const game = c.game || 'cyberpunk', bf = isBack(sel) ? backFace(c) : null;
   const tagTap = onTag || (t => openLibrary({ tags: [t] }));   // default: Library filtered to that tag
   return html`<${Sheet} title=${fullName(c)} onClose=${onClose}>
     <div class="card-detail">
       <button class="thumb-btn" aria-label="Show the card bigger" onClick=${() => setBig(true)}><${Thumb} pid=${sel} big /></button>
       ${big && html`<${Lightbox} pid=${sel} onClose=${() => setBig(false)} />`}
       <div class="meta">
-        <div><${Dot} color=${c.c} /> ${c.game === 'mtg' ? c.tl : `${c.c} ${c.t}`}</div>
-        <div class="muted">${c.game === 'mtg'
+        ${bf && html`<div><b>Back: ${bf.n}</b></div>`}
+        <div><${Dot} color=${c.c} /> ${bf ? bf.tl : c.game === 'mtg' ? c.tl : `${c.c} ${c.t}`}</div>
+        <div class="muted">${bf ? [bf.mc && `Mana ${bf.mc.replace(/[{}]/g, '')}`, bf.pw != null && `${bf.pw}/${bf.tough}`].filter(Boolean).join(' · ') : c.game === 'mtg'
           ? [c.mc && `Mana ${c.mc.replace(/[{}]/g, '')}`, c.pw != null && `${c.pw}/${c.tough}`].filter(Boolean).join(' · ')
           : [c.cost != null && `Cost ${c.cost}`, c.pw != null && `Power ${c.pw}`, c.ram != null && `RAM ${c.ram}`].filter(Boolean).join(' · ')}</div>
         ${c.leg && html`<div class="leg-note small"><${Icon} name="x" size="13" /> Not allowed in tournament decks (official legality: ${c.leg.replace(/-/g, ' ')})</div>`}
@@ -542,6 +562,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
         <div class="big-num">${eur(price(sel))}</div>
         <a class="btn small" href=${cmLink(sel)} target="_blank" rel="noopener">Cardmarket <${Icon} name="ext" size="14" /></a>
         <button class="btn small" onClick=${() => setBig(true)}><${Icon} name="search" size="14" /> Zoom card</button>
+        ${twoSided(sel) && html`<button class="btn small" onClick=${() => turnCard(sel)}><${Icon} name="turn" size="14" /> Turn over</button>${sameCard(sel) && html`<div class="small muted">Other picture on the back. The side you choose is shown everywhere.</div>`}`}
         ${onAdd && html`<button class="btn small primary" onClick=${() => onAdd(sel)}><${Icon} name="plus" size="14" /> Add to collection</button>`}
       </div>
     </div>

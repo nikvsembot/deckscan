@@ -10,6 +10,7 @@ import { MTG_V, MtgGame, checkMtgAnswer, DOWN } from './mtg-engine.js';
 import { SCRIPTS } from './mtg-cards-cats.js';
 import { MTG_DECKS } from './mtg-decks.js';
 import { botAnswer } from './mtg-bot.js';
+import { twoSided, sameCard, isBack, turnCard, useSides, backFace, deckArt } from '../sides.js';
 import { GoodToKnow } from '../qa-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
 import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts, backable, BackSheet, dropResult, standing } from './view.js';
@@ -82,7 +83,7 @@ export function MtgDeckPick({ title, onPick, onClose }) {
     <div class="sheet-head"><b class="grow">${title}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
     ${!list.length && html`<p class="muted">The Magic card data isn't loaded yet. Close and reopen the app with internet on.</p>`}
     ${list.map(({ d, ok, note }) => html`<button class=${cx('ol-deck mg-deck', !ok && 'bad')} disabled=${!ok} onClick=${() => { const s = ls.get(); s.lastMtgDeck = d.name; ls.set(s); onPick(d); }}>
-      <span class="mg-deckpic"><${MPic} id=${d.commander} /></span><span class="grow left"><b>${d.name}${d.name === last ? html` <span class="small ol-last">· last used</span>` : ''}</b><span class="small muted">${db.cardById.get(d.commander)?.n || ''}</span><span class="small muted">${note}</span></span></button>`)}
+      <span class="mg-deckpic"><${MPic} id=${d.commander} art=${d} /></span><span class="grow left"><b>${d.name}${d.name === last ? html` <span class="small ol-last">· last used</span>` : ''}</b><span class="small muted">${db.cardById.get(d.commander)?.n || ''}</span><span class="small muted">${note}</span></span></button>`)}
   </div></div>`;
 }
 
@@ -93,6 +94,12 @@ function mtgPid(id) {
   if (!pidOf.has(id)) { const L = db.prByCard.get(id) || []; pidOf.set(id, ['40k', 'msc', 'soc', 'msh', 'sos'].map(s => L.find(p => p.set === s && !p.v)).find(Boolean) || L[0] || null); }
   return pidOf.get(id);
 }
+/** In a game with a built-in deck that lists its exact cards, those pictures are shown (per player). */
+let gameArt = [];
+const setGameArt = doc => { gameArt = doc.decks.map(d => deckArt(MTG_DECKS.find(x => x.art && x.commander === d.commander && sameList(x, d)))); };
+const printOf = (id, w) => db.prById.get((w && gameArt[w.owner]?.[id]) || '') || mtgPid(id);
+/** The printing of a card in the game, if it can be turned over. */
+const turnable = o => { if (!o || o.tok || (o.copyTok && !o.copyTok.back)) return null; const p = printOf(o.copy || o.id, o); return p && twoSided(p.id) && store.state.settings.images !== false ? p : null; };
 const COLN = { W: '#e9dfb4', U: '#8fbfe0', B: '#a59d99', R: '#e08f74', G: '#88bd92' };
 const frame = d => { const cs = d?.col || [...new Set((d?.mc || '').match(/[WUBRG]/g) || [])]; return cs.length > 1 ? '#d5b968' : cs.length ? COLN[cs[0]] : /Land/.test(d?.tl || '') ? '#b7a283' : '#aab2b6'; };
 /** Mana symbols, drawn here: a coloured disc with its letter or number. */
@@ -100,8 +107,9 @@ export function Pips({ mc, cls }) { const L = String(mc || '').match(/\{[^}]+\}/
 const Rich = ({ t }) => String(t || '').split('\n').map(l => html`<p>${l.split(/(\{[^}]+\})/).map(x => (/^\{/.test(x) ? html`<${Pips} mc=${x} />` : x))}</p>`);
 const inl = t => String(t || '').split(/(\{[^}]+\})/).map(x => (/^\{/.test(x) ? html`<${Pips} mc=${x} />` : x));
 /** A card's picture. Tokens, and cards whose picture can't load, are drawn: name, type, text and numbers. */
-export function MPic({ id, d, crop, cls, text }) {
-  const c = d || db.cardById.get(id), pic = d ? d.pic || (/^mtg:/.test(d.id || '') ? d.id : null) : id, pr = pic && store.state.settings.images !== false ? mtgPid(pic) : null, p = pr && (d?.back ? pr.img2 : pr.img);
+export function MPic({ id, d, w, side, art, crop, cls, text }) {
+  useSides();
+  const c = d || db.cardById.get(id), pic = d ? d.pic || (/^mtg:/.test(d.id || '') ? d.id : null) : id, pr = pic && store.state.settings.images !== false ? (art && db.prById.get(deckArt(art)?.[pic] || '')) || printOf(pic, w) : null, p = pr && ((side ?? (d?.back || (sameCard(pr.id) && isBack(pr.id)))) && pr.img2 || pr.img);
   const [bad, setBad] = useState(null);
   return html`<div class=${cx('mg-pic', crop && 'crop', cls)} style=${{ '--f': frame(c) }}>${p && bad !== p ? html`<img src=${p} alt=${c?.n || ''} loading="eager" draggable=${false} onError=${() => setBad(p)} />`
     : html`<div class="mg-drawn"><b>${c?.n || '?'}</b><i data-t=${/Creature/.test(c?.tl) ? 'c' : /Land/.test(c?.tl) ? 'l' : 'o'}></i><u>${(c?.tl || '').replace(/^Token /, '')}</u>${text ? html`<div class="mg-dtext">${text}</div>` : ''}${c?.pw != null && html`<em>${c.pw}/${c.tough}</em>`}</div>`}</div>`;
@@ -196,6 +204,7 @@ function useMoves(rootRef, g, sig) {
 
 // ───────────────────────── the table ─────────────────────────
 export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain }) {
+  useMemo(() => setGameArt(doc), [doc.seed]);
   const st = useGame(doc, acts, me, makeMtg);
   const g = st?.g, solo = !!doc.solo, rv = 1 - me;
   const rootRef = useRef(null), box = useBoardBox();
@@ -453,10 +462,10 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     const kind = attNow.has(us[0]) ? 'attack' : blocking && ask.from.includes(us[0]) ? 'block' : null;
     return html`<div class=${cx('mg-c', x.back ? 'back' : 'cr', o.tapped && 'tap', cls(us))} key=${us[0]} data-k=${us[0]} data-us=${us.join(' ')} data-t=${us[0]} data-pv=${us[0]}
       style=${{ '--w': w + 'px', '--n': x.n - 1, '--a': att.length }} onClick=${() => tap(us)} onPointerDown=${e => { if (mine && kind && e.isPrimary) dragRef.current = { k: us[0], kind, x: e.clientX, y: e.clientY }; }}>
-      ${x.n > 1 && Array.from({ length: x.n - 1 }, (_, i) => html`<div class="mg-under" style=${{ '--i': i + 1 }}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} crop=${x.back} /></div>`)}
+      ${x.n > 1 && Array.from({ length: x.n - 1 }, (_, i) => html`<div class="mg-under" style=${{ '--i': i + 1 }}><${MPic} w=${o} id=${o.copy || o.id} d=${o.tok || o.copyTok} crop=${x.back} /></div>`)}
       <div class="mg-in">
-        ${att.map((u, i) => { const a = g.objs[u]; return html`<div class=${cx('mg-att', cls([u]))} data-k=${u} data-t=${u} data-pv=${u} style=${{ '--i': att.length - i }} onClick=${e => { e.stopPropagation(); tap(u); }}><${MPic} id=${a.copy || a.id} d=${a.tok || a.copyTok} /><span>${g.short(a)}</span></div>`; })}
-        <div class="mg-face"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} crop=${x.back} />
+        ${att.map((u, i) => { const a = g.objs[u]; return html`<div class=${cx('mg-att', cls([u]))} data-k=${u} data-t=${u} data-pv=${u} style=${{ '--i': att.length - i }} onClick=${e => { e.stopPropagation(); tap(u); }}><${MPic} w=${a} id=${a.copy || a.id} d=${a.tok || a.copyTok} /><span>${g.short(a)}</span></div>`; })}
+        <div class="mg-face"><${MPic} w=${o} id=${o.copy || o.id} d=${o.tok || o.copyTok} crop=${x.back} />
           <span class="mg-name">${g.short(o)}</span>
           ${kws.length > 0 && html`<span class="mg-kws">${kws.slice(0, 3).map(k => html`<i>${KWS[k]}</i>`)}</span>`}
           ${cnt.length > 0 && html`<span class="mg-cnt">${cnt.map(([k, v]) => html`<i>${k === '+1/+1' ? `+${v}/+${v}` : `${v} ${k}`}</i>`)}</span>`}
@@ -482,11 +491,11 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     return html`<div class=${cx('mg-who', p === me ? 'me' : 'rv', g.turn === p && 'turn', tg && 'tgt', tg && sel.includes(ask.from.indexOf(`p${p}`)) && 'on', drag?.t === `p${p}` && 'over')} data-t=${`p${p}`} data-k=${`p${p}`} onClick=${() => tg && tapPick([`p${p}`])}>
         <div class=${cx('mg-life', Q.life <= 10 && 'low')} key=${Q.life}>${Q.life}</div><div class="mg-nm">${short(Q.name)}</div>
         <div class="mg-tags"><span data-pile=${`hand-${p}`}>Hand ${Q.hand.length}</span><span>Mana ${manaOf(g, p)}</span>${mc && html`<span><${Pips} mc=${mc} /></span>`}${g.monarch === p && html`<span class="cd">Monarch</span>`}${cd.map(([u, v]) => html`<span class="cd">${mode === 'W' ? 'Commander' : 'Cmdr'} ${v}/21</span>`)}</div></div>
-      <div class=${cx('mg-cmd', p === me ? 'me' : 'rv')} data-pile=${`cmd-${p}`}>${html`<div class=${cx('mg-cc', out && 'out', cmdCan && 'can')} data-pv=${c.uid} onClick=${() => tap(c.uid)} onPointerDown=${e => { if (mine && cmdCan && e.isPrimary) dragRef.current = { k: c.uid, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${c.id} /><span class="mg-ccl">${out ? (c.zone === 'bf' ? 'On the table' : 'Away') : html`Costs ${costText(g.spellCost(p, c, 'command'))}`}</span></div>`}</div>
+      <div class=${cx('mg-cmd', p === me ? 'me' : 'rv')} data-pile=${`cmd-${p}`}>${html`<div class=${cx('mg-cc', out && 'out', cmdCan && 'can')} data-pv=${c.uid} onClick=${() => tap(c.uid)} onPointerDown=${e => { if (mine && cmdCan && e.isPrimary) dragRef.current = { k: c.uid, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} w=${c} id=${c.id} /><span class="mg-ccl">${out ? (c.zone === 'bf' ? 'On the table' : 'Away') : html`Costs ${costText(g.spellCost(p, c, 'command'))}`}</span></div>`}</div>
       <div class=${cx('mg-piles', p === me ? 'me' : 'rv')}>
         <button class=${cx('mg-pile', libTop && 'can')} data-pile=${`lib-${p}`} onClick=${() => (libTop ? setSheet({ uid: libTop }) : setSheet({ pile: 'library', p }))}><i class="mg-back" data-b=${doc.backs?.[p] || 'leather'}></i><b>${Q.library.length}</b><small>Library</small></button>
-        <button class=${cx('mg-pile', gyAct && 'can')} data-pile=${`gy-${p}`} data-pv=${gyTop?.uid} onClick=${() => setSheet({ pile: 'graveyard', p })}><i class=${cx('mg-slot', gyTop && 'full')}>${gyTop && html`<${MPic} id=${gyTop.id} d=${gyTop.tok} />`}</i><b>${Q.graveyard.length}</b><small>Graveyard</small></button>
-        <button class=${cx('mg-pile', exAct && 'can')} data-pile=${`ex-${p}`} data-pv=${exTop?.uid} onClick=${() => setSheet({ pile: 'exile', p })}><i class=${cx('mg-slot', exTop && 'full')}>${exTop && html`<${MPic} id=${exTop.id} d=${exTop.tok} />`}</i><b>${Q.exile.length}</b><small>Exile</small></button>
+        <button class=${cx('mg-pile', gyAct && 'can')} data-pile=${`gy-${p}`} data-pv=${gyTop?.uid} onClick=${() => setSheet({ pile: 'graveyard', p })}><i class=${cx('mg-slot', gyTop && 'full')}>${gyTop && html`<${MPic} w=${gyTop} id=${gyTop.id} d=${gyTop.tok} />`}</i><b>${Q.graveyard.length}</b><small>Graveyard</small></button>
+        <button class=${cx('mg-pile', exAct && 'can')} data-pile=${`ex-${p}`} data-pv=${exTop?.uid} onClick=${() => setSheet({ pile: 'exile', p })}><i class=${cx('mg-slot', exTop && 'full')}>${exTop && html`<${MPic} w=${exTop} id=${exTop.id} d=${exTop.tok} />`}</i><b>${Q.exile.length}</b><small>Exile</small></button>
       </div>`;
   };
 
@@ -534,8 +543,8 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${Side({ p: me })}${Field({ p: me })}
     <div class=${cx('mg-hand', mine && ask.type === 'main' && 'choosing', (says && !handPick) && 'away')}>${P.hand.map((u, i) => { const o = g.objs[u], can = optsFor(u).some(x => x.o.k === 'land' || x.o.k === 'cast'), alt = !can && optsFor(u).length > 0, hs = handPick && ask.from.includes(u);
       return html`<div class=${cx('mg-h', can && 'can', alt && 'alt', hs && 'tgt', hs && sel.includes(ask.from.indexOf(u)) && 'on', drag?.k === u && 'lift')} key=${u} data-k=${u} data-pv=${u} style=${{ '--r': i - (nh - 1) / 2 }} onClick=${() => tap(u)}
-        onPointerDown=${e => { if (mine && !handPick && e.isPrimary) dragRef.current = { k: u, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} id=${o.id} /><span class="mg-name">${g.short(o)}</span>${g.is(o, 'Land') ? '' : html`<${Pips} mc=${g.def(o).mc} cls="mg-hc" />`}</div>`; })}</div>
-    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} id=${srcO.copy || srcO.id} d=${dOf(srcO)} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
+        onPointerDown=${e => { if (mine && !handPick && e.isPrimary) dragRef.current = { k: u, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} w=${o} id=${o.id} /><span class="mg-name">${g.short(o)}</span>${g.is(o, 'Land') ? '' : html`<${Pips} mc=${g.def(o).mc} cls="mg-hc" />`}</div>`; })}</div>
+    ${says && html`<div class=${cx('mg-says', handPick && 'top')}>${srcO && !['attack'].includes(ask.kind) && html`<span class="mg-sth" data-pv=${srcO.uid}><${MPic} w=${srcO} id=${srcO.copy || srcO.id} d=${dOf(srcO)} /></span>`}<div><b>${says}</b>${warn && html`<p>${warn}</p>`}${picking && ask.max > 1 && ask.kind !== 'attack' && ask.kind !== 'pay' && html`<small>${ask.min === ask.max ? `Pick ${ask.min}` : `Up to ${ask.max}`} · ${sel.length} picked</small>`}</div></div>`}
     <div class="mg-act"><div class=${cx('mg-tools', !solo && 'four')}>
         <button aria-label="Menu" onClick=${() => setSheet('menu')}><${OI} n="menu" /><span>Menu</span></button>
         <button aria-label="Undo" disabled=${undoTo < 0 && !canBack} title=${undoTo >= 0 ? `Undo ${undoLabel(st.kinds[undoTo])}` : 'Go back to an earlier move'} onClick=${undo}><${OI} n="undo" /><span>Undo</span></button>
@@ -546,9 +555,9 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
     ${lines.length > 0 && html`<svg class="mg-lines"><defs><marker id="mgah" markerWidth="7" markerHeight="7" refX="4" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#f1ead8" /></marker></defs>${lines.map(l => html`<line x1=${l[0]} y1=${l[1]} x2=${l[2]} y2=${l[3]} marker-end="url(#mgah)" />`)}</svg>`}
     ${link === 'retry' && html`<button class="mg-warn" onClick=${refresh}>Reconnecting… Tap to refresh.</button>`}
     ${st.err && html`<button class="mg-warn" onClick=${refresh}>${st.err} The two devices don't show the same game. Both of you: tap here to refresh. If this stays, start a new game.</button>`}
-    ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${dOf(g.objs[b.u])} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
+    ${notes.length > 0 && html`<div class="mg-notes">${notes.map(b => html`<div key=${b.id}>${b.u && g.objs[b.u] && html`<span class="mg-sth"><${MPic} w=${g.objs[b.u]} id=${g.objs[b.u].copy || g.objs[b.u].id} d=${dOf(g.objs[b.u])} /></span>`}<p>${b.u && g.objs[b.u] && html`<b>${g.short(g.objs[b.u])}</b>`}${inl(b.t)}${b.c > 1 ? ` ×${b.c}` : ''}</p></div>`)}</div>`}
     ${panel && html`<${Panel} g=${g} me=${me} ask=${ask} send=${send} sel=${sel} togg=${togg} open=${open} setOpen=${setOpen} live=${live} undo=${undoTo >= 0 && g.turn === me ? undo : null} />`}
-    ${drag?.kind === 'hand' && html`<div class="mg-dragc" style=${{ left: drag.cx - box.left + 'px', top: drag.cy - box.top + 'px' }}><${MPic} id=${g.objs[drag.k].id} /></div>`}
+    ${drag?.kind === 'hand' && html`<div class="mg-dragc" style=${{ left: drag.cx - box.left + 'px', top: drag.cy - box.top + 'px' }}><${MPic} w=${g.objs[drag.k]} id=${g.objs[drag.k].id} /></div>`}
     ${(drag?.kind === 'attack' || drag?.kind === 'block') && html`<svg class="mg-lines"><line x1=${drag.x - box.left} y1=${drag.y - box.top} x2=${drag.cx - box.left} y2=${drag.cy - box.top} /></svg>`}
     ${peek && g.objs[peek] && html`<${Big} g=${g} me=${me} o=${g.objs[peek]} cls="hold" />`}
     ${!peek && hov && !drag && !sheet && !coarse() && g.objs[hov.k] && html`<${Big} g=${g} me=${me} o=${g.objs[hov.k]} cls=${`side ${hov.side}`} />`}
@@ -588,8 +597,8 @@ function Sheet({ title, cls, foot, onClose, children }) {
   return html`<div class="mg-shade" onClick=${e => e.target === e.currentTarget && onClose()}><div class=${cx('mg-sheet', cls)}>
     <div class="mg-shead"><b>${title}</b><button aria-label="Close" onClick=${onClose}>✕</button></div><div class="mg-sbody">${children}</div>${foot && html`<div class="mg-sfoot">${foot}</div>`}</div></div>`;
 }
-function CardText({ g, o, me }) {
-  const id = idOf(o, me), d = g.def(o), off = db.texts?.mtg?.[id], plain = db.explain?.mtg?.[id], now = nowText(g, o);
+function CardText({ g, o, me, face }) {
+  const id = idOf(o, me), d = face || g.def(o), off = face ? face.text : db.texts?.mtg?.[id], plain = db.explain?.mtg?.[id], now = face ? '' : nowText(g, o);
   return html`<div class="mg-txt"><h3>${d.n} <${Pips} mc=${d.mc} /></h3><small>${d.tl}${d.pw != null ? ` · ${d.pw}/${d.tough}` : ''}</small>
     ${now && html`<div class="now"><small>Right now</small><p>${inl(now)}</p></div>`}
     ${plain && html`<div class="plain"><small>In plain words</small><${Rich} t=${typeof plain === 'string' ? plain : plain.text || ''} /></div>`}
@@ -597,7 +606,7 @@ function CardText({ g, o, me }) {
     ${o.tok && !now && html`<p>A token.</p>`}${o.copyTok === DOWN && html`<p>${o.ctrl === me ? `This is ${db.cardById.get(o.id)?.n}. Your rival can't see that until you turn it up.` : 'A card lying face down. Nobody but its player knows which one.'}</p>`}</div>`;
 }
 const MtgKnow = ({ id }) => { const c = db.cardById?.get(id); return c ? html`<${GoodToKnow} game="mtg" c=${c} text=${db.texts?.mtg?.[id] || ''} show=${inl} open=${1} cls="mg-gtk" />` : null; };
-const Big = ({ g, o, cls, me }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} me=${me} /></div>`;
+const Big = ({ g, o, cls, me }) => html`<div class=${cx('mg-bigc', cls)}><${MPic} w=${o} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><${CardText} g=${g} o=${o} me=${me} /></div>`;
 const actLabel = (g, me, x, o) => {
   if (x.o.k === 'land') return x.o.back ? `Play it as a land: ${g.sc(o).back.n}` : 'Play this land';
   if (x.o.pitch) return g.sc(o).pitch.text;
@@ -611,14 +620,18 @@ const actLabel = (g, me, x, o) => {
   return x.o.k;
 };
 function CardSheet({ g, me, o, opts, why, onGo, canAttack, attack, onClose }) {
+  const [look, setLook] = useState(null); useSides();
   const hid = o.zone === 'hand' && o.owner !== me;
   if (hid) return null;
+  // turning: other art stays turned everywhere; a different card on the back is only shown here, the table keeps the side in play
+  const tp = turnable(o), art = tp && sameCard(tp.id), inPlay = !!o.copyTok?.back, back = tp && !art && (look ?? inPlay), c0 = db.cardById.get(o.copy || o.id);
+  const face = !tp || art || back === inPlay ? null : back ? backFace(c0) : { ...c0, n: c0.n.split(' // ')[0], tl: c0.tl.split(' // ')[0], text: (db.texts?.mtg?.[c0.id] || '').split('\n// ')[0].replace(`${c0.n.split(' // ')[0]}: `, '') };
   return html`<${Sheet} title=${g.name(o)} cls="card" onClose=${onClose} foot=${html`
       ${why && html`<p class="why">${why}</p>`}
       ${opts.map(x => html`<button class=${x.o.k === 'mana' || x.o.man ? '' : 'go'} onClick=${() => onGo(x.i)}><span>${actLabel(g, me, x, o)}</span></button>`)}
       ${canAttack && html`<button class="red" onClick=${attack}>Attack with it</button>`}
       ${!opts.length && !canAttack && html`<button onClick=${onClose}>Close</button>`}`}>
-    <div class="mg-cs"><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><div class="mg-cst"><${CardText} g=${g} o=${o} me=${me} /><${MtgKnow} id=${idOf(o, me)} /></div></div></${Sheet}>`;
+    <div class="mg-cs"><div class="mg-cspic"><${MPic} w=${o} id=${o.copy || o.id} d=${o.tok || o.copyTok} side=${tp && !art ? back : undefined} />${tp && html`<button class="mg-turn" onClick=${() => { sfx('draw'); if (art) turnCard(tp.id); else setLook(!back); }}>Turn over</button>`}${face && o.zone === 'bf' && html`<small>Only looking: on the table it is ${inPlay ? 'the land' : 'the other side'}.</small>`}</div><div class="mg-cst"><${CardText} g=${g} o=${o} me=${me} face=${face} /><${MtgKnow} id=${idOf(o, me)} /></div></div></${Sheet}>`;
 }
 function Pile({ g, me, z, p, can, onCard, onClose }) {
   const P = g.P[p], mine = p === me, who = mine ? 'Your' : `${short(P.name)}'s`;
@@ -627,12 +640,12 @@ function Pile({ g, me, z, p, can, onCard, onClose }) {
   else L = [...P[z]].reverse().map(u => ({ u, n: 1 }));
   return html`<${Sheet} title=${`${who} ${z} (${P[z].length})`} onClose=${onClose}>
     ${z === 'library' && html`<p>${mine ? "What's left in it. The order stays secret." : `${P.library.length} cards left.`}</p>`}${!L.length && z !== 'library' && html`<p>Empty.</p>`}
-    <div class="mg-grid">${L.map(({ u, n }) => html`<button class=${cx('mg-gc', z !== 'library' && can(u) && 'can')} data-pv=${u} onClick=${() => onCard(u)}><${MPic} id=${g.objs[u].id} d=${g.objs[u].tok} /><span>${n > 1 ? `${n}× ` : ''}${g.short(g.objs[u])}</span></button>`)}</div></${Sheet}>`;
+    <div class="mg-grid">${L.map(({ u, n }) => html`<button class=${cx('mg-gc', z !== 'library' && can(u) && 'can')} data-pv=${u} onClick=${() => onCard(u)}><${MPic} w=${g.objs[u]} id=${g.objs[u].id} d=${g.objs[u].tok} /><span>${n > 1 ? `${n}× ` : ''}${g.short(g.objs[u])}</span></button>`)}</div></${Sheet}>`;
 }
 function Spot({ g, x, onDone }) {
   useEffect(() => { const t = setTimeout(onDone, x.ms); return () => clearTimeout(t); }, []);
   if (x.kind === 'turn') return html`<div class="mg-spot turn" onClick=${onDone}><b>${x.mine ? 'Your turn' : `${x.name}'s turn`}</b></div>`;
-  const o = g.objs[x.u]; return html`<div class="mg-spot" onClick=${onDone}><${MPic} id=${o.copy || o.id} d=${dOf(o)} /><b>${x.t}</b>${x.s && html`<span>${x.s}</span>`}</div>`;
+  const o = g.objs[x.u]; return html`<div class="mg-spot" onClick=${onDone}><${MPic} w=${o} id=${o.copy || o.id} d=${dOf(o)} /><b>${x.t}</b>${x.s && html`<span>${x.s}</span>`}</div>`;
 }
 
 /** Every choice that isn't made on the table itself: keep the hand, respond, pick from a list of cards, yes or no. */
@@ -640,19 +653,19 @@ function Panel({ g, me, ask, send, sel, togg, open, setOpen, live, undo }) {
   const [more, setMore] = useState(false);
   const P = g.P[me], top = ask.type === 'react' ? ask.top : null, src = ask.src && g.objs[ask.src];
   let title = ask.prompt || 'Your choice', body = null, foot = null;
-  const card = (u, i, extra) => { const o = g.objs[u]; return html`<button class=${cx('mg-gc', sel.includes(i) && 'on', extra)} data-pv=${u} onClick=${() => togg(i)}><${MPic} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><span>${g.short(o)}${o.zone === 'bf' && g.is(o, 'Creature') ? ` ${g.pt(o).join('/')}` : ''}</span></button>`; };
+  const card = (u, i, extra) => { const o = g.objs[u]; return html`<button class=${cx('mg-gc', sel.includes(i) && 'on', extra)} data-pv=${u} onClick=${() => togg(i)}><${MPic} w=${o} id=${o.copy || o.id} d=${o.tok || o.copyTok} /><span>${g.short(o)}${o.zone === 'bf' && g.is(o, 'Creature') ? ` ${g.pt(o).join('/')}` : ''}</span></button>`; };
   const go = (t, f, off, cls = 'go') => html`<button class=${cls} disabled=${off} onClick=${f}><span>${t}</span></button>`;
   live.current.space = null;
   if (ask.type === 'mulligan') {
     const lands = P.hand.filter(u => g.is(g.objs[u], 'Land')).length;
     title = 'Keep this hand?';
-    body = html`<p>${lands} land${lands === 1 ? '' : 's'}, ${P.hand.length - lands} other cards. ${ask.n === 0 ? 'The first new hand is free.' : `If you keep, you put ${Math.max(0, ask.n - 1)} card${ask.n === 2 ? '' : 's'} on the bottom.`}</p><div class="mg-grid seven">${P.hand.map(u => html`<div class="mg-gc" data-pv=${u}><${MPic} id=${g.objs[u].id} /><span>${g.short(g.objs[u])}</span></div>`)}</div>`;
+    body = html`<p>${lands} land${lands === 1 ? '' : 's'}, ${P.hand.length - lands} other cards. ${ask.n === 0 ? 'The first new hand is free.' : `If you keep, you put ${Math.max(0, ask.n - 1)} card${ask.n === 2 ? '' : 's'} on the bottom.`}</p><div class="mg-grid seven">${P.hand.map(u => html`<div class="mg-gc" data-pv=${u}><${MPic} w=${g.objs[u]} id=${g.objs[u].id} /><span>${g.short(g.objs[u])}</span></div>`)}</div>`;
     foot = html`${go('New hand', () => send(false), false, '')}${go('Keep', () => send(true))}`; live.current.space = () => send(true);
   } else if (ask.type === 'react') {
     const L = ask.options.map((o, i) => ({ o, i })).filter(x => x.o.uid), loud = L.filter(x => g.loud(me, x.o, ask.win, g.stack[g.stack.length - 1])), rest = L.filter(x => !loud.includes(x));
-    const opt = x => { const o = g.objs[x.o.uid]; return html`<button class="mg-opt" data-pv=${x.o.uid} onClick=${() => send(x.i)}><${MPic} id=${o.copy || o.id} d=${dOf(o)} /><span><b>${g.short(o)}</b>${actLabel(g, me, x, o)}</span></button>`; };
+    const opt = x => { const o = g.objs[x.o.uid]; return html`<button class="mg-opt" data-pv=${x.o.uid} onClick=${() => send(x.i)}><${MPic} w=${o} id=${o.copy || o.id} d=${dOf(o)} /><span><b>${g.short(o)}</b>${actLabel(g, me, x, o)}</span></button>`; };
     const pass = ask.options.findIndex(o => o.k === 'pass'), skip = ask.options.findIndex(o => o.k === 'skip');
-    body = html`${top && html`<div class="mg-top" data-pv=${top.uid}><${MPic} id=${g.objs[top.uid]?.copy || top.id} d=${dOf(g.objs[top.uid])} /><div>${top.text && html`<p><b>${inl(top.text)}</b></p>`}<p>${g.objs[top.uid]?.copyTok === DOWN ? '' : db.explain?.mtg?.[top.id] ?? ''}</p></div></div>`}
+    body = html`${top && html`<div class="mg-top" data-pv=${top.uid}><${MPic} w=${g.objs[top.uid]} id=${g.objs[top.uid]?.copy || top.id} d=${dOf(g.objs[top.uid])} /><div>${top.text && html`<p><b>${inl(top.text)}</b></p>`}<p>${g.objs[top.uid]?.copyTok === DOWN ? '' : db.explain?.mtg?.[top.id] ?? ''}</p></div></div>`}
       <div class="mg-opts">${loud.map(opt)}${more ? rest.map(opt) : ''}</div>${rest.length > 0 && !more && html`<button class="mg-link" onClick=${() => setMore(true)}>Show ${rest.length} more you could use</button>`}`;
     foot = html`${go("Don't ask again this turn", () => send(skip), false, '')}${go(top ? 'Let it happen' : 'Go on', () => send(pass))}`; live.current.space = () => send(pass);
   } else if (ask.type === 'yesno') { foot = html`${go('No', () => send(false), false, '')}${go('Yes', () => send(true))}`; }
@@ -667,7 +680,7 @@ function Panel({ g, me, ask, send, sel, togg, open, setOpen, live, undo }) {
     title = html`${title}${ask.max > 1 ? html`<small> · ${ask.min === ask.max ? `pick ${ask.min}` : `up to ${ask.max}`}</small>` : ''}`;
   }
   if (!open) return html`<button class="mg-back2" onClick=${() => setOpen(true)}><b>Back to the choice</b><small>${ask.prompt || title}</small></button>`;
-  return html`<div class=${cx('mg-panel', ask.type)}><div class="mg-shead">${src && !top && html`<span class="mg-sth" data-pv=${src.uid}><${MPic} id=${src.copy || src.id} d=${dOf(src)} /></span>`}<b>${title}</b><button onClick=${() => setOpen(false)}>See the table</button></div>
+  return html`<div class=${cx('mg-panel', ask.type)}><div class="mg-shead">${src && !top && html`<span class="mg-sth" data-pv=${src.uid}><${MPic} w=${src} id=${src.copy || src.id} d=${dOf(src)} /></span>`}<b>${title}</b><button onClick=${() => setOpen(false)}>See the table</button></div>
     ${body && html`<div class="mg-sbody">${body}</div>`}<div class="mg-sfoot">${undo && ask.type !== 'react' && html`<button onClick=${undo}>Cancel</button>`}${foot}</div></div>`;
 }
 
@@ -682,7 +695,7 @@ function Log({ g, me, marks, onClose }) {
   for (const l of g.logs) { const m = l.t.match(/^— Turn (\d+): (.+) —$/); if (m) { turns.push(cur); cur = { t: `Turn ${m[1]} · ${m[2] === g.P[me].name ? 'You' : m[2]}`, mine: m[2] === g.P[me].name, L: [], n: l.n }; } else cur.L.push(l); }
   turns.push(cur);
   return html`<${Sheet} title="What happened" cls="log" onClose=${onClose}>${turns.filter(t => t.L.length).reverse().map(t => html`<section class=${t.mine ? 'mine' : ''}><h4>${t.t}<small>${timeOf(t.n || 1)}</small></h4>
-    ${t.L.map(l => { const us = [...new Set((l.t.match(names.re) || []).map(n => names.m.get(n)))].slice(0, 4); return html`<div class="ln"><span class="pics">${us.map(u => html`<i data-pv=${u}><${MPic} id=${g.objs[u].copy || g.objs[u].id} d=${dOf(g.objs[u])} /></i>`)}</span><p>${inl(l.t)}</p></div>`; })}</section>`)}</${Sheet}>`;
+    ${t.L.map(l => { const us = [...new Set((l.t.match(names.re) || []).map(n => names.m.get(n)))].slice(0, 4); return html`<div class="ln"><span class="pics">${us.map(u => html`<i data-pv=${u}><${MPic} w=${g.objs[u]} id=${g.objs[u].copy || g.objs[u].id} d=${dOf(g.objs[u])} /></i>`)}</span><p>${inl(l.t)}</p></div>`; })}</section>`)}</${Sheet}>`;
 }
 
 // ───────────────────────── against the computer ─────────────────────────
