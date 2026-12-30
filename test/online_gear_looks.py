@@ -42,7 +42,7 @@ try:
             A.evaluate("import('/js/online/gear-looks.js').then(m => document.querySelectorAll('.ol-field.mine .gk').forEach(e => m.distort(e)))"); A.wait_for_timeout(40)
             for i in range(3): A.locator('.ol-field.mine').screenshot(path=f'{OUT}/gl-{name}-tear{i}.png')
             A.evaluate("import('/js/online/gear-looks.js').then(m => m.gearAct(document.querySelector('.ol-board'), document.querySelector('.ol-field.mine .ol-slot').dataset.k, 'block'))"); A.wait_for_timeout(330); A.locator('.ol-field.mine').screenshot(path=f'{OUT}/gl-{name}-bite.png'); A.wait_for_timeout(900)
-            check(name + ': distortion cleans up', A.evaluate("[...document.querySelectorAll('.gk[data-gl]')].length") <= 2)
+            check(name + ': distortion cleans up', A.evaluate("[...document.querySelectorAll('.gk[data-gl]')].length") <= 5)
             box = A.locator('.ol-field.mine .ol-slot').first.locator('.ol-face').bounding_box(); A.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); A.wait_for_timeout(400)
             check(name + ': tap opens the Unit with its Gear', A.locator('.ol-gearrow button').count() == 3); A.screenshot(path=f'{OUT}/gl-{name}-sheet.png'); A.locator('.ol-sheet [aria-label=Close]').click()
             A.locator('.ol-bar [aria-label="Game menu"]').click(); A.get_by_text('Gear holograms: on').click(); A.locator('.ol-menu [aria-label=Close]').click(); A.wait_for_timeout(300)

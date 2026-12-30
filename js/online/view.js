@@ -130,6 +130,37 @@ export function turnScreen() {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lock, lock); else lock();
 }
+/** The game turns with the phone (30 Dec 2026; the user: "make it so it auto flips in game"): hold it sideways and the
+ *  board goes sideways, hold it upright and it goes upright, for both games. It reads which way is down from the motion
+ *  sensor, so it works with the phone's own auto-rotate switched off too. Lying flat changes nothing, and neither does
+ *  the Turn button's choice until you really turn the phone again. Tablets turn by themselves. */
+export const followOn = () => ls.get().follow !== false;
+export const setFollow = on => { const v = ls.get(); v.follow = on; ls.set(v); };
+export const poseOf = a => { if (!a || a.x == null || a.y == null) return null; const x = Math.abs(a.x), y = Math.abs(a.y), z = Math.abs(a.z || 0); if (Math.hypot(x, y) < 4.5 || z > 8.6) return null; return x > y * 1.7 ? 'landscape' : y > x * 1.7 ? 'portrait' : null; };
+const upright = () => matchMedia('(orientation: portrait)').matches;
+function followPhone() {
+  if (!coarse() || isTablet() || !('DeviceMotionEvent' in window)) return () => {};
+  let pose = null, cand = null, since = 0, waiting = null;
+  const turned = want => (want === 'landscape') !== upright();
+  const drop = () => { if (waiting) removeEventListener('pointerup', waiting, true); waiting = null; };
+  const go = want => {
+    drop(); if (turned(want)) return;
+    const lock = () => { const q = screen.orientation?.lock?.(want); return q || Promise.reject(); };
+    // a page in the browser may only turn in full screen, and full screen needs a tap: do it at the next one
+    lock().catch(() => { if (fullOn() || !document.documentElement.requestFullscreen) return; waiting = () => { drop(); if (!turned(want)) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => lock().catch(() => {}), () => {}); }; addEventListener('pointerup', waiting, true); });
+  };
+  const f = e => {
+    if (!followOn() || document.hidden) return;
+    const p = poseOf(e.accelerationIncludingGravity), t = Date.now();
+    if (!p) { cand = null; return; }
+    if (p !== cand) { cand = p; since = t; return; }
+    if (t - since < 450 || p === pose) return;
+    const first = pose === null; pose = p;
+    if (first && p === 'portrait') return;   // the game just opened sideways by itself: leave it until the phone turns
+    go(p);
+  };
+  addEventListener('devicemotion', f); return () => { drop(); removeEventListener('devicemotion', f); };
+}
 /** Refresh (26 Dec 2026; the user: "instead of reentering after closing phone can just press it to update and go on").
  *  First a new connection without leaving the game (30 Dec 2026); true = the server answered. If it doesn't, or the
  *  devices are out of step (hard), the app loads again and opens this same game. A move that was still being sent is
@@ -590,13 +621,13 @@ export function useBoardBox() {
       document.documentElement.classList.toggle('ol-desk', d);
       if (landscape() || d) return setBox({ top: 0, left: 0, width: innerWidth, land: true, desk: d });
       const tb = document.querySelector('.topbar'), m = document.querySelector('main');
-      const top = tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
+      const top = tb ? parseFloat(getComputedStyle(tb).paddingTop) || 0 : 0;   // the app's top bar is hidden during a game; only a notch counts
       const r = m ? m.getBoundingClientRect() : { left: 0, width: innerWidth };
       setBox({ top, left: Math.max(0, r.left), width: Math.min(innerWidth, r.width || innerWidth) });
     };
-    f(); addEventListener('resize', f);
     document.documentElement.classList.add('ol-on');
-    return () => { removeEventListener('resize', f); document.documentElement.classList.remove('ol-on', 'ol-land', 'ol-desk'); };
+    f(); addEventListener('resize', f); const off = followPhone();
+    return () => { off(); removeEventListener('resize', f); document.documentElement.classList.remove('ol-on', 'ol-land', 'ol-desk'); };
   }, []);
   return box;
 }
@@ -686,6 +717,16 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const g = st?.g;
   const rootRef = useRef(null);
   useDistort(rootRef, !!looks);
+  // Upright on a small phone everything must fit: when it doesn't (many Gigs take a second row), the board packs tighter
+  // step by step. (The buttons at the bottom also stick to the screen edge, whatever happens.)
+  const fitKey = useRef('');
+  useEffect(() => {
+    const b = rootRef.current; if (!b || !g) return; if (b.dataset.land) { delete b.dataset.tight; fitKey.current = ''; return; }
+    const key = [b.clientWidth, b.clientHeight, ...g.P.map(p => `${p.gigs.length}.${p.fixer.length}.${p.legends.map(u => (g.o(u).spent ? 1 : 0)).join('')}`)].join('|'); if (key === fitKey.current) return; fitKey.current = key;
+    const kids = [...b.children].filter(e => /ol-(strip|field|mid|hand|bar)\b/.test(e.className));
+    const fit = () => { for (let l = 0; l < 4; l++) { b.dataset.tight = l; if (kids.reduce((h, e) => h + e.getBoundingClientRect().height + 2, 2) <= b.clientHeight + 1.5) break; } };
+    fit(); setTimeout(() => { if (b.isConnected && !b.dataset.land) fit(); }, 450);   // once more when the cards have finished turning
+  });
   const box = useBoardBox();
   const [sent, setSent] = useState(-1);
   const [sheet, setSheet] = useState(null);   // { uid } | 'log' | 'menu'
@@ -1096,6 +1137,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${gearPack || !fxOn ? html`<button class="btn" onClick=${() => { const v = ls.get(); v.gearFx = !fxOn; ls.set(v); setFxOn(!fxOn); }}><${OI} n="call" /> Gear holograms: ${fxOn ? 'on' : 'off'}</button>` : ''}
       <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); prefsChanged(); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
       <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); prefsChanged(); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
+      ${coarse() && html`<button class="btn" onClick=${() => { setFollow(!followOn()); tick(n => n + 1); }}><${OI} n="rotate" /> Turn with the phone: ${followOn() ? 'on' : 'off'}</button>`}
       ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
       ${!box.desk && html`<button class="btn" onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>`}
       ${box.desk && !coarse() && document.fullscreenEnabled && html`<button class="btn" onClick=${() => { setSheet(null); toggleFull(); }}><${OI} n="full" /> ${fullOn() ? 'Leave full screen' : 'Full screen'}</button>`}

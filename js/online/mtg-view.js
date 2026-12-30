@@ -13,7 +13,7 @@ import { botAnswer } from './mtg-bot.js';
 import { twoSided, sameCard, isBack, turnCard, useSides, backFace, deckArt } from '../sides.js';
 import { GoodToKnow } from '../qa-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, shake } from './sfx.js';
-import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts, backable, BackSheet, dropResult, standing } from './view.js';
+import { useGame, useBoardBox, OI, cx, ls, rid, coarse, turnScreen, followOn, setFollow, toggleFull, fullOn, leaveSideways, remember, recordResult, deleteGame, playLink, Rematch, sideOn, goSideways, refreshGame, gameFacts, backable, BackSheet, dropResult, standing } from './view.js';
 
 /** In the game's document: 100 + the engine's version, so an app from before Magic says "close and reopen to update". */
 export const MTG_DOC_V = 100 + MTG_V;
@@ -578,6 +578,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       <button onClick=${() => { setMusic(!musicOn()); tick(n => n + 1); if (musicOn()) startMusic('fantasy'); else stopMusic(); }}><${OI} n="music" /> Music: ${musicOn() ? 'on' : 'off'}</button>
       <button onClick=${() => { setVoice(!voiceOn()); tick(n => n + 1); if (voiceOn()) say('Announcer on', { urgent: true }); }}><${OI} n="voice" /> Announcer: ${voiceOn() ? 'on' : 'off'}</button>
       <button onClick=${() => { const i = BACKS.findIndex(b => b[0] === (doc.backs?.[me] || 'leather')), k = BACKS[(i + 1) % BACKS.length][0]; setPref('mtgBack', k); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); tick(n => n + 1); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (doc.backs?.[me] || 'leather'))?.[1]}</button>
+      ${coarse() && html`<button onClick=${() => { setFollow(!followOn()); tick(n => n + 1); }}><${OI} n="rotate" /> Turn with the phone: ${followOn() ? 'on' : 'off'}</button>`}
       ${coarse() && html`<button onClick=${() => { const on = !sideOn(), v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); tick(n => n + 1); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
       ${!coarse() && document.fullscreenEnabled && html`<button onClick=${() => { setSheet(null); toggleFull(); }}><${OI} n="full" /> ${fullOn() ? 'Leave full screen' : 'Full screen'}</button>`}
       ${mode !== 'W' && html`<button onClick=${() => { setSheet(null); leaveSideways(); dispatchEvent(new Event('deckscan:menu')); }}><${OI} n="app" /> App menu</button>`}

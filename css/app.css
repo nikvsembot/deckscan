@@ -1621,3 +1621,23 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .ol-gearrow .ol-pic { position: relative; width: 76px; height: 106px; border-radius: 6px; overflow: hidden; margin-bottom: 3px; }
 /* room above and below for the holograms: the row sits in the middle of its field */
 .ol-board .ol-field:has(.ol-slot.looks) { align-items: center; padding-block: 2px; }
+/* Upright phones (30 Dec 2026; the bottom buttons fell off a 360 × 703 screen): no app top bar during a game, the
+   buttons always stay on the screen, and data-tight 1–3 packs the board tighter when it doesn't fit. */
+html.ol-on:not(.ol-desk) .topbar { display: none; }
+.ol-board:not([data-land]) .ol-bar { position: sticky; bottom: 0; z-index: 6; }
+.ol-board:not([data-land]):is([data-tight="1"], [data-tight="2"], [data-tight="3"]) { --cw: 60px; --ch: 84px; }
+.ol-board:not([data-land]):is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .ol-field { min-height: 90px; }
+.ol-board:not([data-land]):is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .ol-die { width: 30px; height: 34px; }
+.ol-board:not([data-land]):is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .ol-hand { height: 104px; padding-top: 6px; }
+.ol-board:not([data-land]):is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .ol-hcard { width: 68px; height: 95px; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-slot.small { --cw: 36px; --ch: 51px; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-die { width: 27px; height: 30px; } .ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-die b { font-size: 14px; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-row { min-height: 52px; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-strip { padding-bottom: 3px; }
+.ol-board:not([data-land])[data-tight="3"] { --cw: 50px; --ch: 70px; }
+.ol-board:not([data-land])[data-tight="3"] .ol-field { min-height: 74px; }
+.ol-board:not([data-land])[data-tight="3"] .ol-hand { flex: 0 1 80px; height: auto; min-height: 60px; } .ol-board:not([data-land])[data-tight="3"] .ol-hcard { width: 52px; height: 73px; }
+.ol-board:not([data-land])[data-tight="3"] .ol-log { display: none; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-strip:is(::before, ::after) { display: none; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-strip::before { content: none; }
+.ol-board:not([data-land]):is([data-tight="2"], [data-tight="3"]) .ol-row { min-height: 64px; }
