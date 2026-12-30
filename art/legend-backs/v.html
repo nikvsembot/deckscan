@@ -1,0 +1,3 @@
+<!doctype html><link rel=stylesheet href=/css/themes.css><body style="margin:0;background:#151515"><style>.r{display:flex;gap:24px;padding:24px}.c{position:relative;width:400px;height:558px;flex:none;border-radius:14px;overflow:hidden}</style><script type=module>
+import{back,css}from'/backs.js';document.head.append(Object.assign(document.createElement('style'),{textContent:css}));const q=new URLSearchParams(location.search);
+document.body.insertAdjacentHTML('beforeend','<div class=r>'+(q.get('k')?q.get('s').split(',').map(s=>[q.get('k'),+s]):[['poster',0],['holo',2],['breach',4]]).map(([k,s])=>`<div class=c>${back(k,s)}</div>`).join('')+'</div>')</script>
