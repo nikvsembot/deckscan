@@ -541,7 +541,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
   const s = useStore();
   const c = db.cardById.get(cardId);
   const prs = db.prByCard.get(cardId) || [];
-  const [sel, setSel] = useState(focus || prs[0]?.id);
+  const [sel, setSel] = useState(focus || thumbPid(cardId));
   const [big, setBig] = useState(false);
   useSides();
   if (!c) return null;
@@ -574,7 +574,7 @@ function CardSheet({ cardId, focus, onClose, onAdd, onTag }) {
       ${prs.map(p => {
         const e = s.coll[p.id] || {};
         return html`<div class=${cx('pr-row', sel === p.id && 'sel')} onClick=${() => setSel(p.id)}>
-          <div class="grow"><b>${setShort(p.set)}</b> <span class="muted">#${p.no}${p.v ? ' · ' + p.v : ''}</span><div class="small muted">${p.r} · ${eur(price(p.id))}${price(p.id, true) !== price(p.id) ? ` · foil ${eur(price(p.id, true))}` : ''}</div></div>
+          <div class="grow"><b>${setShort(p.set)}</b> <span class="muted">#${p.no}${p.v ? ' · ' + p.v : ''}</span>${twoSided(p.id) ? html` <span class="two-tag"><${Icon} name="turn" size="12" /> two sides</span>` : ''}<div class="small muted">${p.r} · ${eur(price(p.id))}${price(p.id, true) !== price(p.id) ? ` · foil ${eur(price(p.id, true))}` : ''}</div></div>
           <div class="col-end" onClick=${ev => ev.stopPropagation()}>
             <${Stepper} label="Normal copies" value=${e.n || 0} onChange=${d => store.add(p.id, d, false)} />
             <span class="foil-step"><${Icon} name="star" size="13" /><${Stepper} label="Foil copies" value=${e.f || 0} onChange=${d => store.add(p.id, d, true)} /></span>
