@@ -24,8 +24,10 @@ const lib = () => ({ cards: db.cardById, scripts: SCRIPTS });
 export const makeMtg = doc => new MtgGame({ v: doc.v - 100, seed: doc.seed, players: doc.decks.map((d, i) => ({ name: doc.names[i], commander: d.commander, main: d.main })) }, lib());
 
 // ───────────────────────── backgrounds and card backs ─────────────────────────
-const BGS = [['split', 'Swamp and plains'], ['swamp', 'Swamp'], ['coast', 'Coast'], ['table', 'Wizard table'], ['necron', 'Necron'], ['tyranid', 'Tyranid'], ['chaos', 'Chaos'], ['imperium', 'Imperium'], ['own', 'Own picture']];
+const BGS = [['split', 'Swamp and plains'], ['swamp', 'Swamp'], ['coast', 'Coast'], ['table', 'Wizard table'], ['necron', 'Necron'], ['tyranid', 'Tyranid'], ['chaos', 'Chaos'], ['imperium', 'Imperium'], ['cats', 'Sleepy cats'], ['own', 'Own picture']];
 const BACKS = [['leather', 'Leather'], ['moss', 'Moss'], ['sea', 'Sea'], ['ember', 'Ember'], ['bone', 'Bone'], ['night', 'Night']];
+// what drifts over the table: sparks, spores, embers, dust, fireflies (looks and direction per background in css/magic.css)
+const MOTES = Array.from({ length: 16 }, (_, i) => { const r = k => ((Math.sin((i + 1) * 12.9898 * k) * 43758.5453) % 1 + 1) % 1; return { left: r(1) * 100 + '%', top: r(2) * 100 + '%', '--s': (.5 + r(3) * 1.1).toFixed(2), '--x': Math.round((r(4) - .5) * 140) + 'px', '--d': (9 + r(5) * 13).toFixed(1) + 's', animationDelay: (-r(6) * 20).toFixed(1) + 's' }; });
 const myBg = () => ls.get().mtgBg || 'split';
 export const myMtgBack = () => ls.get().mtgBack || 'leather';
 const setPref = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); prefsChanged(); };
@@ -222,6 +224,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
   const endedFor = useRef(-1);
   const dragRef = useRef(null), prefer = useRef(null), fxSeen = useRef(null), fxG = useRef(null), jumpSeen = useRef(null), missed = useRef(0), undoSeen = useRef(null), noClick = useRef(0), live = useRef({});
   const mode = box?.desk ? 'W' : box?.land ? 'S' : 'P';
+  const bgStill = ls.get().mtgStill === true;
   useMoves(rootRef, g, g && box && sizes ? `${st.n}|${g.seq}|${g.fxs.length}|${mode}|${Math.round(sizes[0].w)}` : null);
   const over = g?.winner != null, sawEnd = useRef(null), ended = useRef(false);
   if (sawEnd.current === null && g) sawEnd.current = over;
@@ -538,7 +541,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
 
   return html`<main class="tab-online"><div class=${cx('mg', mode, box.width > 600 && mode === 'P' && 'wide', drag && 'dragging', direct && !boardPick && 'handpick')} data-mbg=${bg} ref=${rootRef} onContextMenu=${e => e.preventDefault()}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', '--nh': nh, ...(bg === 'own' && own ? { '--own': `url(${own})` } : {}) }}>
-    <div class="mg-bg" aria-hidden="true"></div>
+    <div class=${cx('mg-bg', bgStill && 'still')} aria-hidden="true"><i class="gl"></i>${!bgStill && MOTES.map((m, i) => html`<s key=${i} style=${m}></s>`)}<div class="mg-cats">${['ginger', 'black', 'calico'].map(k => html`<u key=${k} class=${k}><i></i>${!bgStill && [0, 1, 2].map(i => html`<b key=${i} style=${{ '--i': i }}>z</b>`)}</u>`)}</div></div>
     ${Side({ p: rv })}${Field({ p: rv })}
     <button class="mg-mid" onClick=${() => setSheet('log')}><b>${status}</b>${left != null && html`<b class=${cx('mg-clock', left <= 20 && 'low')}>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b>`}<span>${inl(lastLog)}</span></button>
     ${Side({ p: me })}${Field({ p: me })}
@@ -574,6 +577,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       <button onClick=${() => setSheet('log')}><${OI} n="log" /> What happened</button>
       ${!solo && html`<button onClick=${refresh}><${OI} n="again" /> Refresh the game</button>`}
       <button onClick=${() => setSheet('bg')}><${OI} n="table" /> Background: ${BGS.find(b => b[0] === bg)?.[1]}</button>
+      <button onClick=${() => { const v = ls.get(); v.mtgStill = !bgStill; ls.set(v); tick(n => n + 1); }}><${OI} n="table" /> Moving background: ${bgStill ? 'off' : 'on'}</button>
       ${coarse() && html`<button onClick=${() => { setSheet(null); turnScreen(); }}><${OI} n="rotate" /> ${box.land ? 'Turn the screen upright' : 'Turn the screen sideways'}</button>`}
       <button onClick=${() => { setSound(!soundOn()); tick(n => n + 1); if (soundOn()) { sfx('mturn'); startMusic('fantasy'); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> Sounds: ${soundOn() ? 'on' : 'off'}</button>
       <button onClick=${() => { setMusic(!musicOn()); tick(n => n + 1); if (musicOn()) startMusic('fantasy'); else stopMusic(); }}><${OI} n="music" /> Music: ${musicOn() ? 'on' : 'off'}</button>

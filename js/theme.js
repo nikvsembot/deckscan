@@ -32,6 +32,9 @@ export const THEMES = {
       { id: 'mtg-r', name: 'Red', note: 'Mountain', style: 'magic', bg: '#0f0908' },
       { id: 'mtg-g', name: 'Green', note: 'Forest', style: 'magic', bg: '#070c09' },
     ] },
+    { group: 'Cats', items: [
+      { id: 'mtg-cats', name: 'Cute Cats', note: 'Sleepy kittens', style: 'cats', bg: '#170f0d' },
+    ] },
     { group: 'Warhammer 40,000', items: [
       { id: 'wh-necron', name: 'Necron Dynasties', note: 'Tomb world', style: 'necron', bg: '#060807' },
       { id: 'wh-tyranid', name: 'Tyranid Swarm', note: 'Hive fleet', style: 'tyranid', bg: '#0b0710' },

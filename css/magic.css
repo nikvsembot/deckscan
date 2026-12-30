@@ -3,7 +3,7 @@
 @font-face { font-family: 'Mg Sans'; font-weight: 500; src: url(../fonts/alegreya-sans-500.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: 'Mg Sans'; font-weight: 800; src: url(../fonts/alegreya-sans-800.woff2) format('woff2'); font-display: swap; }
 .mg { --bone: #f1ead8; --ink: #14120d; --dark: #14120de0; --can: #f3e6b0; --tgt: #e2503c; position: fixed; bottom: 0; z-index: 20; display: grid; overflow: hidden; overflow: clip; color: var(--bone); font: 500 15px/1.3 'Mg Sans', sans-serif; letter-spacing: 0; text-transform: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: #0d0f0e; isolation: isolate; }
-.mg[data-mbg=necron] { --can: #a5f08a; }
+.mg[data-mbg=necron] { --can: #a5f08a; --mo: #7dff8c; } .mg[data-mbg=tyranid] { --mo: #d9ff6a; } .mg[data-mbg=chaos] { --mo: #ffa23c; } .mg[data-mbg=imperium], .mg[data-mbg=table] { --mo: #ffdf9a; } .mg[data-mbg=swamp], .mg[data-mbg=split] { --mo: #d6f08a; } .mg[data-mbg=coast] { --mo: #fff3c4; }
 .mg *, .mg-look * { box-sizing: border-box; }
 .mg p, .mg h2, .mg h3, .mg h4 { margin: 0; } .mg h2, .mg h3, .mg h4 { text-transform: none; letter-spacing: 0; border: 0; padding: 0; background: none; text-shadow: none; } .mg h2::before, .mg h3::before, .mg h4::before, .mg h2::after, .mg h3::after, .mg h4::after { content: none; } .mg i { font-style: normal; }
 .mg button { font: inherit; color: inherit; border: 0; background: none; padding: 0; border-radius: 0; cursor: pointer; clip-path: none; box-shadow: none; text-transform: none; letter-spacing: 0; min-height: 0; }
@@ -14,10 +14,10 @@
 .mg[data-mbg=swamp] { --bg: url(magic/swampW.webp); } .mg.P[data-mbg=swamp] { --bg: url(magic/swampP.webp); } .mg-bgp button[data-mbg=swamp] { background-image: url(magic/swampT.webp); }
 .mg[data-mbg=coast] { --bg: url(magic/coastW.webp); } .mg.P[data-mbg=coast] { --bg: url(magic/coastP.webp); } .mg-bgp button[data-mbg=coast] { background-image: url(magic/coastT.webp); }
 .mg[data-mbg=table] { --bg: url(magic/tableW.webp); } .mg.P[data-mbg=table] { --bg: url(magic/tableP.webp); } .mg-bgp button[data-mbg=table] { background-image: url(magic/tableT.webp); }
-.mg[data-mbg=necron] { --bg: url(magic/necronW.webp); } .mg.P[data-mbg=necron] { --bg: url(magic/necronP.webp); } .mg-bgp button[data-mbg=necron] { background-image: url(magic/necronT.webp); }
-.mg[data-mbg=tyranid] { --bg: url(magic/tyranidW.webp); } .mg.P[data-mbg=tyranid] { --bg: url(magic/tyranidP.webp); } .mg-bgp button[data-mbg=tyranid] { background-image: url(magic/tyranidT.webp); }
-.mg[data-mbg=chaos] { --bg: url(magic/chaosW.webp); } .mg.P[data-mbg=chaos] { --bg: url(magic/chaosP.webp); } .mg-bgp button[data-mbg=chaos] { background-image: url(magic/chaosT.webp); }
-.mg[data-mbg=imperium] { --bg: url(magic/imperiumW.webp); } .mg.P[data-mbg=imperium] { --bg: url(magic/imperiumP.webp); } .mg-bgp button[data-mbg=imperium] { background-image: url(magic/imperiumT.webp); }
+.mg[data-mbg=necron] { --bg: url(magic/necronW.webp); --gl: url(magic/necronWG.webp); } .mg.P[data-mbg=necron] { --bg: url(magic/necronP.webp); --gl: url(magic/necronPG.webp); } .mg-bgp button[data-mbg=necron] { background-image: url(magic/necronT.webp); }
+.mg[data-mbg=tyranid] { --bg: url(magic/tyranidW.webp); --gl: url(magic/tyranidWG.webp); } .mg.P[data-mbg=tyranid] { --bg: url(magic/tyranidP.webp); --gl: url(magic/tyranidPG.webp); } .mg-bgp button[data-mbg=tyranid] { background-image: url(magic/tyranidT.webp); }
+.mg[data-mbg=chaos] { --bg: url(magic/chaosW.webp); --gl: url(magic/chaosWG.webp); } .mg.P[data-mbg=chaos] { --bg: url(magic/chaosP.webp); --gl: url(magic/chaosPG.webp); } .mg-bgp button[data-mbg=chaos] { background-image: url(magic/chaosT.webp); }
+.mg[data-mbg=imperium] { --bg: url(magic/imperiumW.webp); --gl: url(magic/imperiumWG.webp); } .mg.P[data-mbg=imperium] { --bg: url(magic/imperiumP.webp); --gl: url(magic/imperiumPG.webp); } .mg-bgp button[data-mbg=imperium] { background-image: url(magic/imperiumT.webp); }
 
 /* a picture of a card */
 .mg-pic { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 488 / 680; overflow: hidden; border-radius: 4.6% / 3.3%; background: #15130f; } .mg-pic img { width: 100%; display: block; pointer-events: none; }
@@ -44,7 +44,7 @@
 .mg-life { font: 800 var(--life)/.86 'Mg Sans', sans-serif; font-variant-numeric: lining-nums; animation: mgLife .5s ease-out; } .mg-life.low { color: #ff9d8b; }
 @keyframes mgLife { 30% { transform: scale(1.18); } }
 .mg-nm { font: 700 calc(var(--life) * .3 + 3px)/1.25 'Mg Caps', serif; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mg-who.turn .mg-nm { text-decoration: underline 2px; text-underline-offset: 3px; }
-.mg-tags { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; } .mg-tags span { font: 800 12px/1 'Mg Sans', sans-serif; background: var(--dark); padding: 4px 6px; border-radius: 4px; text-shadow: none; white-space: nowrap; font-variant-numeric: lining-nums; } .mg-tags .cd { color: #ffb9a8; } .W .mg-tags span { font-size: 14px; }
+.mg-tags { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; } .mg-tags span { font: 800 12px/1 'Mg Sans', sans-serif; background: var(--dark); padding: 4px 6px; border-radius: 4px; text-shadow: none; white-space: nowrap; font-variant-numeric: lining-nums; } .mg-tags .cd { color: #ffb9a8; } .mg-tags button { font: 800 12px/1.05 'Mg Sans', sans-serif; background: var(--dark); padding: 4px 6px; border: 0; border-radius: 4px; font-variant-numeric: lining-nums; cursor: pointer; max-width: 100%; } .W .mg-tags span { font-size: 14px; }
 .P .mg-who { display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 8px; justify-content: start; align-content: center; justify-items: start; padding-left: 4px; } .P .mg-life { grid-row: 1 / 3; align-self: center; } .P .mg-tags { justify-content: flex-start; } .P:not(.wide) .mg-tags span { font-size: 11.5px; padding: 4px 5px; } .P:not(.wide) .mg-nm { font-size: 15px; line-height: 1.1; }
 .S .mg-who { justify-content: center; } .S .mg-who.rv, .W .mg-who.rv { justify-content: flex-start; padding-top: 6px; } .S .mg-who.me, .W .mg-who.me { justify-content: flex-end; padding-bottom: 12px; }
 .mg-cmd { display: grid; place-items: center; } .mg-cc { position: relative; width: var(--cw); border-radius: 4px; box-shadow: 0 3px 8px #000a; } .mg-ccl { position: absolute; inset: auto 0 0; background: var(--dark); font: 800 11px/1.1 'Mg Sans', sans-serif; text-align: center; padding: 3px 1px; font-variant-numeric: lining-nums; } .mg-cc.out .mg-pic { opacity: .38; } .W .mg-ccl { font-size: 14px; }
@@ -139,6 +139,20 @@
 .mg-sfoot .bk-go { clip-path: none; } .bk-turn:first-of-type { margin-top: 4px; }
 .mg-gtk .gtk-q, .mg-gtk .gtk-t { font-weight: 800; } .mg-gtk { font-size: 15px; }
 
+/* Backgrounds that live (30 Dec 2026): a light layer over the painting that breathes, and small things that drift by.
+   Only transform and opacity move, so it stays cheap on a phone. Off: menu → Moving background, or reduced motion. */
+.mg-bg { overflow: hidden; }
+.mg-bg .gl { position: absolute; inset: 0; background: var(--gl, none) center / cover; mix-blend-mode: screen; animation: mgBreath 6.5s ease-in-out infinite; }
+.mg[data-mbg=imperium] .gl { animation: mgCandle 2.9s steps(1, end) infinite; transition: opacity .16s; } .mg[data-mbg=tyranid] .gl { animation: mgHeart 4.2s ease-in-out infinite; } .mg[data-mbg=chaos] .gl { animation-duration: 5s; }
+.mg-bg::after { z-index: 1; } .mg-bg s { position: absolute; z-index: 2; width: 4px; height: 4px; border-radius: 50%; background: var(--mo, #fff); box-shadow: 0 0 7px 2px color-mix(in srgb, var(--mo, #fff) 55%, transparent); opacity: 0; will-change: transform, opacity; animation: mgFloat var(--d) linear infinite; }
+.mg[data-mbg=chaos] .mg-bg s, .mg[data-mbg=necron] .mg-bg s { animation-name: mgRise; } .mg[data-mbg=own] .mg-bg s { display: none; }
+.mg[data-mbg=table] .mg-bg s, .mg[data-mbg=imperium] .mg-bg s, .mg[data-mbg=coast] .mg-bg s { width: 3px; height: 3px; box-shadow: none; }
+@keyframes mgBreath { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes mgHeart { 0%, 46%, 100% { opacity: .6; } 12% { opacity: 1; } 22% { opacity: .74; } 31% { opacity: .95; } }
+@keyframes mgCandle { 0% { opacity: .92; } 9% { opacity: .84; } 17% { opacity: 1; } 31% { opacity: .88; } 38% { opacity: .97; } 52% { opacity: .82; } 61% { opacity: .95; } 74% { opacity: 1; } 83% { opacity: .87; } 92% { opacity: .96; } }
+@keyframes mgFloat { 0% { transform: translate(0, 0) scale(var(--s)); opacity: 0; } 18% { opacity: .75; } 40% { opacity: .25; } 62% { opacity: .8; } 100% { transform: translate(var(--x), -90px) scale(var(--s)); opacity: 0; } }
+@keyframes mgRise { 0% { transform: translate(0, 60px) scale(var(--s)); opacity: 0; } 12% { opacity: .95; } 70% { opacity: .6; } 100% { transform: translate(var(--x), -46vh) scale(.25); opacity: 0; } }
+.mg-bg.still .gl { animation: none; opacity: .85; } @media (prefers-reduced-motion: reduce) { .mg-bg .gl { animation: none !important; opacity: .85; } .mg-bg s { display: none; } }
 /* Commander damage (30 Dec 2026; he picked design 3 of three samples): the commander that hit you, filling up with red until 21 */
 .mg-cdt { --r: #ffb9a8; position: relative; width: 74px; height: 46px; padding: 0; margin-top: 2px; border: 0; border-radius: 5px; overflow: hidden; background: #15130f; cursor: pointer; box-shadow: 0 0 0 1.5px #0b0d0c, 0 0 0 2.5px color-mix(in srgb, var(--r) 70%, transparent); }
 .mg-cdt.mid { --r: #ff8a5c; } .mg-cdt.hi { --r: #ff3b30; box-shadow: 0 0 0 1.5px #0b0d0c, 0 0 0 3px var(--r), 0 0 11px 3px #ff3b3099; }
@@ -148,3 +162,16 @@
 .mg-cdt b { position: absolute; z-index: 1; left: 6px; bottom: 5px; font: 800 23px/1 'Mg Sans', sans-serif; font-variant-numeric: lining-nums; color: #f4efe2; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: mgLife .5s ease-out; } .mg-cdt b small { font-size: 12px; opacity: .85; }
 .W .mg-cdt { width: 104px; height: 64px; } .W .mg-cdt b { font-size: 31px; } .W .mg-cdt b small { font-size: 15px; }
 .P:not(.wide) .mg-cdt { width: 50px; height: 20px; margin: 0 1px; } .P:not(.wide) .mg-tags:has(.mg-cdt) { gap: 3px 2px; } .P:not(.wide) .mg-tags:has(.mg-cdt) span { padding: 3px 4px; font-size: 11px; } .P:not(.wide) .mg-cdt .mg-pic { margin-top: -30%; } .P:not(.wide) .mg-cdt b { font-size: 15px; left: 4px; bottom: 3px; } .P:not(.wide) .mg-cdt b small { font-size: 10px; }
+
+/* Sleepy cats (30 Dec 2026, for the Cute Cats deck): our own painted cats (art/magic/cat.py) asleep on the table; they breathe, and now and then one snores a small z */
+.mg[data-mbg=cats] { --can: #ffc58f; --bg: url(magic/catsW.webp); --gl: url(magic/catsWG.webp); } .mg.P[data-mbg=cats] { --bg: url(magic/catsP.webp); --gl: url(magic/catsPG.webp); } .mg-bgp button[data-mbg=cats] { background-image: url(magic/catsT.webp); }
+.mg-cats { display: none; } .mg[data-mbg=cats] .mg-cats { display: block; } .mg[data-mbg=cats] .gl { animation: mgCandle 2.9s steps(1, end) infinite; transition: opacity .16s; } .mg[data-mbg=cats] .mg-bg s { width: 3px; height: 3px; box-shadow: none; --mo: #ffe3bd; }
+.mg-cats u { position: absolute; width: var(--k); height: var(--k); text-decoration: none; } .mg-cats i { position: absolute; inset: 0; background: center / contain no-repeat; transform-origin: 52% 62%; animation: mgPurr 4.4s ease-in-out infinite; }
+.mg-cats .ginger { --k: min(34vw, 66vh); right: 0; bottom: -5vh; } .mg-cats .ginger i { background-image: url(magic/cat-ginger.webp); }
+.mg-cats .black { --k: min(31vw, 60vh); left: -2vw; bottom: -8vh; } .mg-cats .black i { background-image: url(magic/cat-black.webp); animation-duration: 5.1s; animation-delay: -2s; }
+.mg-cats .calico { --k: min(27vw, 52vh); right: 4vw; top: -10vh; } .mg-cats .calico i { background-image: url(magic/cat-calico.webp); animation-duration: 3.8s; animation-delay: -1s; }
+.P .mg-cats .ginger { --k: 62vw; right: -15vw; bottom: 20%; } .P .mg-cats .black { --k: 56vw; left: -10vw; bottom: 40%; } .P .mg-cats .calico { --k: 50vw; right: -10vw; top: 7%; }
+.mg-cats b { position: absolute; left: 30%; top: 40%; font: 700 calc(var(--k) * .085)/1 'Mg Caps', serif; color: #ffe9cf; text-shadow: 0 1px 3px #000; opacity: 0; animation: mgZzz 11s ease-out infinite; animation-delay: calc(var(--i) * .8s); } .mg-cats .black b { left: 62%; animation-delay: calc(4s + var(--i) * .8s); } .mg-cats .calico b { animation-delay: calc(7.5s + var(--i) * .8s); }
+@keyframes mgPurr { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.022, 1.034); } 60% { transform: scale(1.022, 1.034); } }
+@keyframes mgZzz { 0% { transform: translate(0, 0) scale(.5) rotate(-8deg); opacity: 0; } 5% { opacity: .85; } 22%, 100% { transform: translate(calc(var(--k) * -.12), calc(var(--k) * -.34)) scale(1.25) rotate(10deg); opacity: 0; } }
+.mg-bg.still .mg-cats i { animation: none; } @media (prefers-reduced-motion: reduce) { .mg-cats i { animation: none; } .mg-cats b { display: none; } }
