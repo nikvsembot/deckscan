@@ -318,6 +318,7 @@ export async function onlineDb() {
   await fsReady;
   if (!fb || !fsdb) return null;
   const d = (...p) => fb.doc(fsdb, ...p);
+  const once1 = ref => new Promise(res => { let off = null, done = false; const end = v => { if (done) return; done = true; res(v); setTimeout(() => off?.(), 0); }; off = fb.onSnapshot(ref, s => end(s.exists() ? s.data() : null), () => end(null)); });
   return {
     uid: () => auth?.currentUser?.uid || null,
     name: () => auth?.currentUser?.displayName || auth?.currentUser?.email?.split('@')[0] || 'Player',
@@ -376,9 +377,16 @@ export async function onlineDb() {
     // playmats/{uid} = { has: ['a','b'], at }; playmats/{uid}/sides/{a|b} = { img: data URL } (a = your side, b = the other player's).
     setMat: async sides => { const me = auth.currentUser.uid; for (const k of Object.keys(sides)) await fb.setDoc(d('playmats', me, 'sides', k), { img: sides[k] }); await fb.setDoc(d('playmats', me), { has: Object.keys(sides), at: Date.now() }); },
     removeMat: async () => { const me = auth.currentUser.uid; for (const k of ['a', 'b']) await fb.deleteDoc(d('playmats', me, 'sides', k)).catch(() => {}); await fb.deleteDoc(d('playmats', me)).catch(() => {}); },
-    getMat: uid => new Promise(resolve => {
-      const off = fb.onSnapshot(fb.collection(fsdb, 'playmats', uid, 'sides'), s => { off(); const m = {}; s.forEach(x => { m[x.id] = x.data().img; }); resolve(m.a ? m : null); }, () => { off(); resolve(null); });
-    }),
+    getMat: async uid => { const [a, b] = await Promise.all(['a', 'b'].map(k => once1(d('playmats', uid, 'sides', k)))); return a?.img && b?.img ? { a: a.img, b: b.img } : a?.img ? { a: a.img } : null; },
+    // Gear pictures (js/online/gear-looks.js), kept beside the playmat with the same privacy: sides/gear = { img: '{"at":…,"n":2}' },
+    // sides/gear0, gear1 … = pieces of the pack file. The index is written last, so a half-finished save is never read.
+    setGear: async (text, at) => { const me = auth.currentUser.uid, S = 850000, n = Math.ceil(text.length / S); for (let i = 0; i < n; i++) await fb.setDoc(d('playmats', me, 'sides', 'gear' + i), { img: text.slice(i * S, (i + 1) * S) }); await fb.setDoc(d('playmats', me, 'sides', 'gear'), { img: JSON.stringify({ at, n }) }); },
+    getGear: async (uid, have) => {
+      const x = await once1(d('playmats', uid, 'sides', 'gear')); if (!x?.img) return null;
+      const { at, n } = JSON.parse(x.img); if (at === have) return { same: true };
+      const parts = await Promise.all(Array.from({ length: Math.min(9, n) }, (_, i) => once1(d('playmats', uid, 'sides', 'gear' + i)))); return parts.every(q => q?.img) ? { at, text: parts.map(q => q.img).join('') } : null;
+    },
+    removeGear: async () => { const me = auth.currentUser.uid; await fb.deleteDoc(d('playmats', me, 'sides', 'gear')); for (let i = 0; i < 9; i++) await fb.deleteDoc(d('playmats', me, 'sides', 'gear' + i)).catch(() => {}); },
     invite: (to, gid, data) => fb.setDoc(d('playInvites', to, 'items', gid), data),
     unInvite: (to, gid) => fb.deleteDoc(d('playInvites', to, 'items', gid)),
     dropInvite: gid => fb.deleteDoc(d('playInvites', auth.currentUser.uid, 'items', gid)),

@@ -1597,3 +1597,27 @@ html.ol-desk .app.wide .drawer, html.ol-desk .topbar { display: none; }
 .gtk-more { width: 100%; min-height: 42px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 9px 2px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .word-ex { margin: 8px 0; padding: 9px 12px; border-left: 3px solid var(--acc2); background: color-mix(in srgb, var(--text) 5%, transparent); line-height: 1.45; }
 .chat-copy { margin: 4px 0 10px; }
+/* Gear holograms on equipped Units (30 Dec 2026, js/online/gear-looks.js). They sit behind the card, never over its art. */
+.ol-looks { position: absolute; inset: 0; pointer-events: none; }
+.gk { position: absolute; }
+.gk img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.gk[data-gl] > :not(.gk-tear) { visibility: hidden; }
+.gk-tear, .gk-tear > div { position: absolute; inset: 0; }
+.gk-tear .ca, .gk-tear .cb { mix-blend-mode: screen; opacity: 0; }
+.gk-tear .ca { filter: brightness(.9) sepia(1) saturate(7) hue-rotate(290deg); }
+.gk-tear .cb { filter: brightness(.9) sepia(1) saturate(7) hue-rotate(140deg); }
+.gk-jaw { transform-origin: 50% 20%; }
+.gk-trail, .gk-tear > div { position: absolute; inset: 0; }
+.gk-ghost { position: absolute; inset: 0; left: calc(var(--i) * 6.2%); width: 100%; border-radius: 6%; overflow: hidden; opacity: calc(1 - var(--i) * .09); background: #000; box-shadow: 0 0 6px color-mix(in srgb, var(--t) 60%, transparent), inset 0 0 0 1px var(--t); isolation: isolate; }
+.gk-ghost .ol-pic { position: absolute; inset: 0; filter: grayscale(1) brightness(1.25) contrast(1.15); }
+.gk-ghost::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.42) 0 1px, transparent 1px 3px), var(--t); mix-blend-mode: multiply; }
+/* the Gear cards wait behind the Unit; they come out when one of them can be picked */
+.ol-slot.looks:not(.fan) .ol-gcard { top: 0; visibility: hidden; pointer-events: none; }
+.ol-slot.looks { margin-inline: calc(var(--cw) * .28); }
+.ol-slot.looks.spent { margin-inline: calc(var(--cw) * .36); }
+.ol-slot.looks.small { margin-inline: calc(var(--cw) * .2); }
+.ol-gearrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .ol-gearrow > .muted { flex-basis: 100%; }
+.ol-gearrow button { width: 76px; padding: 0; border: 0; background: none; color: inherit; font-size: 11px; line-height: 1.2; cursor: pointer; }
+.ol-gearrow .ol-pic { position: relative; width: 76px; height: 106px; border-radius: 6px; overflow: hidden; margin-bottom: 3px; }
+/* room above and below for the holograms: the row sits in the middle of its field */
+.ol-board .ol-field:has(.ol-slot.looks) { align-items: center; padding-block: 2px; }

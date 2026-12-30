@@ -10,6 +10,7 @@ import { checkDeck } from '../decks.js';
 import { Game, ENGINE_V } from './engine.js';
 import { SCRIPTS } from './cards.js';
 import { answerSoon } from './cp-bot.js';
+import { useGear, loadGear, saveGear, dropGear, GearLooks, allKnown, useDistort, gearAct } from './gear-looks.js';
 import { MPic, MtgTable, MtgSolo, MtgDeckPick, MtgLook, mtgDeckData, myMtgBack, isMtgDoc, mtgDocOk, MTG_DOC_V, savedSolo } from './mtg-view.js';
 import { sfx, buzz, soundOn, setSound, say, voiceOn, setVoice, musicOn, setMusic, startMusic, stopMusic, burst, ring, confetti, flash, shake } from './sfx.js';
 
@@ -58,6 +59,7 @@ async function splitMat(file) {
 const matCache = new Map();
 const loadMat = (api, uid) => { if (!uid || !api?.getMat) return Promise.resolve(null); if (!matCache.has(uid)) matCache.set(uid, api.getMat(uid).catch(() => null)); return matCache.get(uid); };
 const myTheme = () => ls.get().theme || 'neon';
+const gearOn = () => ls.get().gearFx !== false;   // holograms on equipped Units (this phone only)
 const myBack = () => ls.get().back || 'cp';
 let curBacks = [];   // card backs of the game on screen: [player 0's, player 1's]
 const Back = ({ p, b }) => { const k = b || curBacks[p] || 'cp'; return html`<span class="ol-back" data-b=${k}><i>${GLYPH[k] || 'CP'}</i></span>`; };
@@ -219,6 +221,9 @@ function Look({ api, onChange }) {
       setBusy('Saving…'); await api.setMat(m); matCache.set(uid, Promise.resolve(m)); setMat(m); setBusy('');
     } catch (err) { setBusy(''); alert('Could not use that picture: ' + err.message); }
   };
+  const gear = useGear(), [gBusy, setGBusy] = useState('');
+  useEffect(() => { if (open) loadGear(api); }, [open]);
+  const pickGear = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setGBusy('Saving…'); try { await saveGear(api, f); } catch (err) { alert('Could not use that file: ' + err.message); } setGBusy(''); };
   const set = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); prefsChanged(); onChange?.(); };
   return html`<div class="ol-record"><div class="row"><h4 class="grow">Look</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Done' : 'Change'}</button></div>
     <div class="small muted">Table: ${THEMES.find(t => t[0] === myTheme())?.[1]} · Card back: ${BACKS.find(b => b[0] === myBack())?.[1]}</div>
@@ -230,7 +235,11 @@ function Look({ api, onChange }) {
         ${mat && html`<div class="ol-matprev"><div><img src=${mat.b} style="transform:rotate(180deg)" alt="" /><span class="small muted">their side</span></div><div><img src=${mat.a} alt="" /><span class="small muted">your side</span></div></div>`}
         <p class="small muted">Pick the 2-player playmat picture (both sides in one, the top half upside down). Your side is the bottom half; it shows under you, and the top half under the other player — on both phones. Kept private: only people linked to your library can see it.</p>
         <label class="btn">${busy || (mat ? 'Change playmat picture' : 'Load our 2-player playmat')}<input type="file" accept="image/*" hidden disabled=${!!busy} onChange=${pickMat} /></label>
-        ${mat && html`<button class="btn" onClick=${async () => { if (!confirm('Remove the playmat from online games?')) return; await api.removeMat().catch(() => {}); matCache.delete(uid); setMat(null); }}>Remove playmat</button>`}`}`}
+        ${mat && html`<button class="btn" onClick=${async () => { if (!confirm('Remove the playmat from online games?')) return; await api.removeMat().catch(() => {}); matCache.delete(uid); setMat(null); }}>Remove playmat</button>`}`}
+      ${api?.setGear && html`<div class="small" style="margin-top:12px">Gear holograms ${gear ? '(loaded)' : ''}</div>
+        <p class="small muted">Equipped Gear shows as a hologram on the whole card. Pick the file "Deckscan gear holograms.json" once. Kept private like the playmat: people linked to your library see them too, without loading anything.</p>
+        <label class="btn">${gBusy || (gear ? 'Change the gear pictures' : 'Load the gear pictures')}<input type="file" accept=".json,application/json" hidden disabled=${!!gBusy} onChange=${pickGear} /></label>
+        ${gear && html`<button class="btn" onClick=${() => { const s = ls.get(); s.gearFx = !gearOn(); ls.set(s); onChange?.(); setGBusy(''); }}>Gear holograms: ${gearOn() ? 'on' : 'off'}</button>`}`}`}
   </div>`;
 }
 
@@ -242,7 +251,7 @@ function SoloRoom({ deck, foe, resume, realApi, onAgain, onLeave }) {
   const [acts, setActs] = useState(kept?.acts || []);
   const doc = useMemo(() => kept?.doc || (foe ? { v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Computer'], decks: [deckData(deck), deckData(foe)], timer: 0, backs: [myBack(), 'arasaka'], solo: true, bot: true } : { v: ENGINE_V, seed: rid(16), uids: ['solo-me', 'solo-bot'], names: [(sync.user?.displayName || 'You').split(' ')[0], 'Practice dummy'], decks: [deckData(deck), deckData(deck)], timer: 0, backs: [myBack(), 'cp'], solo: true }), []);
   useEffect(() => { if (doc.bot) try { localStorage.setItem(CP_SOLO, JSON.stringify({ doc, acts })); } catch {} }, [acts.length]);
-  const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], getMat: u => (u === 'solo-me' && realApi?.getMat ? loadMat(realApi, realApi.uid()) : Promise.resolve(null)), update: async () => {}, deleteGame: async () => {}, invite: async () => {},
+  const api = useMemo(() => ({ uid: () => 'solo-me', name: () => doc.names[0], people: () => [], getGear: realApi?.getGear, gearUids: () => [realApi?.uid?.(), ...(realApi?.people?.() || []).map(p => p.uid)], getMat: u => (u === 'solo-me' && realApi?.getMat ? loadMat(realApi, realApi.uid()) : Promise.resolve(null)), update: async () => {}, deleteGame: async () => {}, invite: async () => {},
     push: async (id, n, data) => setActs(a => (a.length === n ? [...a, { id: String(n).padStart(6, '0'), ...data }] : a)) }), []);
   return html`<${Table} api=${api} uid="solo-me" gid="solo" doc=${doc} acts=${acts} me=${0} link="ok" onAgain=${() => onAgain(doc)} onOpen=${() => {}} onLeave=${() => { if (doc.bot && acts.some(a => a.concede != null)) localStorage.removeItem(CP_SOLO); onLeave(); }} />`;
 }
@@ -661,6 +670,8 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   const solo = !!doc.solo;
   const [theme, setTheme] = useState(myTheme());
   const [mats, setMats] = useState(null);
+  const gearPack = useGear(), [fxOn, setFxOn] = useState(gearOn()), looks = fxOn ? gearPack : null;
+  useEffect(() => { if (fxOn) loadGear(api, doc.uids.filter(u => !/^solo-/.test(u))); }, [fxOn]);
   useEffect(() => {
     let on = true;
     Promise.all([loadMat(api, doc.uids[me]), loadMat(api, doc.uids[1 - me])]).then(([mine, theirs]) => {
@@ -674,6 +685,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
   useEffect(() => { const r = rootRef.current, m = r?.querySelector('.ol-mid'); if (r && m) r.style.setProperty('--seam', m.offsetTop + m.offsetHeight / 2 + 'px'); });
   const g = st?.g;
   const rootRef = useRef(null);
+  useDistort(rootRef, !!looks);
   const box = useBoardBox();
   const [sent, setSent] = useState(-1);
   const [sheet, setSheet] = useState(null);   // { uid } | 'log' | 'menu'
@@ -781,6 +793,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
         attack: () => { sfx('attack'); if (f.gigs === me || (f.target && g.objs[f.target]?.ctrl === me)) buzz([70, 50, 70]); }, block: () => sfx('block'), fight: () => sfx('fight'),
         defeat: () => sfx('defeat'), roll: () => sfx('dice'), gig: () => sfx('dice'), steal: () => { sfx('steal'); if (f.from === me) buzz(120); }, reveal: () => sfx('reveal'),
         turn: () => { if (f.p === me) { sfx('turn'); buzz([90, 60, 140]); } } })[f.k]?.();
+      if (looks && ['block', 'attack', 'ability', 'trigger'].includes(f.k)) setTimeout(() => gearAct(rootRef.current, f.uid, f.k), 60);
       if (f.k === 'trigger' && o) {
         const last = items[items.length - 1], lines = linesOf(f);
         if (last && last.uid === f.uid && last.merge) { last.lines.push(...lines); last.quiet = false; continue; }
@@ -1015,14 +1028,14 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
     return null;
   };
   const card = o => { const k = o.uid, c = ccls(k);
-    return html`<${Slot} g=${g} o=${o} me=${me} cls=${c} kcls=${ccls} note=${noAttack(o)?.flag} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
+    return html`<${Slot} g=${g} o=${o} me=${me} looks=${looks} cls=${c} kcls=${ccls} note=${noAttack(o)?.flag} tapK=${x => tap(x, o.ctrl !== me)} onTap=${() => tap(k, o.ctrl !== me)} onDown=${c.includes('can-attack') ? e => startDrag(e, k, 'attack') : null} />`; };
   if (globalThis.__onlineFake) { globalThis.__olDebug = { ask: mine ? ask : null, boardPick }; globalThis.__olHash = () => live.current.g?.stateHash(); globalThis.__olG = () => live.current.g; }
 
   return html`<main class="tab-online"><div data-table=${theme} data-mat=${mats ? '1' : null} onContextMenu=${e => e.preventDefault()} class=${cx('ol-board', g.turn === me && !over && 'my-turn', drag && 'dragging', drag?.kind === 'play' && drag.zone === 'board' && 'drop-ok', mine && ask.type !== 'main' && dock && 'has-dock')} ref=${rootRef}
     style=${{ top: box.top + 'px', left: box.left + 'px', width: box.width + 'px' }} data-land=${box.land ? '1' : null} data-desk=${box.desk ? '1' : null}>
     <div class="ol-bg" aria-hidden="true"><i></i><i></i><i></i><u></u>
       ${mats && html`<div class="ol-mat rv" style=${{ backgroundImage: `url(${mats.rv})` }}></div><div class="ol-mat me" style=${{ backgroundImage: `url(${mats.me})` }}></div>`}</div>
-    <${Strip} g=${g} p=${rv} me=${me} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
+    <${Strip} g=${g} p=${rv} me=${me} looks=${looks} rival cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === rv} hover=${drag?.zone === `side-${rv}` || drag?.t === `gigs-${rv}`} />
     <div class="ol-field rival" data-drop="board">${g.units(rv).map(card)}${!R.field.length && html`<span class="ol-empty">no Units</span>`}</div>
     <div class="ol-mid" data-drop="board" onClick=${() => setSheet('log')}>
       <div class="ol-status"><b>${status}</b>${left != null && html` <span class=${cx('ol-clock', left <= 20 && 'low')}>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`}</div>
@@ -1031,7 +1044,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       ${st.err && html`<div class="ol-warn">${st.err} The two phones don't show the same game. Both of you: tap Refresh. If this stays, start a new game (≡ → Back).</div>`}
     </div>
     <div class="ol-field mine" data-drop="board">${g.units(me).map(card)}${!P.field.length && html`<span class="ol-empty">${hint ? 'Drop cards here to play them' : 'no Units'}</span>`}</div>
-    <${Strip} g=${g} p=${me} me=${me} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} canSell=${opts.some(o => o.k === 'sell')}
+    <${Strip} g=${g} p=${me} me=${me} looks=${looks} cls=${ccls} tap=${tap} onPile=${(k, p) => setSheet({ pile: k, p })} attackT=${g.attack?.gigs === me} canSell=${opts.some(o => o.k === 'sell')}
       sell=${drag?.kind === 'play' && opts.some(o => o.k === 'sell' && o.uid === drag.k) ? (drag.zone === 'eddies' ? 'hover' : 'on') : null} />
     <div class=${cx('ol-hand', mine && ask.type === 'main' && 'choosing')} data-drop="hand">${P.hand.map(u => {
       const o = g.o(u), c = g.card(o), playable = opts.some(x => (x.k === 'play' || x.k === 'legend') && x.uid === u);
@@ -1080,6 +1093,7 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
       <button class="btn" onClick=${() => { setMusic(!musicOn()); setSheet(null); if (musicOn()) startMusic(theme); else stopMusic(); }}><${OI} n="music" /> ${musicOn() ? 'Built-in music: on' : 'Built-in music: off'}</button>
       <button class="btn" onClick=${() => setSheet('spotify')}><${OI} n="spotify" /> Cyberpunk music on Spotify</button>
       <button class="btn" onClick=${() => { setVoice(!voiceOn()); setSheet(null); if (voiceOn()) say('Announcer on', { urgent: true }); }}><${OI} n="voice" /> ${voiceOn() ? 'Announcer: on' : 'Announcer: off'}</button>
+      ${gearPack || !fxOn ? html`<button class="btn" onClick=${() => { const v = ls.get(); v.gearFx = !fxOn; ls.set(v); setFxOn(!fxOn); }}><${OI} n="call" /> Gear holograms: ${fxOn ? 'on' : 'off'}</button>` : ''}
       <button class="btn" onClick=${() => { const i = THEMES.findIndex(t => t[0] === theme), k = THEMES[(i + 1) % THEMES.length][0]; const v = ls.get(); v.theme = k; ls.set(v); prefsChanged(); setTheme(k); }}><${OI} n="table" /> Table: ${THEMES.find(t => t[0] === theme)?.[1]}</button>
       <button class="btn" onClick=${() => { const i = BACKS.findIndex(b => b[0] === (curBacks[me] || 'cp')), k = BACKS[(i + 1) % BACKS.length][0]; const v = ls.get(); v.back = k; ls.set(v); prefsChanged(); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); setSheet(null); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (curBacks[me] || 'cp'))?.[1]}</button>
       ${coarse() && html`<button class="btn" onClick=${() => { const on = !sideOn(); const v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); setSheet(null); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
@@ -1098,14 +1112,17 @@ function Table({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, onAgain })
 /** A card on the table (Unit or Legend). Spent cards turn sideways (with their Gear). Equipped Gear sits tucked
  *  behind the card, peeking out toward the middle of the table with its name (20 Dec 2026; the user: "When i equip
  *  gear i dont see it on the card"). */
-function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note }) {
+function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note, looks }) {
   const c = g.card(o), show = o.up || (o.ctrl === me && o.known);
   const isField = o.zone === 'field';
   const gear = g.gearOf(o), peek = gear.slice(-3);
+  // holograms instead of the peeking Gear cards; the cards come out again while one of them can be picked
+  const holo = looks && show && gear.length > 0 && allKnown(gear.map(x => x.id)), fan = holo && gear.some(x => /pickable|picked|hover/.test(kcls?.(x.uid) || ''));
   const pw = isField ? g.power(o) : 0, base = c.pw ?? 0;
-  return html`<div class=${cx('ol-slot', small && 'small', o.spent && 'spent', o.ctrl !== me && 'theirs', gear.length > 0 && 'geared', cls)} data-k=${o.uid} data-t=${o.uid} data-kind="card" data-owner=${o.owner}
+  return html`<div class=${cx('ol-slot', small && 'small', o.spent && 'spent', o.ctrl !== me && 'theirs', gear.length > 0 && 'geared', holo && 'looks', fan && 'fan', cls)} data-k=${o.uid} data-t=${o.uid} data-kind="card" data-owner=${o.owner}
     style=${gear.length ? { '--gn': peek.length } : null} onClick=${onTap} onPointerDown=${onDown}>
     <div class="ol-turn">
+      ${holo && html`<${GearLooks} ids=${gear.map(x => x.id)} pack=${looks} Pic=${Pic} id=${o.id} />`}
       ${peek.map((x, i) => html`<div class=${cx('ol-gcard', kcls?.(x.uid))} data-k=${x.uid} data-t=${x.uid} data-kind="card" data-owner=${x.owner} style=${{ '--gi': peek.length - i }}
         onClick=${e => { e.stopPropagation(); tapK?.(x.uid); }}><${Pic} id=${x.id} /><span class="ol-gname">${(() => { const b = g.basePower(x) + (x.pwMod || 0); return b ? `${b > 0 ? '+' : ''}${b} ` : ''; })()}${g.card(x).n}</span></div>`)}
       <div class=${cx('ol-face', show ? 'up' : 'down', show && !o.up && !isField && 'seen')} key=${show ? 'u' : 'd'}>
@@ -1113,14 +1130,14 @@ function Slot({ g, o, me, cls, kcls, onTap, onDown, small, tapK, note }) {
         ${show && isField && html`<span class=${cx('ol-pw', pw > base && 'buff', pw < base && 'nerf')}>${pw}</span>`}
         ${show && !isField && html`<span class="ol-lname">${c.n}</span>${!o.up && html`<span class="ol-seen">Face-down</span>`}`}
         ${isField && html`<span class="ol-uname">${c.n}</span>`}
-        ${(o.lag || o.solo || gear.length > 3 || note) && html`<span class="ol-flags">${o.lag ? html`<i>New</i>` : ''}${o.solo ? html`<i>Solo</i>` : ''}${note ? html`<i class="warn">${note}</i>` : ''}${gear.length > 3 ? html`<i>${gear.length} gear</i>` : ''}</span>`}
+        ${(o.lag || o.solo || gear.length > 3 || (holo && gear.length > 0) || note) && html`<span class="ol-flags">${o.lag ? html`<i>New</i>` : ''}${o.solo ? html`<i>Solo</i>` : ''}${note ? html`<i class="warn">${note}</i>` : ''}${gear.length > 3 || holo ? html`<i>${gear.length} gear</i>` : ''}</span>`}
       </div>
     </div>
   </div>`;
 }
 
 /** A player's strip: name and counters (piles the animations fly to), Legends, Gig dice and fixer dice. */
-function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sell }) {
+function Strip({ g, p, me, rival, looks, cls, tap, attackT, hover, onPile, canSell, sell }) {
   const P = g.P[p], ready = P.eddies.filter(u => !g.o(u).spent).length;
   return html`<div class=${cx('ol-strip', rival ? 'rival' : 'mine', g.turn === p && 'turn')} data-drop=${rival ? `side-${p}` : null} data-label=${rival ? 'Rival' : 'You'}>
     <div class="ol-who"><b class="ol-name">${P.name}</b>
@@ -1135,7 +1152,7 @@ function Strip({ g, p, me, rival, cls, tap, attackT, hover, onPile, canSell, sel
     </div>
     ${sell && html`<div class=${cx('ol-sellzone', sell === 'hover' && 'hover')} data-drop="eddies"><${OI} n="sell" s=${26} /><b>${sell === 'hover' ? 'Let go to sell' : 'Sell here'}</b><i>+1 Eddie</i></div>`}
     <div class="ol-row">
-      <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
+      <div class="ol-legends">${P.legends.map(u => html`<${Slot} g=${g} o=${g.o(u)} me=${me} looks=${looks} small cls=${cls(u)} kcls=${cls} tapK=${x => tap(x, p !== me)} onTap=${() => tap(u, p !== me)} />`)}</div>
       <div class=${cx('ol-gigs', attackT && 'targeted', hover && 'hover', cls(`gigs-${p}`))} data-t=${`gigs-${p}`} onClick=${() => tap(`gigs-${p}`)}>
         ${P.gigs.map(d => html`<span class=${cx('ol-die', d.owner !== p && 'stolen', d.v === d.d && 'max', cls(d.uid))} data-k=${d.uid} data-t=${d.uid} data-owner=${d.owner} style=${{ '--dc': d.owner === me ? 'var(--me)' : 'var(--rv)' }}
           onClick=${e => { e.stopPropagation(); tap(d.uid); }}><i>d${d.d}</i><b key=${d.v}>${d.v}</b></span>`)}
@@ -1302,7 +1319,8 @@ function CardSheet({ g, me, uid, opts, send, onClose, note }) {
   useEffect(() => { loadExplain('cyberpunk').then(x => setPlain(x?.[o.id])); }, [o.id]);
   return html`<div class="sheet-bg" onClick=${e => e.target === e.currentTarget && onClose()}><div class="sheet ol-sheet">
     <div class="sheet-head"><b class="grow">${hidden ? 'Face-down Legend' : g.name(o)}</b><button class="icon-btn" aria-label="Close" onClick=${onClose}>✕</button></div>
-    ${!hidden && html`<div class="ol-cardinfo"><${Pic} id=${o.id} cls="big" /><div class="small">${c.t} · ${c.c} · cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${o.zone === 'field' ? g.power(o) : c.pw}` : ''}${o.spent ? ' · spent' : ''}${o.gear?.length ? html`<br />Gear: ${g.gearOf(o).map(x => g.name(x)).join(', ')}` : ''}${text ? html`<p>${cpInl(text)}</p>` : ''}</div></div>`}
+    ${!hidden && html`<div class="ol-cardinfo"><${Pic} id=${o.id} cls="big" /><div class="small">${c.t} · ${c.c} · cost ${c.cost ?? '–'}${c.pw != null ? ` · power ${o.zone === 'field' ? g.power(o) : c.pw}` : ''}${o.spent ? ' · spent' : ''}${text ? html`<p>${cpInl(text)}</p>` : ''}</div></div>`}
+    ${!hidden && o.gear?.length > 0 && html`<div class="ol-gearrow"><span class="small muted">Gear on it (tap to read)</span>${g.gearOf(o).map(x => html`<button key=${x.uid} aria-label=${g.name(x)} onClick=${() => peek(x.id)}><${Pic} id=${x.id} /><span>${g.card(x).n}</span></button>`)}</div>`}
     ${note && html`<p class="ol-why"><b>Can't attack now.</b> ${note}</p>`}
     ${opts.map(x => html`<button class="btn primary" onClick=${() => { send(x.i); onClose(); }}>${ACT_LABEL(g, me, x)}</button>`)}
     ${opts.some(x => x.o.k === 'play') && html`<p class="small muted">Tip: you can also drag cards from your hand onto the table.</p>`}
