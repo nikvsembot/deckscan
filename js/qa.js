@@ -5,6 +5,7 @@
 // Three sources, in this order: answers written by hand for one card (explain/<game>-more.json), the official
 // rulings for the card (Cyberpunk FAQ), and answers that follow from the words on the card (below; they work for new
 // cards too). Every answer starts with the answer itself. Checked against the Comprehensive Rules of both games.
+import { partsFor } from './parts.js';
 const files = {};
 export async function loadMore(game) {
   return files[game] ??= fetch(`explain/${game}-more.json`, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
@@ -138,6 +139,11 @@ const MT = [
   [(c, t) => has(t, /\bfights?\b/i), () => ['What does “fight” mean?', 'Both creatures hit each other once with their power, outside of combat. Nobody can block it. First strike doesn’t help.']],
   [(c, t) => has(t, /\bscry \d/i), () => ['What does scry do?', 'You look at that many cards on top of your library. Each one you put back on top or on the bottom.']],
   [(c, t) => has(t, /\bsurveil/i), () => ['What does surveil do?', 'You look at that many cards on top of your library. Each one you leave on top or put into your graveyard.']],
+  // lands
+  [(c, t) => is(c, 'Land') && has(t, /enters tapped unless/i), () => ['When can I use it right away?', 'Only if what stands after “unless” is true at the moment you play it. If not, it comes in tapped and you can use it from your next turn.']],
+  [(c, t) => is(c, 'Land') && has(t, /Add \{[WUBRGC]\} or \{|Add \{[WUBRGC]\}, \{|one mana of any|one mana of the chosen/i), () => ['One mana or two?', 'One. You choose the colour every time you tap it, it doesn’t have to be the same as last time.']],
+  [(c, t) => is(c, 'Land') && has(t, /deals? 1 damage to you/i) && has(t, /Add \{C\}/), () => ['Does it always hurt me?', 'No, only when you take a coloured mana. The colourless one is free.']],
+  [(c, t) => is(c, 'Land') && has(t, /\{[WUBRG]\/[WUBRG]\}, \{T\}/), () => ['How does the second ability work?', 'You pay one mana of one of the two colours and tap it, and get two mana back in any mix of the two. So it’s good for changing colours, but you need another land first.']],
   // timing
   [c => is(c, 'Instant'), () => ['When can I cast it?', 'Any time: in your turn, in your opponent’s turn, during an attack, or as an answer to a spell they’re casting.']],
   [(c, t) => is(c, 'Sorcery'), () => ['Can I cast it in my opponent’s turn?', 'No, only in your own main phase, before or after attacking, when nothing else is happening.']],
@@ -176,6 +182,107 @@ const MT = [
 ];
 function ctrOf(t) { const L = []; for (const m of strip(t).replace(/\+1\/\+1 counters?|-1\/-1 counters?|counter target/gi, ' ').matchAll(CTR)) { const w = m[1].toLowerCase(); if (!KNOWN.has(w) && /^[a-z]{3,}$/.test(w) && !L.includes(w)) L.push(w); } return L; }
 
+
+// Rule words that no card explained in plain words until 30 Dec 2026. [name, what to look for, meaning]. Used under
+// "Good to know" on every card that has the word, and in Rules → Words (js/learn.js adds them there).
+export const MORE_WORDS = [
+  ['Attach', /\battach(es|ed)?\b/i, 'Put the Equipment or Aura onto a creature. “Equip” does the same, but it’s the price you pay yourself, only in your own main phase. When a card says “attach”, the card does it and you don’t pay the equip cost.'],
+  ['Mana value', /\bmana value\b/i, 'The whole price in the top right corner as one number: {2}{B}{B} is 4. What you really paid doesn’t matter. An {X} counts as 0 on the table, a land and most tokens have 0.'],
+  ['Legendary', /\blegendary (creature|permanent|spell|artifact)|\bnonlegendary\b/i, 'It says “Legendary” in the type line. You can only have one with the same name on the table: with a second one you choose which stays, the other goes to the graveyard.'],
+  ['Convoke', /\bconvoke\b/i, 'Your creatures help to pay: each untapped creature you tap pays for {1} or one mana of its colour. Creatures that just came in may help too.'],
+  ['Kicker', /\bkick(er|ed)\b/i, 'An extra price you may pay while you cast it. Then you get the extra part. Without it the card just does the normal part.'],
+  ['Ravenous', /\bravenous\b/i, 'It comes in with X +1/+1 counters, X is what you paid for it. If X is 5 or more, you also draw a card.'],
+  ['Squad', /\bsquad\b/i, 'While you cast it you may pay this price as many times as you like. For each time you get one more of the creature as a token.'],
+  ['Proliferate', /\bproliferate/i, 'Choose any permanents and players that already have a counter, and give each one more of a kind it has. Yours and your opponents’, as you like.'],
+  ['Phase out', /\bphases? out\b/i, 'It’s treated as if it weren’t there until its owner’s next turn: nothing can hit it, and it can’t do anything. Its counters and Equipment stay on it and come back with it.'],
+  ['Modified', /\bmodified\b/i, 'A creature that wears an Equipment, has any counter on it, or has an Aura of yours on it.'],
+  ['Until your next turn', /\buntil your next turn\b/i, 'It also works during your opponent’s turn and stops when your next turn begins.'],
+  ['Historic', /\bhistoric\b/i, 'Legendary cards, artifacts and Sagas.'],
+  ['Goad', /\bgoad/i, 'You force that creature to attack. Until your next turn it has to attack every combat, and it has to attack somebody else than you, if there is somebody else.'],
+  ['Monarch', /\bmonarch\b/i, 'One player is the monarch. At the end of their own turn they draw an extra card. If a creature hits the monarch, the player of that creature becomes the monarch.'],
+  ['Protection', /\bprotection from\b/i, 'Four things from that colour or kind can’t happen to it: it can’t be blocked by them, can’t be targeted by them, takes no damage from them, and can’t wear their Auras or Equipment. “Destroy all creatures” still works on it.'],
+  ['Storm', /(^|\n)storm *(\n|$)|\bha(ve|s) storm\b/i, 'When you cast it, you get one copy for every spell that was cast before it this turn, your opponents’ spells too. Three spells before it: three copies plus the spell itself.'],
+  ['Copy a spell', /\bcop(y|ies) (it|that spell|target (instant|sorcery|spell))/i, 'You get the same spell one more time for free. You didn’t cast the copy, so things that say “when you cast” don’t see it. You may only choose new targets if the card says so.'],
+  ['Token that’s a copy', /tokens? that('s| are|['’]re) (a )?cop(y|ies)/i, 'It’s the same as the printed card: name, power, abilities. Counters, Equipment and Auras on the original are not copied. What happens “when it enters” happens for the copy too.'],
+  ['Investigate', /\binvestigates?\b/i, 'You get a Clue: a token you can sacrifice for {2} to draw a card, any time you like.'],
+  ['Overload', /\boverload\b/i, 'You pay the overload price instead of the normal one. Then read “target” as “each”: it hits all of them. Because nothing is targeted, hexproof doesn’t help.'],
+  ['Miracle', /\bmiracle\b/i, 'If it’s the first card you draw in a turn, you may show it right away and cast it for the cheap miracle price, even in your opponent’s turn. Once it’s in your hand you pay the normal price.'],
+  ['Improvise', /\bimprovise\b/i, 'Your artifacts help to pay: every untapped artifact you tap pays for one of the grey mana, for example {1} of a {4}.'],
+  ['Affinity', /\baffinity for\b/i, 'It costs {1} less for each of the named things you have. It can’t get cheaper than its coloured mana.'],
+  ['Teamwork', /\bteamwork\b/i, 'An extra you may add while you cast it: tap creatures of yours that have at least that much power together. Then you get the extra part of the card. Creatures that just came in may help.'],
+  ['Increment', /\bincrement\b/i, 'Every time you cast a spell, look at the mana you spent. Is it more than this creature’s power or more than its toughness, it gets a +1/+1 counter.'],
+  ['Prepared', /\b(un)?prepared?\b/i, 'While a creature is prepared, you may cast a copy of the spell printed on it. You pay for that spell as normal. After that it isn’t prepared any more, until something prepares it again.'],
+  ['Paradigm', /\bparadigm\b/i, 'After the first time the spell is exiled. From then on you may cast a copy of it for free at the start of your first main phase, every turn.'],
+  ['Mayhem', /\bmayhem\b/i, 'If you discard this card, you may still cast it from your graveyard in the same turn, for the mayhem price. Next turn it’s too late.'],
+  ['Rebound', /\brebound\b/i, 'Cast it from your hand and you get it twice: it’s exiled after the first time, and at the start of your next turn you may cast it again for free.'],
+  ['Transform', /\btransforms?\b/i, 'Turn the card over to its other side. It’s still the same card on the table: counters, Equipment and damage stay on it, and it doesn’t come in again.'],
+  ['Web-slinging', /\bweb-slinging\b/i, 'A cheaper way to cast it: pay the web-slinging price and take a tapped creature of yours back to your hand, for example one that attacked.'],
+  ['Sneak', /\bsneak\b/i, 'During your attack, when an attacker isn’t blocked: pay the sneak price and take that attacker back to your hand. This one comes in tapped and attacking instead.'],
+  ['Power-up', /\bpower-up\b/i, 'An ability you can use only one time with this card. Pay its price whenever you like. If the card leaves the table and comes back, you can use it again.'],
+  ['Spree', /\bspree\b/i, 'Choose one or more of the lines with a +. You pay the normal price plus the price of each line you chose.'],
+  ['Suspend', /\bsuspend\b/i, 'Pay the small price and put the card aside with counters. At the start of each of your turns you take one off. When the last one goes, you cast it for free. A creature can attack right away then.'],
+  ['Devour', /\bdevour\b/i, 'When it comes in, you may sacrifice as many of your creatures as you want. For each one it gets that many +1/+1 counters. You may also sacrifice none.'],
+  ['City’s blessing', /\bascend\b|city['’]s blessing/i, 'You get it as soon as you have ten or more permanents (lands and tokens count). Then you keep it for the whole game, even if you have fewer later.'],
+  ['Delve', /\bdelve\b/i, 'Cards in your graveyard help to pay: every card you exile from there pays for one of the grey mana, for example {1} of a {6}.'],
+  ['Demonstrate', /\bdemonstrate\b/i, 'When you cast it, you may copy it. But then you choose an opponent, and they get a copy too.'],
+  ['Shadow', /\bshadow\b/i, 'It can only be blocked by creatures with shadow, so nearly never. But it can’t block normal creatures either.'],
+  ['Evolve', /\bevolve\b/i, 'When another creature of yours comes in with more power or more toughness than this one, this one gets a +1/+1 counter.'],
+  ['Multikicker', /\bmultikicker\b/i, 'While you cast it you may pay this extra as many times as you like. The more often, the stronger it is.'],
+  ['Connive', /\bconnives?\b/i, 'Draw a card, then discard a card. If the one you discarded isn’t a land, the creature gets a +1/+1 counter.'],
+  ['Split second', /\bsplit second\b/i, 'Nobody can answer it. While it’s being cast, no other spells or abilities, only making mana.'],
+  ['Morph', /\bmorph\b/i, 'You may play it face-down for {3}: then it’s a 2/2 without a name. Any time later you pay the morph price and turn it face-up, also in the middle of a fight.'],
+  ['Replicate', /\breplicate\b/i, 'While you cast it you may pay this price several times. For each time you get one copy more.'],
+  ['Gravestorm', /\bgravestorm\b/i, 'You get one copy for every permanent that went from the table to a graveyard this turn, no matter whose.'],
+  ['Skulk', /\bskulk\b/i, 'Creatures with more power than this one can’t block it. So it’s good when it’s small.'],
+  ['Populate', /\bpopulate\b/i, 'Choose a creature token you have and make one more of it.'],
+  ['Amass', /\bamass\b/i, 'Put that many +1/+1 counters on your Army token. If you don’t have an Army yet, you get a 0/0 one first.'],
+  ['Encore', /\bencore\b/i, 'From your graveyard, one last time: you get one copy for each opponent, they all attack this turn and are gone at the end.'],
+  ['Bestow', /\bbestow\b/i, 'You may play it as a creature, or for the bestow price as an Aura on a creature. When that creature is gone, it stays on the table as a creature itself.'],
+  ['Backup', /\bbackup\b/i, 'When it comes in, put the +1/+1 counter on a creature. If you choose another creature than this one, that creature also gets this one’s abilities for the turn.'],
+  ['Echo', /(^|\n)echo \{/i, 'You pay for it twice: now, and again at the start of your next turn. If you don’t pay the second time, you sacrifice it.'],
+  ['Cumulative upkeep', /\bcumulative upkeep\b/i, 'At the start of each of your turns it gets a counter, and you pay the price once for each counter. So it costs more every turn. If you don’t pay, you sacrifice it.'],
+  ['Devoid', /\bdevoid\b/i, 'It counts as colourless, even though you pay coloured mana for it.'],
+  ['Retrace', /\bretrace\b/i, 'You can cast it again from your graveyard, as often as you want: normal price, and you discard a land each time.'],
+  ['Living weapon', /\bliving weapon\b/i, 'It comes with its own little 0/0 creature that already wears it. You can move it to another creature later, then the 0/0 dies.'],
+  ['Battle cry', /\bbattle cry\b/i, 'When it attacks, all your other attackers get +1/+0 for the turn. Not itself.'],
+  ['Extort', /\bextort\b/i, 'Every time you cast a spell you may pay one white or black mana. Then each opponent loses 1 life and you gain that much.'],
+  ['Boast', /\bboast\b/i, 'You can use it only in a turn in which this creature attacked, and only once that turn.'],
+  ['Discover', /\bdiscover \d/i, 'Turn over cards from your library until there’s one that isn’t a land and costs that much or less. Cast it for free or take it into your hand. The others go to the bottom.'],
+  ['Melee', /(^|\n)melee *(\n|$)/i, 'When it attacks, it gets +1/+1 for every opponent you attacked this turn. With two opponents attacked, +2/+2.'],
+  ['Madness', /\bmadness\b/i, 'If you have to discard this card, you may cast it right then for the madness price, even in your opponent’s turn.'],
+  ['Bargain', /\bbargain(ed)?\b/i, 'While you cast it you may sacrifice an artifact, an enchantment or a token. Then you get the better version of the card.'],
+  ['Casualty', /\bcasualty\b/i, 'While you cast the spell you may sacrifice a creature with at least that much power. Then you get a copy of the spell.'],
+  ['Adapt', /\badapt \d/i, 'If it has no +1/+1 counters, it gets that many. If it already has some, nothing happens.'],
+  ['Monstrosity', /\bmonstrosity\b|\bmonstrous\b/i, 'Works one time: it gets that many +1/+1 counters and is “monstrous” from then on. A second time does nothing.'],
+  ['Exalted', /\bexalted\b/i, 'When you attack with only one creature, that creature gets +1/+1 for each exalted you have.'],
+  ['Annihilator', /\bannihilator\b/i, 'When it attacks, the player you attack has to sacrifice that many of their permanents. They choose which ones, lands count too.'],
+  ['Infect', /\binfect\b/i, 'Its damage to players is poison instead of life loss: 10 poison and you’ve lost. Its damage to creatures makes them smaller for good.'],
+  ['Myriad', /\bmyriad\b/i, 'When it attacks, you get a copy of it attacking each of your other opponents too. The copies are gone after the fight. With only one opponent it does nothing.'],
+  ['Decayed', /\bdecayed\b/i, 'It can’t block, and when it attacks you have to sacrifice it after that fight.'],
+  ['Escape', /\bescape\b(?= ?—| cost| \{)/i, 'You may cast it from your graveyard: pay the escape price and exile that many other cards from your graveyard.'],
+  ['Behold', /\bbehold\b/i, 'Show that you have one: either point to one you have on the table, or show one from your hand. You keep it.'],
+  ['Landcycling', /land ?cycling|(plains|island|swamp|mountain|forest)cycling/i, 'If you don’t need the card: pay the price, discard it and take that land from your library into your hand. Any time you like.'],
+  ['Stun counter', /\bstun counters?\b/i, 'The creature stays tapped longer: when it would untap, you take one stun counter off instead. So each counter costs one untap.'],
+  ['Shield counter', /\bshield counters?\b/i, 'It protects one time: when it would take damage or be destroyed, you take the counter off instead.'],
+  ['Finality counter', /\bfinality counters?\b/i, 'If it would die, it’s exiled instead. So you can’t bring it back a second time.'],
+  ['Devotion', /\bdevotion to\b/i, 'Count the mana symbols of that colour in the top right corner of your cards on the table. A card that costs {2}{B}{B} counts as two for black.'],
+  ['Domain', /\bdomain\b/i, 'Count how many different basic land types you have: Plains, Island, Swamp, Mountain, Forest. So 5 at most.'],
+  ['Threshold', /\bthreshold\b/i, 'It works as soon as you have seven or more cards in your graveyard.'],
+  ['Metalcraft', /\bmetalcraft\b/i, 'It works while you have three or more artifacts on the table.'],
+  ['Imprint', /\bimprint\b/i, 'It takes another card along: you exile that card and this one remembers it. What it does then depends on that card.'],
+  ['Magecraft', /\bmagecraft\b/i, 'It happens every time you cast an instant or a sorcery, and also every time you copy one.'],
+  ['Constellation', /\bconstellation\b/i, 'It happens every time an enchantment comes in under your control, this one too if it’s one.'],
+  ['Eminence', /\beminence\b/i, 'It already works while your commander is still in the command zone, before you ever cast it.'],
+  ['Lieutenant', /\blieutenant\b/i, 'It only works while your own commander is on the table.'],
+  ['Nontoken', /\bnontoken\b/i, 'Only real cards. Tokens don’t count.'],
+  ['Exchange control', /\bexchange (control|life)/i, 'Both swap at the same time. If one of the two isn’t there any more, nothing is swapped.'],
+  ['Gain control', /\bgains? control of/i, 'It moves to your side and you use it as yours, but it still belongs to the owner: when it dies it goes to their graveyard. A creature you take can’t attack this turn unless it gets haste.'],
+  ['Double-faced modes', /^$/, ''],
+].filter(x => x[2]);
+/** The name of an ability, printed before a dash ("Flesh Flayer — Whenever …"). */
+const REAL = /^(Landfall|Magecraft|Constellation|Eminence|Lieutenant|Metalcraft|Threshold|Imprint|Boast|Channel|Exhaust|Power-up|Escape|Ward|Equip|Level|Repartee|Infusion|Opus|Converge|Battalion|Strive|Enrage|Ferocious|Spell mastery|Grandeur|Vivid|Council['’]s dilemma|Domain|Delirium|Raid|Morbid|Hellbent|Heroic|Mayhem|Teamwork|Suspend|I|II|III|IV|V|VI|Choose .*|Flashback|Cycling|Companion|Will of .*|Forage|Survival)$/i;
+const abName = t => { for (const l of t.split('\n')) { const m = l.trim().match(/^([A-Z][A-Za-z'’.\- ]{2,34}) — (?=[A-Z{])/); if (m && !REAL.test(m[1])) return m[1]; } return null; };
+
 /** [[question, answer, 'official'?], …] for a card. `more` = loadMore(game), `faq` = loadFaq(). Best ones first. */
 export function qaFor(game, c, text, { more, faq } = {}) {
   if (!c) return [];
@@ -188,10 +295,24 @@ export function qaFor(game, c, text, { more, faq } = {}) {
   } else {
     if (/^Basic Land/.test(c.tl || '')) return out;
     const keys = Object.keys(KEY).filter(k => keyLine(t, k)), given = Object.keys(KEY).filter(k => !keys.includes(k) && kwGiven(t, k));
+    const paidAttach = is(c, 'Equipment') && t.match(/(?:^|\n)([^\n:]*\{[^\n:]*): Attach /), eq = t.match(/(?:^|\n)Equip (\{[^\n]*\})/);
+    if (paidAttach && eq) add('Why are there two prices to put it on a creature?', `Both do exactly the same: they put it on a creature of yours. The difference is when. Equip ${eq[1]} only works in your own main phase. ${paidAttach[1]} works any time, for example after blockers are chosen or in your opponent’s turn. You pay one of the two, never both.`);
+    const ps = partsFor('mtg', c, text).filter(r => r.paid && !r.mana && /You pay|graveyard|hand/.test(r.a) && !/^The \+/.test(r.k)), taps = ps.filter(r => r.tap).length;
+    for (const [w, re, a] of MORE_WORDS) if (re.test(t) && !(w === 'Attach' && paidAttach) && !(w === 'Transform' && !/ \/\/ /.test(c.n))) add(w === 'Attach' ? 'What’s the difference between equip and attach?' : `What does “${w}” mean?`, a);
+    const ch = t.match(/\bchoose (one or both|one or more|up to (?:one|two|three)|one|two|three)\b(?= —|\.? ?\n| that)/i)?.[1]?.toLowerCase();
+    if (ch) add('How many of the lines do I get?', ch === 'one' ? 'One. You choose it when you cast or use it, not later. You can’t choose a line that has nothing to aim at.' : ch === 'one or both' ? 'One of them or both, you choose when you cast it.' : ch === 'one or more' ? 'As many as you like, at least one. You choose when you cast it.' : `${ch[0].toUpperCase() + ch.slice(1)}, and they have to be different ones unless the card says otherwise. You choose when you cast it.`);
+    if (ps.length > 1) add('Can I use all of its abilities?', taps > 1 ? `Yes, but only one of those with {T} until it untaps, because each of them taps it.${taps < ps.length ? ' The others any time you can pay for them.' : ''}` : 'Yes, each one on its own, whenever you can pay for it. One doesn’t use up the other.');
     const L = MT.filter(([ok]) => ok(c, t)).map(([, make]) => make(c, t));
     L.slice(0, 3).forEach(x => add(...x)); for (const k of [...keys, ...given].slice(0, 4)) add(`${k}, for example?`, KEY[k]); L.slice(3).forEach(x => add(...x));
+    const an = abName(t); if (an) add(`What does “${an}” mean?`, 'Nothing for the game. It’s only the name of the ability. What counts is the text after it.');
   }
   return out;
 }
 /** An example for a Magic keyword (Rules → Words). */
+/** Official rulings of a Magic card, from Scryfall, only when asked for. */
+export async function mtgRulings(name) {
+  const c = await fetch('https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(name.split(' // ')[0])).then(x => { if (!x.ok) throw 0; return x.json(); });
+  const d = await fetch(c.rulings_uri).then(x => { if (!x.ok) throw 0; return x.json(); });
+  return [...new Set((d.data || []).map(x => x.comment))];
+}
 export const keyExample = w => KEY[w] || null;

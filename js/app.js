@@ -2610,7 +2610,7 @@ function inl(s, onWord) {
     if ((m = part.match(/^\[\[([^\]|]+)\|?([^\]]*)\]\]$/))) return html`<button class="lk" onClick=${e => { e.stopPropagation(); onWord(m[1]); }}>${m[2] || m[1]}</button>`;
     if ((m = part.match(/^\*\*(.+)\*\*$/))) return html`<b>${inl(m[1], onWord)}</b>`;
     if ((m = part.match(/^\*(.+)\*$/))) return html`<i>${m[1]}</i>`;
-    if ((m = part.match(/^\{([^}]+)\}$/)) && CP_KEYWORDS.has(m[1])) return html`<span class=${`sym sym-${m[1].replace(/[^A-Za-z0-9]/g, '')}`}>${m[1] === 'T' ? '↷' : m[1]}</span>`;
+    if ((m = part.match(/^\{([^}]+)\}$/)) && (CP_KEYWORDS.has(m[1]) || /^(\d+|[QSEP]|[WUBRGC\d]\/[WUBRGP])$/.test(m[1]))) return html`<span class=${`sym sym-${m[1].replace(/[^A-Za-z0-9]/g, '')}`}>${m[1] === 'T' ? '↷' : m[1]}</span>`;
     return part.replace(/€\$/g, '€\u2060$');   // keep €$ on one line
   });
 }

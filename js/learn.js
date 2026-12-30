@@ -3,6 +3,7 @@
 // official rule numbers it comes from, so the Official view and Claude can show the exact wording.
 // Text format: **bold**, [[Word]] or [[Word|shown text]] links to a word, {Keyword} card symbols, "- " bullets,
 // "1. " numbered lines, blank line = new paragraph.
+import { MORE_WORDS } from './qa.js';
 import { MTG_KEYWORDS } from './rules.js';
 
 // ---------------------------------------------------------------- Cyberpunk TCG
@@ -486,6 +487,9 @@ const MTG_WORDS = [
 ];
 
 const MTG_GROUPS = [['basics', 'Basics'], ['places', 'Places'], ['cards', 'Card types'], ['keys', 'Keywords'], ['actions', 'Actions'], ['timing', 'Timing']];
+
+// the words explained on the cards (js/qa.js) also stand here, unless there is an entry already
+for (const [t, re, m] of MORE_WORDS) if (!MTG_WORDS.some(w => w.t.toLowerCase() === t.toLowerCase())) MTG_WORDS.push({ t, g: 'keys', m: re.source, s: m });
 
 export const LEARN = {
   cyberpunk: { quick: CP_QUICK, steps: CP_STEPS, words: CP_WORDS, groups: CP_GROUPS, official: true },
