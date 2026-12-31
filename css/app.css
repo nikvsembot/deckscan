@@ -1120,21 +1120,6 @@ html.ol-land .ol-menu > .sheet-head { grid-column: 1 / -1; }
 @keyframes olcode { to { transform: translateY(60px); } }
 
 /* card backs */
-.ol-back[data-b="arasaka"] { background: radial-gradient(circle at 50% 45%, #c8102e 0 22%, transparent 23%), linear-gradient(160deg, #1a0204, #050101); border: 1px solid rgba(200,16,46,.6); }
-.ol-back[data-b="arasaka"] i { color: #f3d38a; text-shadow: 0 0 6px #c8102e; letter-spacing: 0; font-size: 11px; }
-.ol-back[data-b="militech"] { background: repeating-linear-gradient(60deg, #262b17 0 6px, #1b1f10 6px 12px), #1b1f10; border: 1px solid rgba(170,190,90,.5); }
-.ol-back[data-b="militech"] i { color: #c9d68a; text-shadow: 0 0 5px #6d7f2a; font-size: 7px; letter-spacing: .08em; }
-.ol-back[data-b="netwatch"] { background: radial-gradient(circle at 50% 50%, rgba(60,140,255,.45) 0 14%, transparent 15%), repeating-linear-gradient(0deg, rgba(60,140,255,.18) 0 1px, transparent 1px 8px), repeating-linear-gradient(90deg, rgba(60,140,255,.18) 0 1px, transparent 1px 8px), #050c1c; border: 1px solid rgba(60,140,255,.6); }
-.ol-back[data-b="netwatch"] i { color: #9cc4ff; text-shadow: 0 0 6px #3c8cff; font-size: 7px; letter-spacing: .06em; }
-.ol-back[data-b="kangtao"] { background: linear-gradient(135deg, transparent 45%, rgba(255,200,60,.35) 46% 54%, transparent 55%), linear-gradient(160deg, #1d1704, #070601); border: 1px solid rgba(255,200,60,.6); }
-.ol-back[data-b="kangtao"] i { color: #ffd34d; text-shadow: 0 0 6px #b88a00; font-size: 7px; letter-spacing: .06em; }
-.ol-back[data-b="nightcity"] { background: linear-gradient(to top, #0a0418 0 28%, transparent 28%), repeating-linear-gradient(90deg, #1a0d33 0 7px, #241245 7px 9px, #12082a 9px 15px), linear-gradient(#3a1060, #10051e); border: 1px solid rgba(176,124,255,.55); }
-.ol-back[data-b="nightcity"] i { color: #e7c9ff; text-shadow: 0 0 6px #b07cff; font-size: 7px; letter-spacing: .05em; }
-.ol-rback[data-b="arasaka"] { background: linear-gradient(135deg, #5a0712, #150204); border-color: #c8102e; }
-.ol-rback[data-b="militech"] { background: linear-gradient(135deg, #3a4320, #15180b); border-color: #9aab55; }
-.ol-rback[data-b="netwatch"] { background: linear-gradient(135deg, #12306a, #050c1c); border-color: #3c8cff; }
-.ol-rback[data-b="kangtao"] { background: linear-gradient(135deg, #5a4508, #1d1704); border-color: #ffc83c; }
-.ol-rback[data-b="nightcity"] { background: linear-gradient(135deg, #3a1060, #10051e); border-color: #b07cff; }
 
 /* Look panel */
 .ol-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-top: 4px; }
@@ -1647,3 +1632,13 @@ html.ol-on:not(.ol-desk) .topbar { display: none; }
 .gtk-p.paid { border-left-color: var(--acc); }
 .gtk-p b { display: block; font-weight: 700; margin-bottom: 1px; } .gtk-p span { opacity: .92; }
 .gtk-rul { margin: 0; padding: 7px 2px; border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+
+/* ───────── Card backs and tables, painted (31 Dec 2026): our own pictures, art/card-backs on cyberspace-board ───────── */
+.ol-back[data-b], .ol-rback[data-b] { background: url(online/back-cp.webp) center / 100% 100% no-repeat !important; border-color: transparent !important; } .ol-back[data-b] { border: 0 !important; box-shadow: 0 1px 4px #000a; } .ol-back[data-b] i { display: none; }
+.ol-back[data-b="arasaka"], .ol-rback[data-b="arasaka"] { background-image: url(online/back-arasaka.webp) !important; } .ol-back[data-b="militech"], .ol-rback[data-b="militech"] { background-image: url(online/back-militech.webp) !important; } .ol-back[data-b="netwatch"], .ol-rback[data-b="netwatch"] { background-image: url(online/back-netwatch.webp) !important; } .ol-back[data-b="kangtao"], .ol-rback[data-b="kangtao"] { background-image: url(online/back-kangtao.webp) !important; } .ol-back[data-b="nightcity"], .ol-rback[data-b="nightcity"] { background-image: url(online/back-nightcity.webp) !important; }
+.ol-board[data-table="arasaka"] { background: #07070a url(online/arasakaP.webp) center / cover; } .ol-board[data-table="arasaka"][data-land], .ol-board[data-table="arasaka"][data-desk] { background-image: url(online/arasakaW.webp); } .ol-theme[data-table="arasaka"] { background: url(online/arasakaT.webp) center / cover; }
+.ol-board[data-table="rain"] { background: #07070a url(online/rainP.webp) center / cover; } .ol-board[data-table="rain"][data-land], .ol-board[data-table="rain"][data-desk] { background-image: url(online/rainW.webp); } .ol-theme[data-table="rain"] { background: url(online/rainT.webp) center / cover; }
+.ol-board[data-table="badlands"] { background: #07070a url(online/badlandsP.webp) center / cover; } .ol-board[data-table="badlands"][data-land], .ol-board[data-table="badlands"][data-desk] { background-image: url(online/badlandsW.webp); } .ol-theme[data-table="badlands"] { background: url(online/badlandsT.webp) center / cover; }
+.ol-board[data-table="matrix"] { background: #07070a url(online/matrixP.webp) center / cover; } .ol-board[data-table="matrix"][data-land], .ol-board[data-table="matrix"][data-desk] { background-image: url(online/matrixW.webp); } .ol-theme[data-table="matrix"] { background: url(online/matrixT.webp) center / cover; }
+.ol-theme { height: 74px; } .ol-theme span { background: #000a; color: #fff; padding: 2px 7px; border-radius: 4px; }
+.ol-backprev { width: 54px; height: 75px; }

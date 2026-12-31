@@ -25,11 +25,14 @@ export const makeMtg = doc => new MtgGame({ v: doc.v - 100, seed: doc.seed, play
 
 // ───────────────────────── backgrounds and card backs ─────────────────────────
 const BGS = [['split', 'Swamp and plains'], ['swamp', 'Swamp'], ['coast', 'Coast'], ['table', 'Wizard table'], ['necron', 'Necron'], ['tyranid', 'Tyranid'], ['chaos', 'Chaos'], ['imperium', 'Imperium'], ['cats', 'Sleepy cats'], ['own', 'Own picture']];
-const BACKS = [['leather', 'Leather'], ['moss', 'Moss'], ['sea', 'Sea'], ['ember', 'Ember'], ['bone', 'Bone'], ['night', 'Night']];
+const BACKS = [['necron', 'Necron'], ['tyranid', 'Tyranid'], ['chaos', 'Chaos'], ['imperium', 'Imperium'], ['cats', 'Sleepy cat'], ['swamp', 'Swamp'], ['coast', 'Coast'], ['table', 'Spell book']];
+/** The first backs were plain patterns; games and settings may still hold their names. */
+const OLD_BACK = { leather: 'table', moss: 'swamp', sea: 'coast', ember: 'chaos', bone: 'imperium', night: 'necron' };
+const backId = k => OLD_BACK[k] || (BACKS.some(b => b[0] === k) ? k : 'table');
 // what drifts over the table: sparks, spores, embers, dust, fireflies (looks and direction per background in css/magic.css)
 const MOTES = Array.from({ length: 16 }, (_, i) => { const r = k => ((Math.sin((i + 1) * 12.9898 * k) * 43758.5453) % 1 + 1) % 1; return { left: r(1) * 100 + '%', top: r(2) * 100 + '%', '--s': (.5 + r(3) * 1.1).toFixed(2), '--x': Math.round((r(4) - .5) * 140) + 'px', '--d': (9 + r(5) * 13).toFixed(1) + 's', animationDelay: (-r(6) * 20).toFixed(1) + 's' }; });
 const myBg = () => ls.get().mtgBg || 'split';
-export const myMtgBack = () => ls.get().mtgBack || 'leather';
+export const myMtgBack = () => backId(ls.get().mtgBack);
 const setPref = (k, v) => { const s = ls.get(); s[k] = v; ls.set(s); prefsChanged(); };
 /** Your own background stays on this device (IndexedDB, so it can't fill up the space the collection is saved in). */
 const idb = (mode, fn) => new Promise((res, rej) => {
@@ -59,7 +62,7 @@ export function MtgLook({ onChange }) {
   const set = (k, v) => { setPref(k, v); onChange?.(); };
   return html`<div class="ol-record"><div class="row"><h4 class="grow">Look</h4><button class="btn small" onClick=${() => setOpen(!open)}>${open ? 'Done' : 'Change'}</button></div>
     <div class="small muted">Background: ${BGS.find(b => b[0] === myBg())?.[1]} · Card back: ${BACKS.find(b => b[0] === myMtgBack())?.[1]}</div>
-    ${open && html`<div class="small" style="margin-top:8px">Background (only you see it)</div><${BgPick} bg=${myBg()} onPick=${k => set('mtgBg', k)} />
+    ${open && html`<div class="small" style="margin-top:8px">Background (only you see it)</div><${BgPick} bg=${myBg()} onPick=${k => { set('mtgBg', k); const b = k === 'split' ? 'swamp' : k; if (BACKS.some(x => x[0] === b)) set('mtgBack', b); }} />
       <div class="small" style="margin-top:8px">Card back (she sees it too)</div>
       <div class="mg-backs">${BACKS.map(([k, l]) => html`<button class=${cx('mg-backpick', myMtgBack() === k && 'on')} onClick=${() => set('mtgBack', k)}><i class="mg-back" data-b=${k}></i><span class="small">${l}</span></button>`)}</div>`}</div>`;
 }
@@ -497,7 +500,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
           return html`<button class=${cx('mg-cdt', v >= 15 ? 'hi' : v >= 8 && 'mid')} key=${u} style=${{ '--v': Math.min(21, v) }} aria-label=${`Commander damage: ${v} of 21 from ${n}`} onClick=${e => { e.stopPropagation(); if (tg) return tapPick([`p${p}`]); note(`${who[0]} taken ${v} combat damage from ${n}. At 21 from the same commander ${who[1]}, no matter how much life is left.`, 7000, { u }); }}>${o && html`<${MPic} w=${o} id=${o.id} />`}<i></i><b key=${v}>${v}<small>/21</small></b></button>`; })}</div></div>
       <div class=${cx('mg-cmd', p === me ? 'me' : 'rv')} data-pile=${`cmd-${p}`}>${html`<div class=${cx('mg-cc', out && 'out', cmdCan && 'can')} data-pv=${c.uid} onClick=${() => tap(c.uid)} onPointerDown=${e => { if (mine && cmdCan && e.isPrimary) dragRef.current = { k: c.uid, kind: 'hand', x: e.clientX, y: e.clientY }; }}><${MPic} w=${c} id=${c.id} /><span class="mg-ccl">${out ? (c.zone === 'bf' ? 'On the table' : 'Away') : html`Costs ${costText(g.spellCost(p, c, 'command'))}`}</span></div>`}</div>
       <div class=${cx('mg-piles', p === me ? 'me' : 'rv')}>
-        <button class=${cx('mg-pile', libTop && 'can')} data-pile=${`lib-${p}`} onClick=${() => (libTop ? setSheet({ uid: libTop }) : setSheet({ pile: 'library', p }))}><i class="mg-back" data-b=${doc.backs?.[p] || 'leather'}></i><b>${Q.library.length}</b><small>Library</small></button>
+        <button class=${cx('mg-pile', libTop && 'can')} data-pile=${`lib-${p}`} onClick=${() => (libTop ? setSheet({ uid: libTop }) : setSheet({ pile: 'library', p }))}><i class="mg-back" data-b=${backId(doc.backs?.[p])}></i><b>${Q.library.length}</b><small>Library</small></button>
         <button class=${cx('mg-pile', gyAct && 'can')} data-pile=${`gy-${p}`} data-pv=${gyTop?.uid} onClick=${() => setSheet({ pile: 'graveyard', p })}><i class=${cx('mg-slot', gyTop && 'full')}>${gyTop && html`<${MPic} w=${gyTop} id=${gyTop.id} d=${gyTop.tok} />`}</i><b>${Q.graveyard.length}</b><small>Graveyard</small></button>
         <button class=${cx('mg-pile', exAct && 'can')} data-pile=${`ex-${p}`} data-pv=${exTop?.uid} onClick=${() => setSheet({ pile: 'exile', p })}><i class=${cx('mg-slot', exTop && 'full')}>${exTop && html`<${MPic} w=${exTop} id=${exTop.id} d=${exTop.tok} />`}</i><b>${Q.exile.length}</b><small>Exile</small></button>
       </div>`;
@@ -582,7 +585,7 @@ export function MtgTable({ api, uid, gid, doc, acts, me, link, onOpen, onLeave, 
       <button onClick=${() => { setSound(!soundOn()); tick(n => n + 1); if (soundOn()) { sfx('mturn'); startMusic('fantasy'); } else stopMusic(); }}><${OI} n=${soundOn() ? 'sound' : 'mute'} /> Sounds: ${soundOn() ? 'on' : 'off'}</button>
       <button onClick=${() => { setMusic(!musicOn()); tick(n => n + 1); if (musicOn()) startMusic('fantasy'); else stopMusic(); }}><${OI} n="music" /> Music: ${musicOn() ? 'on' : 'off'}</button>
       <button onClick=${() => { setVoice(!voiceOn()); tick(n => n + 1); if (voiceOn()) say('Announcer on', { urgent: true }); }}><${OI} n="voice" /> Announcer: ${voiceOn() ? 'on' : 'off'}</button>
-      <button onClick=${() => { const i = BACKS.findIndex(b => b[0] === (doc.backs?.[me] || 'leather')), k = BACKS[(i + 1) % BACKS.length][0]; setPref('mtgBack', k); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); tick(n => n + 1); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === (doc.backs?.[me] || 'leather'))?.[1]}</button>
+      <button onClick=${() => { const i = BACKS.findIndex(b => b[0] === backId(doc.backs?.[me])), k = BACKS[(i + 1) % BACKS.length][0]; setPref('mtgBack', k); const nb = [...(doc.backs || [])]; nb[me] = k; doc.backs = nb; api.update(gid, { backs: nb }).catch(() => {}); tick(n => n + 1); }}><${OI} n="back" /> Card back: ${BACKS.find(b => b[0] === backId(doc.backs?.[me]))?.[1]}</button>
       ${coarse() && html`<button onClick=${() => { setFollow(!followOn()); tick(n => n + 1); }}><${OI} n="rotate" /> Turn with the phone: ${followOn() ? 'on' : 'off'}</button>`}
       ${coarse() && html`<button onClick=${() => { const on = !sideOn(), v = ls.get(); v.side = on; ls.set(v); if (on) goSideways(true); else leaveSideways(); tick(n => n + 1); }}><${OI} n="rotate" /> Start games sideways: ${sideOn() ? 'on' : 'off'}</button>`}
       ${!coarse() && document.fullscreenEnabled && html`<button onClick=${() => { setSheet(null); toggleFull(); }}><${OI} n="full" /> ${fullOn() ? 'Leave full screen' : 'Full screen'}</button>`}

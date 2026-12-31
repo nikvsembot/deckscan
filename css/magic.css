@@ -175,3 +175,8 @@
 @keyframes mgPurr { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.022, 1.034); } 60% { transform: scale(1.022, 1.034); } }
 @keyframes mgZzz { 0% { transform: translate(0, 0) scale(.5) rotate(-8deg); opacity: 0; } 5% { opacity: .85; } 22%, 100% { transform: translate(calc(var(--k) * -.12), calc(var(--k) * -.34)) scale(1.25) rotate(10deg); opacity: 0; } }
 .mg-bg.still .mg-cats i { animation: none; } @media (prefers-reduced-motion: reduce) { .mg-cats i { animation: none; } .mg-cats b { display: none; } }
+
+/* Card backs, one for every background (31 Dec 2026): our own pictures, art/card-backs on cyberspace-board */
+.mg-back[data-b] { border: 0; border-radius: 5% / 3.6%; background: url(magic/back-table.webp) center / 100% 100% no-repeat; box-shadow: 0 1px 4px #000c; }
+.mg-back[data-b=necron] { background-image: url(magic/back-necron.webp); } .mg-back[data-b=tyranid] { background-image: url(magic/back-tyranid.webp); } .mg-back[data-b=chaos] { background-image: url(magic/back-chaos.webp); } .mg-back[data-b=imperium] { background-image: url(magic/back-imperium.webp); } .mg-back[data-b=cats] { background-image: url(magic/back-cats.webp); } .mg-back[data-b=swamp] { background-image: url(magic/back-swamp.webp); } .mg-back[data-b=coast] { background-image: url(magic/back-coast.webp); }
+.mg-backs { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 10px 4px; } .mg-backpick { width: auto; }
