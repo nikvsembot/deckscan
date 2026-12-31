@@ -450,8 +450,8 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
     // biggest die size where every Gig fits in this half without scrolling (each die: picture + a small label under it).
     // Your dice and the "Taken from" box sit side by side when one row of each fits, otherwise one above the other.
     const fit = () => {
-      const W = el.clientWidth, H = el.clientHeight;
-      if (!W || !H) return;
+      const W = el.clientWidth - 2, H = el.clientHeight;   // 2 px to spare: a row that fits to the last pixel can still wrap
+      if (W <= 0 || !H) return;
       const nm = mine.length, nt = taken.length;
       const BOX_H = 27, BOX_W = 15, GAP = 8, EMPTY_H = 40, EMPTY_W = 96;   // the box's label row + padding + border; gap; the empty drop box
       const dw = s => Math.max(s + 10, s < 56 ? 56 : 71), dh = s => s + (s < 56 ? 17 : 21);   // picture or label ("d20 MAX"), whichever is wider
@@ -471,6 +471,11 @@ function Half({ g, p, pick, setPick, swapFrom, setSwapFrom, confirmEnd, setConfi
     if (!window.ResizeObserver) return;
     const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
   }, [mine.length, taken.length, takenLabel]);
+  // The numbers above are an estimate (labels, larger text on the phone, a scroll bar …): measure the real thing and go down until nothing is cut off.
+  useEffect(() => {
+    const el = gigRef.current; if (!el || lay.s <= 22) return;
+    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) setLay(l => ({ ...l, s: Math.max(22, l.s - 2) }));
+  }, [lay, takenLabel, mine.length]);
   const dieBtn = d => {
     const own = GAME_COLORS[g.players[d.o].color] || color;
     const mark = d.v === d.d ? 'max' : d.v === 1 ? 'min' : '';
