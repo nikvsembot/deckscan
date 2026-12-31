@@ -26,7 +26,7 @@ export const recordResult = r => { const s = ls.get(); if ((s.results || []).som
 export const dropResult = id => { const s = ls.get(); if (!(s.results || []).some(x => x.id === id)) return; s.results = s.results.filter(x => x.id !== id); ls.set(s); removed('onlineResults', id); };
 const TIMERS = [[0, 'Off'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
 const THEMES = [['neon', 'Your Look'], ['arasaka', 'Red'], ['rain', 'Blue'], ['badlands', 'Rust'], ['matrix', 'Green']];
-const BACKS = [['cp', 'CP'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
+const BACKS = [['cp', 'Edgerunner'], ['arasaka', 'Arasaka'], ['militech', 'Militech'], ['netwatch', 'NetWatch'], ['kangtao', 'Kang Tao'], ['nightcity', 'Night City']];
 const GLYPH = { cp: 'CP', arasaka: '荒坂', militech: 'MILITECH', netwatch: 'NETWATCH', kangtao: 'KANG TAO', nightcity: 'NIGHT CITY' };
 const SPOTIFY = [
   ['Cyberpunk 2077 — Original Score', 'Cyberpunk 2077 Original Score'],
