@@ -15,7 +15,7 @@ def press(paper,inks,name,seed=1,rough=0,grain=.5,wear=0):
         m=np.roll(m,(int(dy*S),int(dx*S)),(0,1))
         if rough: g=cv2.GaussianBlur(m,(0,0),1.1+rough*.8); m=np.clip((g+(nz(seed+7+k,130)-.5)*.42*rough+(nz(seed+9+k,300)-.5)*.30*rough-.5)*5+.5,0,1)
         t=1-np.clip((nz(seed+20+k,330)-.86)*6,0,1)*.45*grain-np.clip((nz(seed+30+k,60)-.62),0,1)*.28*grain
-        a_=(m*a*t)[...,None]; ink=np.array(c)/255; q=.35 if np.mean(c)<170 else .04; o=o*(1-a_)+(o*ink*q+ink*(1-q))*a_
+        a_=(m*a*t)[...,None]; ink=np.array(c)/255; q=.04 if np.mean(c)>np.mean(paper) or np.mean(c)>170 else .35; o=o*(1-a_)+(o*ink*q+ink*(1-q))*a_
     if wear:
         d=np.minimum(np.minimum(np.arange(W*S)[None],W*S-1-np.arange(W*S)[None]),np.minimum(np.arange(H*S)[:,None],H*S-1-np.arange(H*S)[:,None]))/S; w=np.clip((nz(seed+40,150)*.6+nz(seed+41,40)*.5-.18-d/9)*4,0,1)*wear; o=o*(1-w[...,None])+np.array((.93,.91,.86))*w[...,None]
     i=cv2.resize(np.clip(o,0,1),(W,H),interpolation=cv2.INTER_AREA); al=Image.new('L',(W*2,H*2),0); ImageDraw.Draw(al).rounded_rectangle([0,0,W*2-1,H*2-1],radius=44,fill=255)
